@@ -181,6 +181,12 @@ td.r,th.r{text-align:right}
 .ced-list.open{display:block}
 .ced-list button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:9px 11px;font:inherit;cursor:pointer;border-bottom:1px solid var(--line)}
 .ced-list button:hover{background:rgba(245,197,24,.12)}
+.cadgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cadgrid .field{margin-bottom:0}
+.cadgrid .field input,.cadgrid .field select{width:100%;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:8px 10px;font:inherit}
+.cadsep{grid-column:span 2;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--accent);border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer}
+@media(max-width:560px){.cadgrid{grid-template-columns:1fr}.cadsep{grid-column:span 2}}
 #opDetRows .rowac{white-space:nowrap}
 #opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
 .mini:hover,.mini:active{background:var(--accent);color:var(--ink)}
@@ -446,6 +452,43 @@ td.r,th.r{text-align:right}
       </div>
     </div>
 
+    <!-- CADASTRO DE CEDENTES E SACADOS (item 2) -->
+    <div class="screen" id="cadastro">
+      <style>
+      #cadastro .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #cadastro .opbar input,#cadastro .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #cadastro .opbar #cadQ{min-width:280px;flex:1}
+      #cadastro table{width:100%;border-collapse:collapse;font-size:13px}
+      #cadastro th,#cadastro td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+      #cadastro th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent)}
+      #cadastro tbody tr:hover{background:rgba(245,197,24,.06)}
+      #cadastro .wrapsc{overflow:auto;max-height:64vh}
+      #cadastro .muted{color:#9a9aa5}
+      .tipb{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:4px;border:1px solid}
+      .tipb.ced{color:var(--accent);border-color:var(--accent)}
+      .tipb.sac{color:#8bd0e0;border-color:#3a6b78}
+      .toggle-ativos{border:1px solid var(--line);background:transparent;color:var(--muted);padding:8px 14px;border-radius:999px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+      .toggle-ativos::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--line)}
+      .toggle-ativos.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+      .toggle-ativos.on::before{background:var(--ink)}
+      .inatv{color:#9a9aa5;font-size:11px;font-style:italic}
+      </style>
+      <div class="panel">
+        <div class="big">Cadastro de cedentes e sacados</div>
+        <div class="muted" style="margin:4px 0 12px">Cadastro único: quem é cedente também é sacado. Os padrões (taxas, float, despesa) valem no lançamento do borderô.</div>
+        <div class="opbar">
+          <input id="cadQ" placeholder="nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')cadBuscar(true)">
+          <select id="cadTipo" onchange="cadBuscar(true)"><option value="">todos</option><option value="cedente">cedentes</option><option value="sacado">sacados</option></select>
+          <button id="cadAtivos" class="toggle-ativos on" onclick="cadToggleAtivos()" title="Mostrar só ativos (clique para incluir inativos)">Ativos</button>
+          <button class="mini" onclick="cadBuscar(true)">Buscar</button>
+          <button class="mini on" onclick="cadNovo()">+ Novo cadastro</button>
+          <span class="muted" id="cadCount"></span>
+        </div>
+        <div class="wrapsc"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Tipo</th><th>Status</th><th>Restrição</th><th>Situação</th><th></th></tr></thead><tbody id="cadRows"></tbody></table></div>
+        <div style="margin-top:12px;text-align:center"><button class="mini" id="cadMore" onclick="cadBuscar(false)" style="display:none">Carregar mais</button></div>
+      </div>
+    </div>
+
     <!-- SIMULADOR / CÁLCULO AO VIVO -->
     <div class="screen" id="simula">
       <style>
@@ -624,6 +667,41 @@ td.r,th.r{text-align:right}
   </div>
 </div></div>
 
+<!-- MODAL: cadastro de cedente/sacado -->
+<div class="modal" id="cadModal"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2" id="caTitle">Cadastro</div><div class="rl" id="caSub">cedente / sacado</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody" style="max-height:72vh;overflow:auto">
+    <div id="caOpInfo" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+    <div class="cadgrid">
+      <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome"></div>
+      <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant"></div>
+      <div class="field"><label>CPF / CNPJ</label><input id="caDoc"></div>
+      <div class="field"><label>Tipo de pessoa</label><select id="caPF"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
+      <div class="field"><label>E-mail</label><input id="caEmail"></div>
+      <div class="field"><label>Telefone</label><input id="caTel"></div>
+      <div class="field"><label>Celular</label><input id="caCel"></div>
+      <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
+      <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
+      <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
+      <div class="field"><label>Inativo</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caInativo"> Marcar como inativo</label></div></div>
+      <div class="cadsep">Taxas padrão (usadas no lançamento do borderô)</div>
+      <div class="field"><label>Deságio (% a.m.)</label><input id="caFator" type="number" step="0.01"></div>
+      <div class="field"><label>Ad valorem (%)</label><input id="caComissao" type="number" step="0.01"></div>
+      <div class="field"><label>Juros (%)</label><input id="caJuros" type="number" step="0.01"></div>
+      <div class="field"><label>Prorrogação (%)</label><input id="caProrroga" type="number" step="0.01"></div>
+      <div class="field"><label>Float padrão (dias)</label><input id="caFloat" type="number" step="1"></div>
+      <div class="field"><label>Despesa/título (R$)</label><input id="caDespesa" type="number" step="0.01"></div>
+      <div class="cadsep">Limites e prazos</div>
+      <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="number" step="0.01"></div>
+      <div class="field"><label>Limite como sacado (R$)</label><input id="caLimiteSac" type="number" step="0.01"></div>
+      <div class="field"><label>Prazo mínimo (dias)</label><input id="caPrazoMin" type="number" step="1"></div>
+      <div class="field"><label>Prazo máximo (dias)</label><input id="caPrazoMax" type="number" step="1"></div>
+      <div class="field" style="grid-column:span 2"><label>Observações</label><input id="caObs"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: foto do usuário -->
 <div class="modal" id="userModal"><div class="sheet">
   <div class="mh"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><div><div class="nm2">Foto do usuário</div><div class="rl">Leonardo Lemos</div></div><button class="x" data-close>×</button></div>
@@ -675,11 +753,11 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');}
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');}
 function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
@@ -694,7 +772,7 @@ function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
@@ -858,7 +936,7 @@ function backToList(){bordEdit=false;document.getElementById('operDetailView').s
 
 // ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
 function openConsulta(){
-  ['home','ph','oper','simula'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','cadastro'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('ctRows').children.length)consultaBuscar();
@@ -887,6 +965,77 @@ function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){t
   apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',{dt_vencimento:nv},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título prorrogado e recalculado');consultaBuscar();});}
 
+// ===== CADASTRO DE CEDENTES E SACADOS =====
+var cadState={offset:0,total:0}, CAD_RESTR=null, caId=null;
+function openCadastro(){
+  ['home','ph','oper','simula','consulta'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.getElementById('cadastro').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  if(!document.getElementById('cadRows').children.length)cadBuscar(true);
+}
+function cadToggleAtivos(){document.getElementById('cadAtivos').classList.toggle('on');cadBuscar(true);}
+function cadBuscar(reset){
+  if(reset){cadState.offset=0;document.getElementById('cadRows').innerHTML='';}
+  var q=document.getElementById('cadQ').value.trim(),tipo=document.getElementById('cadTipo').value;
+  var ativos=document.getElementById('cadAtivos').classList.contains('on')?'1':'0';
+  var url='/api/cadastro/pessoas?ativos='+ativos+'&limit=50&offset='+cadState.offset+(tipo?'&tipo='+tipo:'')+(q?'&q='+encodeURIComponent(q):'');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    cadState.total=d.total;cadState.offset+=d.pessoas.length;var tb=document.getElementById('cadRows');
+    d.pessoas.forEach(function(p){var tr=document.createElement('tr');
+      var tip=(p.eh_cedente?'<span class="tipb ced">Cedente</span>':'')+(p.eh_sacado?'<span class="tipb sac">Sacado</span>':'');
+      var sit=p.inativo?'<span class="inatv">inativo (manual)</span>':(p.ativo?'<span class="tipb ced">Ativo</span>':'<span class="inatv">inativo</span>');
+      tr.innerHTML='<td>'+esc(p.nome)+'</td><td>'+esc(p.cpf_cnpj||'—')+'</td><td>'+tip+'</td><td>'+esc(p.status_label)+'</td><td>'+(p.restricao?rsBadge(p.restricao):'<span class="muted">—</span>')+'</td><td>'+sit+'</td><td><button class="mini" onclick="cadEditar('+p.id+')">Editar</button></td>';
+      tb.appendChild(tr);});
+    document.getElementById('cadCount').textContent=(d.total||0).toLocaleString('pt-BR')+' cadastro(s)';
+    document.getElementById('cadMore').style.display=cadState.offset<cadState.total?'':'none';
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function cadFillRestr(sel){var s=document.getElementById('caRestr');s.innerHTML='<option value="">nenhuma</option>'+(CAD_RESTR||[]).map(function(r){return '<option value="'+r.id+'"'+(sel==r.id?' selected':'')+'>'+esc(r.descricao)+'</option>';}).join('');}
+function cadSet(id,v){document.getElementById(id).value=(v==null?'':v);}
+function cadEditar(id){
+  fetch('/api/cadastro/pessoas/'+id).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}CAD_RESTR=d.restricoes;var p=d.pessoa,o=d.operacao;caId=id;
+    document.getElementById('caTitle').textContent='Alterar cadastro';
+    document.getElementById('caSub').textContent=p.nome;
+    document.getElementById('caOpInfo').innerHTML='Borderôs como cedente: <b>'+(o.borderos_cedente||0)+'</b> · Títulos como sacado: <b>'+(o.titulos_sacado||0)+'</b> · Último desconto: <b>'+(o.ultimo_desconto?fmtD(o.ultimo_desconto):'—')+'</b> · Em aberto (cedente): <b>R$ '+fmtM(o.em_aberto_cedente)+'</b> · '+(p.ativo?'ATIVO':'INATIVO');
+    cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
+    document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
+    cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);
+    document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
+    document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
+    document.getElementById('caInativo').checked=!!p.inativo;
+    cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
+    cadSet('caFloat',p.float_padrao);cadSet('caDespesa',p.taxa_despesa);
+    cadSet('caLimite',p.limite);cadSet('caLimiteSac',p.limite_sacado);cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
+    cadSet('caObs',p.obs);
+    openModal('cadModal');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function cadNovo(){
+  caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
+  document.getElementById('caOpInfo').innerHTML='';
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){document.getElementById(i).value='';});
+  document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
+  document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;
+  if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
+  openModal('cadModal');
+}
+function cadNum(id){var v=document.getElementById(id).value;return v===''?null:+v;}
+function cadSalvar(){
+  var body={nome:document.getElementById('caNome').value,nome_fantasia:document.getElementById('caFant').value,
+    cpf_cnpj:document.getElementById('caDoc').value,pessoa_fisica:document.getElementById('caPF').value==='true',
+    email:document.getElementById('caEmail').value,telefone:document.getElementById('caTel').value,celular:document.getElementById('caCel').value,
+    eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
+    status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
+    taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
+    float_padrao:cadNum('caFloat'),taxa_despesa:cadNum('caDespesa'),
+    limite:cadNum('caLimite'),limite_sacado:cadNum('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
+    obs:document.getElementById('caObs').value};
+  if(!body.nome.trim()){toast('Informe o nome');return;}
+  var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
+  req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
+}
+
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
 function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   valor=+valor||0;dias=+dias||0;
@@ -903,6 +1052,7 @@ function openSimulador(){
   document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');
   var op=document.getElementById('oper');if(op)op.classList.remove('on');
   var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');
+  var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');
   document.getElementById('simula').classList.add('on');
   var base=document.getElementById('simBase');if(!base.value)base.value=new Date().toISOString().slice(0,10);
   if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}
@@ -993,7 +1143,7 @@ var SHORTCUTS=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadas
 var railL=document.getElementById('railL');
 SHORTCUTS.forEach(function(s){var b=document.createElement('button');b.className='railbtn';
   b.innerHTML='<span class="circ">'+ic[s[1]]+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
-  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}if(s[1]==='simula'){openSimulador();return;}toast(s[0]);};
+  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}if(s[1]==='simula'){openSimulador();return;}if(s[1]==='cadastro'){openCadastro();return;}toast(s[0]);};
   railL.appendChild(b);});
 var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
 var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=function(){toast('Personalizar atalhos');};railL.appendChild(addS);

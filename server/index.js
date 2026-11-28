@@ -3,6 +3,7 @@ require('dotenv').config();
 const path = require('path');
 const express = require('express');
 const operacoes = require('./routes/operacoes');
+const cadastro = require('./routes/cadastro');
 const { runMigrations } = require('./migrate');
 
 const app = express();
@@ -10,6 +11,7 @@ app.use(express.json());
 
 // API
 app.use('/api/operacoes', operacoes);
+app.use('/api/cadastro', cadastro);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 

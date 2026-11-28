@@ -1,0 +1,124 @@
+'use strict';
+const express = require('express');
+const { query } = require('../db');
+const router = express.Router();
+
+const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
+
+// "ativo" (ao vivo): não inativo E (não é cedente OU tem título em aberto OU operou/descontou
+// no último ano). Sacado puro é ativo se não inativo. Na listagem usa CTEs (rápido ~60ms);
+// no cadastro individual usa a versão correlata (uma linha só).
+const CTE = `with aberto as (
+    select distinct b.cedente_id cid from bordero b join titulo t on t.bordero_id=b.id where t.situacao in ('N','P')
+  ), recente as (
+    select distinct cedente_id cid from bordero where dt_movimentacao >= current_date - interval '1 year'
+  )`;
+const ATIVO_CTE = `(not p.inativo and (not p.eh_cedente or p.id in (select cid from aberto) or p.id in (select cid from recente)))`;
+const ATIVO_EXPR = `(not p.inativo and (
+    not p.eh_cedente
+    or exists(select 1 from bordero b join titulo t on t.bordero_id=b.id where b.cedente_id=p.id and t.situacao in ('N','P'))
+    or exists(select 1 from bordero b where b.cedente_id=p.id and b.dt_movimentacao >= current_date - interval '1 year')
+  ))`;
+
+// GET /api/cadastro/pessoas?q=&tipo=cedente|sacado&ativos=1&limit=&offset=
+router.get('/pessoas', async (req, res) => {
+  try {
+    const tipo = req.query.tipo;
+    const ativos = req.query.ativos !== '0'; // "Ativos" ligado por padrão
+    const q = String(req.query.q || '').trim();
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const offset = Number(req.query.offset) || 0;
+    const where = [];
+    const p = [];
+    if (tipo === 'cedente') where.push('p.eh_cedente');
+    else if (tipo === 'sacado') where.push('p.eh_sacado');
+    if (q) {
+      const like = '%' + q + '%';
+      const digits = q.replace(/\D/g, '');
+      p.push(like); const i1 = p.length;
+      let c = `p.nome ilike $${i1}`;
+      if (digits) { p.push('%' + digits + '%'); c += ` or regexp_replace(coalesce(p.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
+      where.push('(' + c + ')');
+    }
+    if (ativos) where.push(ATIVO_CTE);
+    const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const rows = (await query(
+      `${CTE}
+       select p.id, p.nome, p.nome_fantasia, p.cpf_cnpj, p.pessoa_fisica, p.eh_cedente, p.eh_sacado,
+              p.status, r.descricao as restricao, p.inativo,
+              p.taxa_fator, p.taxa_comissao, p.float_padrao, p.taxa_despesa,
+              ${ATIVO_CTE} as ativo
+         from pessoa p left join restricao r on r.id = p.restricao_id
+         ${wsql}
+         order by p.inativo asc, lower(p.nome)
+         limit ${limit} offset ${offset}`, p)).rows;
+    const total = (await query(
+      `${CTE} select count(*)::int as n from pessoa p ${wsql}`, p)).rows[0].n;
+    res.json({ total, limit, offset, pessoas: rows.map(r => ({ ...r, status_label: STATUS[r.status] || r.status || '—' })) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /api/cadastro/pessoas/:id -> cadastro completo
+router.get('/pessoas/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const p = (await query(
+      `select p.*, r.descricao as restricao, ${ATIVO_EXPR} as ativo from pessoa p
+         left join restricao r on r.id = p.restricao_id where p.id = $1`, [id])).rows[0];
+    if (!p) return res.status(404).json({ error: 'Cadastro não encontrado' });
+    p.status_label = STATUS[p.status] || p.status;
+    // resumo de operação
+    const op = (await query(
+      `select (select count(*) from bordero b where b.cedente_id=$1) as borderos_cedente,
+              (select count(*) from titulo t where t.sacado_id=$1) as titulos_sacado,
+              (select max(b.dt_movimentacao) from bordero b where b.cedente_id=$1) as ultimo_desconto,
+              (select coalesce(sum(t.valor_titulo),0) from bordero b join titulo t on t.bordero_id=b.id
+                 where b.cedente_id=$1 and t.situacao in ('N','P')) as em_aberto_cedente`, [id])).rows[0];
+    res.json({ pessoa: p, operacao: op, restricoes: (await query(`select id,descricao from restricao order by descricao`)).rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', 'telefone', 'celular',
+  'status', 'restricao_id', 'eh_cedente', 'eh_sacado', 'limite', 'limite_sacado',
+  'taxa_fator', 'taxa_comissao', 'taxa_juros', 'taxa_prorroga', 'prazo_maximo', 'prazo_minimo',
+  'float_padrao', 'taxa_despesa', 'inativo', 'obs'];
+
+function montaUpdate(body) {
+  const sets = [], vals = [];
+  for (const c of CAMPOS) {
+    if (body[c] !== undefined) { vals.push(body[c] === '' ? null : body[c]); sets.push(`${c}=$${vals.length}`); }
+  }
+  // cadastro único: cedente é sempre também sacado
+  if (body.eh_cedente === true && body.eh_sacado === undefined) { vals.push(true); sets.push(`eh_sacado=$${vals.length}`); }
+  return { sets, vals };
+}
+
+// PATCH /api/cadastro/pessoas/:id
+router.patch('/pessoas/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { sets, vals } = montaUpdate(req.body);
+    if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
+    vals.push(id);
+    const r = (await query(`update pessoa set ${sets.join(', ')} where id=$${vals.length} returning id`, vals)).rows[0];
+    if (!r) return res.status(404).json({ error: 'Cadastro não encontrado' });
+    res.json({ ok: true, id: r.id });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /api/cadastro/pessoas -> novo cadastro
+router.post('/pessoas', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!b.nome || !String(b.nome).trim()) return res.status(400).json({ error: 'Informe o nome' });
+    if (b.eh_cedente === true) b.eh_sacado = true; // cadastro único
+    const { sets, vals } = montaUpdate(b);
+    const cols = sets.map(s => s.split('=')[0]);
+    const ph = vals.map((_, i) => '$' + (i + 1));
+    const r = (await query(
+      `insert into pessoa (${cols.join(',')}, dt_cadastro) values (${ph.join(',')}, current_date) returning id`, vals)).rows[0];
+    res.json({ ok: true, id: r.id });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+module.exports = router;
