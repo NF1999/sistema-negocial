@@ -50,8 +50,10 @@ create table if not exists tipo_documento (
   qtd_dias      integer
 );
 
--- Situações/status do título (TIPO_DOCUMENTO_STATUS na Cuper — catálogo, ~32 linhas)
-create table if not exists situacao_titulo (
+-- Motivos de devolução de cheque (TIPO_DOCUMENTO_STATUS na Cuper — 32 motivos
+-- de devolução, ex.: "CH DEVOLVIDO - Insuficiencia de fundos"). NÃO é a situação
+-- do título; a situação real do título está em titulo.situacao (B/N/C/P).
+create table if not exists motivo_devolucao (
   id          integer primary key,                 -- TDS_CODIGO_ID
   descricao   text,
   perc_juros  numeric(15,4),
@@ -217,7 +219,7 @@ create table if not exists titulo (
   perc_juros       numeric(15,4),
   perc_desagio     numeric(15,4),
   qtd_dias         integer,
-  situacao         char(1),                       -- BOD_SITUACAO (raw)
+  situacao         char(1),                       -- BOD_SITUACAO: B=baixado, N=em carteira, C=cancelado, P=prorrogado
   tipo_juros       char(1),
   dt_vencimento    date,
   dt_baixa         date,

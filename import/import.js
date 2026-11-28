@@ -148,7 +148,7 @@ async function main() {
   await load('TIPO_DOCUMENTO.csv', 'tipo_documento', ['id', 'descricao', 'taxa', 'emitir_boleto', 'qtd_dias'],
     (r) => { const id = i(r.tdc_codigo_id); if (id != null) tipoDocIds.add(id); return [id, s(r.tdc_descricao), n(r.tdc_taxa), b(r.tdc_emitir_boleto), i(r.tdc_qtd_dias)]; });
 
-  await load('TIPO_DOCUMENTO_STATUS.csv', 'situacao_titulo', ['id', 'descricao', 'perc_juros', 'perc_multa', 'taxa_banco'],
+  await load('TIPO_DOCUMENTO_STATUS.csv', 'motivo_devolucao', ['id', 'descricao', 'perc_juros', 'perc_multa', 'taxa_banco'],
     (r) => [i(r.tds_codigo_id), s(r.tds_descricao), n(r.tds_percem_juros), n(r.tds_percem_multa), n(r.tds_valor_taxa_banco)]);
 
   await load('CLASSE.csv', 'classe', ['id', 'descricao'],
@@ -247,8 +247,7 @@ async function main() {
       if (sacado === CORINGA_ID) { sacado = borderoCedente.get(bord) ?? null; era = true; coringaTrocas++; }
       else { sacado = vp(sacado); }
       const td = i(r.bod_tipo_doc_id);
-      const rem = s(r.bod_remessa);                 // "00" = não enviado
-      const remessaEnviada = rem != null && rem !== '00' && rem !== '0';
+      const rem = s(r.bod_remessa);                 // histórico 'F'/vazio; o tique de cobrança é recurso novo
       return [id, bord, sacado, (tipoDocIds.has(td) ? td : null), s(r.bod_portador_id), s(r.bod_numero_doc),
         n(r.bod_valor_titulo), n(r.bod_valor_liquido), n(r.bod_valor_final), n(r.bod_valor_baixa), n(r.bod_valor_f_compra),
         n(r.bod_valor_comissao), n(r.bod_valor_desagio), n(r.bod_valor_juros), n(r.bod_valor_multa), n(r.bod_valor_iof),
@@ -256,7 +255,7 @@ async function main() {
         n(r.bod_percem_desagio), i(r.bod_qtd_dias), s(r.bod_situacao), s(r.bod_tipo_juros), d(r.bod_dt_vencimento),
         d(r.bod_dt_baixa), d(r.bod_dt_digitacao), d(r.bod_dt_prorrogacao), s(r.bod_nosso_numero), rem,
         s(r.bod_banco_id), s(r.bod_agencia_id), vp(i(r.bod_endossante_id)), s(r.bod_ch_comp), s(r.bod_ch_conta),
-        remessaEnviada, false, era];
+        false, false, era];
     });
   console.log(`  (trocas de sacado coringa->cedente: ${coringaTrocas})`);
 
