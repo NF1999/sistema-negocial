@@ -768,8 +768,8 @@ function renderDetBar(b){
      '<label class="rtlb">IOF % a.a.<input id="bIof" type="number" step="0.01" value="'+esc(b.perc_iof)+'"></label>'+
      '<label class="rtlb">IOF adic. %<input id="bIofAd" type="number" step="0.01" value="'+esc(pIofAd)+'"></label>'+
      '<button class="mini on" onclick="bordSalvarTaxas()">Salvar</button></div>'+
-   '<div class="opbar-grp"><b>Nota fiscal (NF)</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:120px">'+
-     '<button class="mini" onclick="bordFaturar()">Gerar NF</button>'+(b.dt_faturamento?'<span class="muted">NF em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
+   '<div class="opbar-grp"><b>Nota fiscal (NF)</b><input id="bNf" placeholder="nº da nota fiscal emitida" value="'+esc(b.nota_fiscal||'')+'" style="width:190px" title="Número da nota fiscal que você emitiu para este borderô (não é o número do borderô)">'+
+     '<button class="mini" onclick="bordFaturar()">Registrar NF</button>'+(b.dt_faturamento?'<span class="muted">NF em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
    '<div class="opbar-grp"><b>Empresa</b><span>'+esc(b.empresa)+'</span>'+
      '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
   // busca de cedente na barra
