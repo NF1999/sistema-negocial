@@ -397,6 +397,57 @@ td.r,th.r{text-align:right}
         </div>
       </div>
     </div>
+
+    <!-- SIMULADOR / CÁLCULO AO VIVO -->
+    <div class="screen" id="simula">
+      <style>
+      #simula .srow{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:14px}
+      #simula label{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px}
+      #simula input,#simula select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 11px;font:inherit}
+      #simula input[type=date],#simula input[type=number]{color-scheme:dark}
+      #simula .ced-wrap{position:relative;min-width:300px;flex:1}
+      #simula .ced-wrap input{width:100%}
+      #simula .ced-list{position:absolute;z-index:30;left:0;right:0;top:100%;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:260px;overflow:auto;display:none}
+      #simula .ced-list.open{display:block}
+      #simula .ced-list button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:9px 11px;font:inherit;cursor:pointer;border-bottom:1px solid var(--line)}
+      #simula .ced-list button:hover{background:rgba(245,197,24,.12)}
+      #simula .ratebox{display:flex;gap:14px;flex-wrap:wrap;background:rgba(245,197,24,.06);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+      #simula .ratebox input{width:110px}
+      #simula table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+      #simula th,#simula td{padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+      #simula th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--accent);text-align:left}
+      #simula td.num,#simula th.num{text-align:right;font-variant-numeric:tabular-nums}
+      #simula .tot{display:flex;flex-wrap:wrap;gap:22px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+      #simula .tot .lb{font-size:11px;color:var(--muted);text-transform:uppercase}
+      #simula .tot .vl{font-size:18px}
+      #simula .delrow{background:transparent;border:0;color:#e86d6d;cursor:pointer;font-size:15px}
+      </style>
+      <div class="panel">
+        <div class="big">Simulador de borderô — cálculo ao vivo</div>
+        <div class="muted" style="margin:4px 0 14px">Escolha o cedente, informe os títulos e veja o líquido na hora. É só simulação (não gera borderô).</div>
+        <div class="srow">
+          <div class="ced-wrap">
+            <label>Cedente</label>
+            <input id="simCedInput" placeholder="buscar por nome ou CNPJ/CPF…" autocomplete="off">
+            <div class="ced-list" id="simCedList"></div>
+          </div>
+          <div><label>Data base</label><input type="date" id="simBase"></div>
+          <div><label>Tipo de documento</label><select id="simTipo"><option>Duplicata</option><option>Cheque</option><option>Nota promissória</option><option>Outro</option></select></div>
+        </div>
+        <div class="ratebox">
+          <div><label>Deságio (% a.m.)</label><input id="simDes" type="number" step="0.01" value="0"></div>
+          <div><label>Ad valorem (%)</label><input id="simAdv" type="number" step="0.01" value="0"></div>
+          <div><label>IOF (% a.a.)</label><input id="simIof" type="number" step="0.01" value="1.88"></div>
+          <div><label>Despesa/título (R$)</label><input id="simDesp" type="number" step="0.01" value="0"></div>
+        </div>
+        <table>
+          <thead><tr><th>Valor do título</th><th>Vencimento</th><th class="num">Dias</th><th class="num">Fator (deságio)</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">Líquido</th><th></th></tr></thead>
+          <tbody id="simRows"></tbody>
+        </table>
+        <button class="mini" style="margin-top:10px" onclick="simAddRow();simRecalc()">+ Adicionar título</button>
+        <div class="tot" id="simTot"></div>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -531,13 +582,13 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&(o==='Movimentação de borderô'||o==='Consulta de títulos')){openBorderos();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&(o==='Movimentação de borderô'||o==='Consulta de títulos')){openBorderos();} else if(o==='Simulador de borderô'){openSimulador();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');}
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');}
 function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
-  document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
+  var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
 var operState={offset:0,total:0};var currentEmp=1;function empName(e){return e==2?'NF':'Negocial';}
@@ -550,7 +601,7 @@ function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
@@ -600,6 +651,75 @@ function openBorderoDetail(id){
 }
 function backToList(){document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
+// ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
+function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp){
+  valor=+valor||0;dias=+dias||0;
+  var fator=valor*(Math.pow(1+(+tDes||0)/100/30,dias)-1);
+  var adval=valor*(+tAdv||0)/100;
+  var iof=valor*(+iofAA||0)/100/365*dias;
+  desp=+desp||0;
+  return {fator:fator,adval:adval,iof:iof,desp:desp,liquido:valor-fator-adval-iof-desp};
+}
+function openSimulador(){
+  document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');
+  var op=document.getElementById('oper');if(op)op.classList.remove('on');
+  document.getElementById('simula').classList.add('on');
+  var base=document.getElementById('simBase');if(!base.value)base.value=new Date().toISOString().slice(0,10);
+  if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}
+  simRecalc();window.scrollTo({top:0,behavior:'smooth'});
+}
+function simDias(venc){var base=document.getElementById('simBase').value;if(!venc||!base)return 0;return Math.round((new Date(venc)-new Date(base))/86400000);}
+function simAddRow(){
+  var tb=document.getElementById('simRows');var tr=document.createElement('tr');
+  tr.innerHTML='<td><input type="number" step="0.01" class="simV" placeholder="0,00" style="width:120px"></td>'+
+   '<td><input type="date" class="simVenc"></td>'+
+   '<td class="num simDiasC">—</td><td class="num simFatC">—</td><td class="num simAdvC">—</td><td class="num simIofC">—</td><td class="num simLiqC">—</td>'+
+   '<td><button class="delrow" title="remover">✕</button></td>';
+  tb.appendChild(tr);
+  tr.querySelector('.delrow').onclick=function(){tr.remove();simRecalc();};
+  tr.querySelectorAll('input').forEach(function(i){i.addEventListener('input',simRecalc);});
+}
+function simRecalc(){
+  var tDes=document.getElementById('simDes').value,tAdv=document.getElementById('simAdv').value,iofAA=document.getElementById('simIof').value,desp=document.getElementById('simDesp').value;
+  var tV=0,tF=0,tA=0,tI=0,tD=0,tL=0;
+  document.querySelectorAll('#simRows tr').forEach(function(tr){
+    var v=tr.querySelector('.simV').value,venc=tr.querySelector('.simVenc').value,dias=simDias(venc);
+    var c=calcTitulo(v,dias,tDes,tAdv,iofAA,desp);
+    tr.querySelector('.simDiasC').textContent=venc?dias:'—';
+    tr.querySelector('.simFatC').textContent=v?fmtM(c.fator):'—';
+    tr.querySelector('.simAdvC').textContent=v?fmtM(c.adval):'—';
+    tr.querySelector('.simIofC').textContent=v?fmtM(c.iof):'—';
+    tr.querySelector('.simLiqC').textContent=v?fmtM(c.liquido):'—';
+    if(v){tV+=+v||0;tF+=c.fator;tA+=c.adval;tI+=c.iof;tD+=c.desp;tL+=c.liquido;}
+  });
+  document.getElementById('simTot').innerHTML=
+   '<div><div class="lb">Total títulos</div><div class="vl">R$ '+fmtM(tV)+'</div></div>'+
+   '<div><div class="lb">Fator (deságio)</div><div class="vl">R$ '+fmtM(tF)+'</div></div>'+
+   '<div><div class="lb">Ad valorem</div><div class="vl">R$ '+fmtM(tA)+'</div></div>'+
+   '<div><div class="lb">IOF</div><div class="vl">R$ '+fmtM(tI)+'</div></div>'+
+   '<div><div class="lb">Despesas</div><div class="vl">R$ '+fmtM(tD)+'</div></div>'+
+   '<div><div class="lb">Líquido ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL)+'</div></div>';
+}
+(function(){
+ var inp=document.getElementById('simCedInput');if(!inp)return;var t=null;
+ inp.addEventListener('input',function(){
+   var q=this.value.trim(),list=document.getElementById('simCedList');clearTimeout(t);
+   if(q.length<2){list.classList.remove('open');return;}
+   t=setTimeout(function(){
+     fetch('/api/operacoes/cedentes?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+       list.innerHTML='';var arr=d.cedentes||[];
+       arr.forEach(function(c){var b=document.createElement('button');
+         b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
+         b.onclick=function(){inp.value=c.nome;document.getElementById('simDes').value=(+c.taxa_desagio||0);document.getElementById('simAdv').value=(+c.taxa_advalorem||0);list.classList.remove('open');simRecalc();toast('Taxas do cedente carregadas — edite se precisar');};
+         list.appendChild(b);});
+       if(arr.length)list.classList.add('open');else list.classList.remove('open');
+     }).catch(function(){});
+   },250);
+ });
+ ['simDes','simAdv','simIof','simDesp','simBase'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('input',simRecalc);});
+ document.addEventListener('click',function(e){if(!e.target.closest('.ced-wrap')){var l=document.getElementById('simCedList');if(l)l.classList.remove('open');}});
+})();
+
 // ===== ATALHOS (rail esquerda) =====
 var ic={
  bordero:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
@@ -613,7 +733,7 @@ var SHORTCUTS=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadas
 var railL=document.getElementById('railL');
 SHORTCUTS.forEach(function(s){var b=document.createElement('button');b.className='railbtn';
   b.innerHTML='<span class="circ">'+ic[s[1]]+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
-  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}toast(s[0]);};
+  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}if(s[1]==='simula'){openSimulador();return;}toast(s[0]);};
   railL.appendChild(b);});
 var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
 var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=function(){toast('Personalizar atalhos');};railL.appendChild(addS);

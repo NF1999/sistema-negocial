@@ -103,4 +103,31 @@ router.get('/resumo', async (req, res) => {
   }
 });
 
+// GET /api/operacoes/cedentes?q= -> busca cedentes (nome/CNPJ) com as taxas, p/ simulador e lançamento
+router.get('/cedentes', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) return res.json({ cedentes: [] });
+    const like = '%' + q + '%';
+    const digits = q.replace(/\D/g, '');
+    const params = [like];
+    let docCond = '';
+    if (digits) { params.push('%' + digits + '%'); docCond = ` or regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
+    const rows = (await query(
+      `select id, nome, cpf_cnpj,
+              coalesce(taxa_fator,0)    as taxa_desagio,
+              coalesce(taxa_comissao,0) as taxa_advalorem,
+              status, inativo
+         from pessoa
+        where eh_cedente and (nome ilike $1${docCond})
+        order by inativo asc, nome
+        limit 20`,
+      params
+    )).rows;
+    res.json({ cedentes: rows });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
 module.exports = router;
