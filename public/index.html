@@ -826,6 +826,7 @@ document.getElementById('empresa').addEventListener('click',function(e){var b=e.
   currentEmp=b.dataset.emp==='NF'?2:1;
   document.getElementById('empr').textContent=b.dataset.emp+' · 27 nov 2026';
   syncOpEmp();
+  if(typeof renderHomeKpis==='function')renderHomeKpis();
   var op=document.getElementById('oper');if(op&&op.classList.contains('on')&&document.getElementById('operListView').style.display!=='none'){loadBorderos(true);}
   toast('Empresa: '+b.dataset.emp);});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){toast('Cobrança preparada p/ '+b.dataset.avisar+': e-mail enviado e WhatsApp Web aberto com o texto pronto (exemplo)');}});
@@ -843,6 +844,22 @@ function barChart(){var _sets={sacado:[['Cond. Salvador Shopping',18],['Larco Pe
   data.forEach(function(d){var pct=d[1]/max*100;out+='<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-bottom:4px"><span>'+d[0]+'</span><span class="tnum" style="color:var(--accent);font-weight:600">'+d[1]+'%</span></div><div style="height:9px;background:var(--panel-3);border-radius:999px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#caa200,#F5C518);border-radius:999px"></div></div></div>';});
   document.getElementById('barChart').innerHTML=out;}
 lineChart();barChart();
+
+// ===== KPIs da tela inicial POR EMPRESA (nunca a soma das duas) =====
+var HOMEKPI={
+ 1:{hoje:{vl:'R$ 84.300',sub:'9 títulos'},amanha:{vl:'R$ 51.900',sub:'6 títulos'},receber:{vl:'R$ 2.430.500',sub:'carteira Negocial'},
+    venc:[{short:'ontem',vl:'R$ 9.800',sub:'2 títulos'},{short:'7 dias',vl:'R$ 128.700',sub:'14 títulos'},{short:'15 dias',vl:'R$ 196.400',sub:'23 títulos'},{short:'6 meses',vl:'R$ 512.300',sub:'68 títulos'},{short:'1 ano',vl:'R$ 740.900',sub:'95 títulos'}]},
+ 2:{hoje:{vl:'R$ 12.400',sub:'2 títulos'},amanha:{vl:'R$ 7.800',sub:'1 título'},receber:{vl:'R$ 318.600',sub:'carteira NF'},
+    venc:[{short:'ontem',vl:'R$ 1.200',sub:'1 título'},{short:'7 dias',vl:'R$ 14.500',sub:'3 títulos'},{short:'15 dias',vl:'R$ 22.300',sub:'5 títulos'},{short:'6 meses',vl:'R$ 61.800',sub:'11 títulos'},{short:'1 ano',vl:'R$ 98.400',sub:'17 títulos'}]}
+};
+var vencIdx=1; // 7 dias por padrão
+function renderHomeKpis(){
+  var d=HOMEKPI[currentEmp]||HOMEKPI[1];var cards=document.querySelectorAll('#home .kpis .kpi');
+  if(cards[0]){cards[0].querySelector('.vl').textContent=d.hoje.vl;cards[0].querySelector('.sub').textContent=d.hoje.sub;}
+  if(cards[1]){cards[1].querySelector('.vl').textContent=d.amanha.vl;cards[1].querySelector('.sub').textContent=d.amanha.sub;}
+  if(cards[2]){cards[2].querySelector('.vl').textContent=d.receber.vl;cards[2].querySelector('.sub').textContent=d.receber.sub;}
+  var vk=document.querySelector('.kpi.venc');if(vk){var v=d.venc[vencIdx];vk.querySelector('.vl').textContent=v.vl;vk.querySelector('.sub').textContent=v.sub;vk.querySelector('.lb').textContent='Vencidos · '+v.short;}
+}
 
 // ===== setinhas (opções) nos cards do dashboard =====
 (function(){
@@ -862,12 +879,10 @@ lineChart();barChart();
  // 4º card KPI: Vencidos (ontem / 7 / 15 dias / 6 meses / 1 ano)
  var vk=document.querySelector('.kpi.venc');
  if(vk){mkMenu(vk,[
-   {label:'Vencidos ontem',short:'ontem',vl:'R$ 9.800',sub:'2 títulos'},
-   {label:'Vencidos há 7 dias',short:'7 dias',vl:'R$ 128.700',sub:'14 títulos'},
-   {label:'Vencidos há 15 dias',short:'15 dias',vl:'R$ 196.400',sub:'23 títulos'},
-   {label:'Vencidos há 6 meses',short:'6 meses',vl:'R$ 512.300',sub:'68 títulos'},
-   {label:'Vencidos há 1 ano',short:'1 ano',vl:'R$ 740.900',sub:'95 títulos'}
- ],function(o){vk.querySelector('.vl').textContent=o.vl;vk.querySelector('.sub').textContent=o.sub;vk.querySelector('.lb').textContent='Vencidos · '+o.short;},1);}
+   {label:'Vencidos ontem'},{label:'Vencidos há 7 dias'},{label:'Vencidos há 15 dias'},
+   {label:'Vencidos há 6 meses'},{label:'Vencidos há 1 ano'}
+ ],function(o,i){vencIdx=i;renderHomeKpis();},1);}
+ renderHomeKpis();
 
  // Concentração por sacado <-> por cedente
  var bc=document.getElementById('barChart');
