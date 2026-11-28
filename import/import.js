@@ -84,9 +84,14 @@ async function load(file, table, cols, mapRow, sample) {
 const pessoaIds = new Set();
 const contaIds = new Set();
 const tipoDocIds = new Set();
+const bancoIds = new Set();
+const atividadeIds = new Set();
+const classeIds = new Set();
+const restricaoIds = new Set();
 const borderoIds = new Set();
 const borderoCedente = new Map();   // seqId -> cedente_id (validado, para o insert)
 const vp = (id) => (id != null && pessoaIds.has(id)) ? id : null;  // pessoa válida ou null
+const vin = (set, v) => { const x = i(v); return (x != null && set.has(x)) ? x : null; };  // int válido no set ou null
 
 // Papéis derivados do USO (CSA_TIPO não é confiável: cedentes reais vêm como 'A').
 const cedentesUsados = new Set();     // ids que aparecem como BOM_CEDENTE_ID
@@ -137,10 +142,10 @@ async function main() {
 
   // 2) Lookups
   await load('BANCO.csv', 'banco', ['id', 'nome', 'cnab', 'conta_contabil'],
-    (r) => [s(r.ban_codigo_id), s(r.ban_nome), s(r.ban_cnab), s(r.ban_conta_contabil)]);
+    (r) => { const id = s(r.ban_codigo_id); if (id != null) bancoIds.add(id); return [id, s(r.ban_nome), s(r.ban_cnab), s(r.ban_conta_contabil)]; });
 
   await load('AGENCIA.csv', 'agencia', ['id', 'banco_id', 'numero', 'nome', 'digito'],
-    (r) => [s(r.agc_codigo_id), s(r.agc_banco_id), s(r.agc_numero), s(r.agc_nome), s(r.agc_digito_verificador)]);
+    (r) => { const bid = s(r.agc_banco_id); return [s(r.agc_codigo_id), (bancoIds.has(bid) ? bid : null), s(r.agc_numero), s(r.agc_nome), s(r.agc_digito_verificador)]; });
 
   await load('PORTADORES.csv', 'portador', ['id', 'descricao', 'tipo'],
     (r) => [s(r.prt_codigo_id), s(r.prt_descricao), s(r.prt_tipo)]);
@@ -152,16 +157,16 @@ async function main() {
     (r) => [i(r.tds_codigo_id), s(r.tds_descricao), n(r.tds_percem_juros), n(r.tds_percem_multa), n(r.tds_valor_taxa_banco)]);
 
   await load('CLASSE.csv', 'classe', ['id', 'descricao'],
-    (r) => [i(r.cls_codigo_id), s(r.cls_descricao)]);
+    (r) => { const id = i(r.cls_codigo_id); if (id != null) classeIds.add(id); return [id, s(r.cls_descricao)]; });
 
   await load('ATIV_PROFISSIONAL.csv', 'atividade_profissional', ['id', 'descricao'],
-    (r) => [i(r.atp_codigo_id), s(r.atp_descricao)]);
+    (r) => { const id = i(r.atp_codigo_id); if (id != null) atividadeIds.add(id); return [id, s(r.atp_descricao)]; });
 
   await load('RISCOS_SCORE.csv', 'risco_score', ['id', 'descricao', 'fator'],
     (r) => [i(r.rsc_codigo_id), s(r.rsc_descricao), n(r.rsc_fator)]);
 
   await load('RESTRICOES.csv', 'restricao', ['id', 'descricao'],
-    (r) => [i(r.rst_codigo_id), s(r.rst_descricao)]);
+    (r) => { const id = i(r.rst_codigo_id); if (id != null) restricaoIds.add(id); return [id, s(r.rst_descricao)]; });
 
   // 2.5) Descobre os papéis (cedente/sacado) pelo uso real
   await collectUsage();
@@ -182,7 +187,7 @@ async function main() {
       return [id, tipo, ehCed, ehSac, s(r.csa_nome), s(r.csa_nome_fantasia), s(r.csa_cpf_cnpj),
         (s(r.csa_pessoa) ? s(r.csa_pessoa).toUpperCase() === 'F' : null),
         s(r.csa_email), s(r.csa_telefone), s(r.csa_celular), s(r.csa_status),
-        i(r.csa_ativ_prof_id), i(r.csa_classe_id), i(r.csa_restrincao_id), n(r.csa_risco_score),
+        vin(atividadeIds, r.csa_ativ_prof_id), vin(classeIds, r.csa_classe_id), vin(restricaoIds, r.csa_restrincao_id), n(r.csa_risco_score),
         n(r.csa_limite), n(r.csa_limite_utilizado), n(r.csa_limite_sacado), n(r.csa_val_fator),
         n(r.csa_val_comissao), n(r.csa_val_tx_juros), n(r.csa_val_tx_desagio), n(r.csa_taxa_prorroga),
         i(r.csa_prazo_maximo), i(r.csa_prazo_minimo), d(r.csa_dt_contrato), d(r.csa_dt_cadastro), s(r.csa_obs)];
@@ -209,7 +214,7 @@ async function main() {
   await load('LOG_RESTRICOES.csv', 'log_restricao',
     ['id', 'restricao_id', 'pessoa_id', 'tipo', 'obs', 'dt_cadastro'],
     (r) => { const id = i(r.lgr_codigo_id); if (id == null) return null;
-      return [id, i(r.lgr_restricoes_id), vp(i(r.lgr_cedente_sacado_id)), s(r.lgr_tipo), s(r.lgr_obs), d(r.lgr_dt_cadastro)]; });
+      return [id, vin(restricaoIds, r.lgr_restricoes_id), vp(i(r.lgr_cedente_sacado_id)), s(r.lgr_tipo), s(r.lgr_obs), d(r.lgr_dt_cadastro)]; });
 
   // 5) Borderôs (PK = BOM_SEQUENCIA_ID)
   await load('BORDERO_MESTRE.csv', 'bordero',

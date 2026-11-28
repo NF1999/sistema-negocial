@@ -190,7 +190,9 @@ create table if not exists bordero (
   observacao       text,
   criado_em        timestamptz not null default now()
 );
-create unique index if not exists ux_bordero_empresa_numero on bordero (empresa_id, numero);
+-- Atenção: BOM_CODIGO_ID (numero) NÃO é único — repete dentro da mesma empresa
+-- ao longo dos anos. Único mesmo é o id (BOM_SEQUENCIA_ID). Índice só p/ busca.
+create index if not exists ix_bordero_empresa_numero on bordero (empresa_id, numero);
 create index if not exists ix_bordero_empresa on bordero (empresa_id);
 create index if not exists ix_bordero_cedente on bordero (cedente_id);
 create index if not exists ix_bordero_dt on bordero (dt_movimentacao);
