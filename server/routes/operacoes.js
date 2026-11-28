@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const { query } = require('../db');
-const { calcTitulo } = require('../calc');
+const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
 const router = express.Router();
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
@@ -70,9 +70,9 @@ router.get('/borderos/:id', async (req, res) => {
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
 
     const titulos = (await query(
-      `select t.id, t.numero_doc, t.sacado_id, s.nome as sacado, td.descricao as tipo_doc,
+      `select t.id, t.numero_doc, t.sacado_id, s.nome as sacado, t.tipo_doc_id, td.descricao as tipo_doc,
               s.status as sacado_status, rs.descricao as sacado_restricao,
-              t.valor_titulo, t.valor_liquido, t.valor_baixa, t.saldo_devedor,
+              t.valor_titulo, t.valor_liquido, t.valor_baixa, t.saldo_devedor, coalesce(t.float_dias,0) as float_dias,
               t.dt_vencimento, t.dt_baixa, t.situacao, t.era_coringa
          from titulo t
          left join pessoa s on s.id = t.sacado_id
@@ -202,7 +202,8 @@ router.post('/titulos/:id/cancelar', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// PATCH /titulos/:id -> corrige valor/vencimento/nº do documento e recalcula
+// PATCH /titulos/:id -> altera QUALQUER campo digitado (sacado, tipo, valor, vencimento,
+// float, nº doc) e recalcula com as taxas do borderô (como a Cuper ao editar)
 router.patch('/titulos/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -216,22 +217,83 @@ router.patch('/titulos/:id', async (req, res) => {
     const numero = req.body.numero_doc != null ? String(req.body.numero_doc).trim() : t.numero_doc;
     const valor  = req.body.valor_titulo != null ? Number(req.body.valor_titulo) : Number(t.valor_titulo);
     const venc   = req.body.dt_vencimento || t.venc_atual || null;
+    const sacado = req.body.sacado_id != null ? Number(req.body.sacado_id) : t.sacado_id;
+    const tipoId = req.body.tipo_doc_id != null ? Number(req.body.tipo_doc_id) : t.tipo_doc_id;
+    const floatD = req.body.float_dias != null ? Number(req.body.float_dias) : (Number(t.float_dias) || 0);
 
-    // recalcula com as taxas do borderô (como a Cuper ao editar)
-    const base = t.base_mov || null; // 'AAAA-MM-DD'
+    // dias = (vencimento + float) prorrogado p/ dia útil, contado a partir da movimentação
+    const base = t.base_mov || null;
     let dias = Number(t.qtd_dias) || 0;
-    if (base && venc) dias = Math.round((new Date(venc + 'T00:00:00') - new Date(base + 'T00:00:00')) / 86400000);
+    if (base && venc) dias = diasEntre(base, vencEfetivo(venc, floatD));
     const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, 0.38, Number(t.valor_despesa) || 0);
 
     const r = (await query(
       `update titulo set numero_doc=$1, valor_titulo=$2, dt_vencimento=$3::date, qtd_dias=$4,
-         valor_f_compra=$5, valor_comissao=$6, valor_iof=$7, valor_liquido=$8
-        where id=$9
-        returning id, numero_doc, valor_titulo, dt_vencimento, qtd_dias, valor_f_compra, valor_comissao, valor_iof, valor_liquido`,
-      [numero, valor, venc, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]
+         sacado_id=$5, tipo_doc_id=$6, float_dias=$7,
+         valor_f_compra=$8, valor_comissao=$9, valor_iof=$10, valor_liquido=$11
+        where id=$12
+        returning id, numero_doc, valor_titulo, dt_vencimento, qtd_dias, sacado_id, tipo_doc_id, float_dias,
+                  valor_f_compra, valor_comissao, valor_iof, valor_liquido`,
+      [numero, valor, venc, dias, sacado, tipoId, floatD, c.fator, c.adval, c.iofTotal, c.liquido, id]
     )).rows[0];
     await recalcBordero(t.bordero_id);
     res.json({ ok: true, titulo: r });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PATCH /borderos/:id -> altera cedente e/ou taxas do borderô e RECALCULA todos os títulos
+router.patch('/borderos/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(`select *, dt_movimentacao::text as base_mov from bordero where id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+
+    const cedente = req.body.cedente_id != null ? Number(req.body.cedente_id) : b.cedente_id;
+    const pDes = req.body.perc_desagio  != null ? Number(req.body.perc_desagio)  : Number(b.perc_desagio);
+    const pAdv = req.body.perc_comissao != null ? Number(req.body.perc_comissao) : Number(b.perc_comissao);
+    const pIof = req.body.perc_iof      != null ? Number(req.body.perc_iof)      : Number(b.perc_iof);
+
+    await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4 where id=$5`,
+      [cedente, pDes, pAdv, pIof, id]);
+
+    // recalcula cada título não cancelado com as novas taxas
+    const tits = (await query(
+      `select id, valor_titulo, dt_vencimento::text as venc, qtd_dias, coalesce(float_dias,0) as float_dias, valor_despesa
+         from titulo where bordero_id=$1 and situacao<>'C'`, [id])).rows;
+    for (const t of tits) {
+      let dias = Number(t.qtd_dias) || 0;
+      if (b.base_mov && t.venc) dias = diasEntre(b.base_mov, vencEfetivo(t.venc, t.float_dias));
+      const c = calcTitulo(Number(t.valor_titulo), dias, pDes, pAdv, pIof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+      await query(`update titulo set qtd_dias=$1, valor_f_compra=$2, valor_comissao=$3, valor_iof=$4, valor_liquido=$5 where id=$6`,
+        [dias, c.fator, c.adval, c.iofTotal, c.liquido, t.id]);
+    }
+    await recalcBordero(id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /sacados?q= -> busca sacados (nome/CNPJ) p/ o modo Alterar
+router.get('/sacados', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) return res.json({ sacados: [] });
+    const like = '%' + q + '%';
+    const digits = q.replace(/\D/g, '');
+    const params = [like];
+    let docCond = '';
+    if (digits) { params.push('%' + digits + '%'); docCond = ` or regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
+    const rows = (await query(
+      `select id, nome, cpf_cnpj, status from pessoa
+        where eh_sacado and (nome ilike $1${docCond}) order by nome limit 20`, params)).rows;
+    res.json({ sacados: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /tipos-documento -> opções do select de tipo
+router.get('/tipos-documento', async (req, res) => {
+  try {
+    const rows = (await query(`select id, descricao from tipo_documento order by id`)).rows;
+    res.json({ tipos: rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

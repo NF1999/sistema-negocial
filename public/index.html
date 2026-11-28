@@ -173,6 +173,8 @@ td.r,th.r{text-align:right}
 .opdetbar .opbar-grp{display:flex;gap:8px;align-items:center;font-size:13px}
 .opdetbar .opbar-grp b{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
 .opdetbar input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:6px 9px;font:inherit}
+.opdetbar .rtlb{display:inline-flex;flex-direction:column;gap:3px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.opdetbar .rtlb input{width:92px}
 #opDetRows .rowac{white-space:nowrap}
 #opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
 .mini:hover,.mini:active{background:var(--accent);color:var(--ink)}
@@ -552,6 +554,31 @@ td.r,th.r{text-align:right}
   </div>
 </div></div>
 
+<!-- MODAL: alterar título -->
+<div class="modal" id="titModal"><div class="sheet" style="max-width:540px">
+  <div class="mh"><div><div class="nm2">Alterar título</div><div class="rl">recalcula com as taxas do borderô</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Nº do documento</label><input id="tfNum" autocomplete="off"></div>
+    <div class="field ced-wrap" style="position:relative"><label>Sacado</label><input id="tfSacInput" autocomplete="off" placeholder="buscar por nome ou CNPJ/CPF…"><div class="ced-list" id="tfSacList"></div></div>
+    <div class="field"><label>Tipo de documento</label><select id="tfTipo"></select></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:120px"><label>Valor (R$)</label><input id="tfValor" type="number" step="0.01"></div>
+      <div class="field" style="flex:1;min-width:120px"><label>Vencimento</label><input id="tfVenc" type="date"></div>
+      <div class="field" style="width:92px"><label>Float (dias)</label><input id="tfFloat" type="number" step="1"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="titSalvarModal()">Salvar</button></div>
+  </div>
+</div></div>
+
+<!-- MODAL: confirmar com senha -->
+<div class="modal" id="pwdModal"><div class="sheet" style="max-width:420px">
+  <div class="mh"><div><div class="nm2">Confirmar com senha</div><div class="rl" id="pwdMsg">confirme a ação</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Digite sua senha para confirmar</label><input id="pwdInput" type="password" autocomplete="off"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="pwdConfirm()">Confirmar</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: foto do usuário -->
 <div class="modal" id="userModal"><div class="sheet">
   <div class="mh"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><div><div class="nm2">Foto do usuário</div><div class="rl">Leonardo Lemos</div></div><button class="x" data-close>×</button></div>
@@ -639,11 +666,11 @@ function loadBorderos(reset){
     document.getElementById('opMore').style.display=operState.offset<operState.total?'':'none';
   }).catch(function(e){toast('Falha ao buscar: '+e.message);});
 }
-var curBordero=null, bordEdit=false;
+var curBordero=null, curTitulos=[], bordEdit=false, TIPOS=null;
 function openBorderoDetail(id){
   fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
-    var b=d.bordero;curBordero=b;
+    var b=d.bordero;curBordero=b;curTitulos=d.titulos||[];
     document.getElementById('operListView').style.display='none';
     document.getElementById('operDetailView').style.display='';
     renderDetBar(b);
@@ -675,49 +702,90 @@ function openBorderoDetail(id){
            '<button class="mini danger" onclick="titCancelar('+t.id+',\''+esc(t.numero_doc||t.id)+'\')">Cancelar</button>')+'</td>';
       }
       tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
-      tr.dataset.tid=t.id;tr.dataset.num=t.numero_doc||'';tr.dataset.valor=t.valor_titulo||'';tr.dataset.venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
+      tr.dataset.tid=t.id;
       tb.appendChild(tr);});
     window.scrollTo({top:0,behavior:'smooth'});
   }).catch(function(e){toast('Falha: '+e.message);});
 }
+var bCedId=null;
 function renderDetBar(b){
   var bar=document.getElementById('opDetBar');var btn=document.getElementById('btnAlterar');
   if(!bordEdit){bar.innerHTML='';bar.style.display='none';btn.classList.remove('on');btn.textContent='✎ Alterar borderô';return;}
-  btn.classList.add('on');btn.textContent='✓ Concluir alterações';
+  btn.classList.add('on');btn.textContent='✓ Concluir alterações';bCedId=b.cedente_id;
   var outra=b.empresa_id==2?'Negocial':'NF';var outraId=b.empresa_id==2?1:2;
   bar.style.display='';bar.className='opdetbar';
   bar.innerHTML=
-   '<div class="opbar-grp"><b>Baixar taxa / gerar NF</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:130px">'+
-   '<button class="mini" onclick="bordFaturar()">Faturar</button>'+(b.dt_faturamento?'<span class="muted">faturado em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
+   '<div class="opbar-grp" style="flex-basis:100%"><b>Cedente e taxas do borderô</b>'+
+     '<span class="ced-wrap" style="position:relative;display:inline-block"><input id="bCed" value="'+esc(b.cedente||'')+'" style="width:240px" autocomplete="off"><div class="ced-list" id="bCedList"></div></span>'+
+     '<label class="rtlb">Deságio %<input id="bDes" type="number" step="0.01" value="'+esc(b.perc_desagio)+'"></label>'+
+     '<label class="rtlb">Ad valorem %<input id="bAdv" type="number" step="0.01" value="'+esc(b.perc_comissao)+'"></label>'+
+     '<label class="rtlb">IOF % a.a.<input id="bIof" type="number" step="0.01" value="'+esc(b.perc_iof)+'"></label>'+
+     '<button class="mini on" onclick="bordSalvarTaxas()">Salvar e recalcular</button></div>'+
+   '<div class="opbar-grp"><b>Baixar taxa / gerar NF</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:120px">'+
+     '<button class="mini" onclick="bordFaturar()">Faturar</button>'+(b.dt_faturamento?'<span class="muted">faturado em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
    '<div class="opbar-grp"><b>Empresa</b><span>'+esc(b.empresa)+'</span>'+
-   '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
+     '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
+  // busca de cedente na barra
+  bindCedenteSearch('bCed','bCedList',function(c){bCedId=c.id;document.getElementById('bDes').value=(+c.taxa_desagio||0);document.getElementById('bAdv').value=(+c.taxa_advalorem||0);});
 }
 function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
 function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
 function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
   apiPatch('/api/operacoes/borderos/'+curBordero.id+'/faturar',{nota_fiscal:nf}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Taxa baixada / NF registrada'+(nf?' ('+nf+')':''));openBorderoDetail(curBordero.id);});}
+function bordSalvarTaxas(){
+  var body={cedente_id:bCedId,perc_desagio:+document.getElementById('bDes').value,perc_comissao:+document.getElementById('bAdv').value,perc_iof:+document.getElementById('bIof').value};
+  apiPatch('/api/operacoes/borderos/'+curBordero.id,body).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Cedente/taxas salvos — títulos recalculados');openBorderoDetail(curBordero.id);});}
+// Transferência Negocial<->NF exige confirmação por senha do usuário
 function bordTransferir(empId,nome){
-  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId}).then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}toast('Borderô transferido para '+nome);openBorderoDetail(curBordero.id);});}
+  pwdAsk('Transferir o borderô para '+nome+'?',function(){
+    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId}).then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}toast('Borderô transferido para '+nome);openBorderoDetail(curBordero.id);});
+  });}
 function titCancelar(id,num){if(!confirm('Cancelar o título '+num+'? Os totais do borderô serão recalculados.'))return;
   apiPatch('/api/operacoes/titulos/'+id+'/cancelar',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Título cancelado');openBorderoDetail(curBordero.id);});}
+// ---- edição de título por modal (todos os campos) ----
+var tfTitId=null, tfSacId=null;
+function ensureTipos(cb){if(TIPOS){cb();return;}fetch('/api/operacoes/tipos-documento').then(function(r){return r.json();}).then(function(d){TIPOS=d.tipos||[];cb();}).catch(function(){TIPOS=[];cb();});}
 function titEditar(id){
-  var tr=document.querySelector('#opDetRows tr[data-tid="'+id+'"]');if(!tr)return;
-  var num=tr.dataset.num,val=tr.dataset.valor,venc=tr.dataset.venc;
-  tr.innerHTML='<td><input class="eN" value="'+esc(num)+'" style="width:90px"></td>'+
-   '<td colspan="2" class="muted">editar valor e vencimento →</td>'+
-   '<td class="num"><input class="eV" type="number" step="0.01" value="'+esc(val)+'" style="width:110px;text-align:right"></td>'+
-   '<td class="muted">recalcula</td>'+
-   '<td><input class="eVc" type="date" value="'+esc(venc)+'"></td><td></td>'+
-   '<td colspan="2"><button class="mini" onclick="titSalvar('+id+')">Salvar</button> <button class="mini" onclick="openBorderoDetail(curBordero.id)">Cancelar</button></td>';
+  ensureTipos(function(){
+    var t=null;curTitulos.forEach(function(x){if(x.id==id)t=x;});if(!t)return;
+    tfTitId=id;tfSacId=t.sacado_id;
+    document.getElementById('tfNum').value=t.numero_doc||'';
+    document.getElementById('tfSacInput').value=t.sacado||'';
+    var sel=document.getElementById('tfTipo');sel.innerHTML=TIPOS.map(function(tp){return '<option value="'+tp.id+'"'+(tp.id==t.tipo_doc_id?' selected':'')+'>'+esc(tp.descricao)+'</option>';}).join('');
+    document.getElementById('tfValor').value=t.valor_titulo||'';
+    document.getElementById('tfVenc').value=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
+    document.getElementById('tfFloat').value=t.float_dias||0;
+    openModal('titModal');
+  });
 }
-function titSalvar(id){
-  var tr=document.querySelector('#opDetRows tr[data-tid="'+id+'"]');if(!tr)return;
-  var body={numero_doc:tr.querySelector('.eN').value,valor_titulo:+tr.querySelector('.eV').value,dt_vencimento:tr.querySelector('.eVc').value};
-  apiPatch('/api/operacoes/titulos/'+id,body).then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
+function titSalvarModal(){
+  var body={numero_doc:document.getElementById('tfNum').value,sacado_id:tfSacId,tipo_doc_id:+document.getElementById('tfTipo').value,
+    valor_titulo:+document.getElementById('tfValor').value,dt_vencimento:document.getElementById('tfVenc').value,float_dias:+document.getElementById('tfFloat').value};
+  apiPatch('/api/operacoes/titulos/'+tfTitId,body).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
+// busca genérica de pessoa (cedente ou sacado) ligada a um input + lista
+function bindCedenteSearch(inputId,listId,onPick){bindPessoaSearch(inputId,listId,'cedentes',onPick);}
+function bindPessoaSearch(inputId,listId,rota,onPick){
+  var inp=document.getElementById(inputId),list=document.getElementById(listId);if(!inp||!list)return;var t=null;
+  inp.oninput=function(){var q=this.value.trim();clearTimeout(t);if(q.length<2){list.classList.remove('open');return;}
+    t=setTimeout(function(){fetch('/api/operacoes/'+rota+'?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      var arr=d[rota]||[];list.innerHTML='';arr.forEach(function(c){var btn=document.createElement('button');
+        btn.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+'</span>';
+        btn.onclick=function(){inp.value=c.nome;list.classList.remove('open');onPick(c);};list.appendChild(btn);});
+      if(arr.length)list.classList.add('open');else list.classList.remove('open');}).catch(function(){});},250);};
+}
+// busca de sacado no modal
+bindPessoaSearch('tfSacInput','tfSacList','sacados',function(c){tfSacId=c.id;});
+// ---- confirmação por senha ----
+var pwdAction=null;
+function pwdAsk(msg,action){pwdAction=action;document.getElementById('pwdMsg').textContent=msg;document.getElementById('pwdInput').value='';openModal('pwdModal');}
+function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
+  if(!pw){toast('Digite a senha para confirmar');return;}
+  closeModal();if(pwdAction)pwdAction();pwdAction=null;}
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
