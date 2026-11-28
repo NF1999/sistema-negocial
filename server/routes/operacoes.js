@@ -208,6 +208,40 @@ router.post('/titulos/:id/cancelar', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// POST /titulos/:id/baixar {dt_baixa, valor_baixa, juros, multa} -> liquida o título
+router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(`select bordero_id, situacao, valor_titulo from titulo where id=$1`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    if (!['N', 'P'].includes(t.situacao)) return res.status(409).json({ error: 'Só dá para liquidar título em carteira ou prorrogado' });
+    const dt = req.body.dt_baixa && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_baixa) ? req.body.dt_baixa : null;
+    const juros = Number(req.body.juros) || 0;
+    const multa = Number(req.body.multa) || 0;
+    const valorBaixa = req.body.valor_baixa != null && req.body.valor_baixa !== ''
+      ? Number(req.body.valor_baixa) : (Number(t.valor_titulo) + juros + multa);
+    await query(
+      `update titulo set situacao='B', dt_baixa=coalesce($1::date, current_date),
+         valor_baixa=$2, juros_boleto=$3, multa_boleto=$4, saldo_devedor=0 where id=$5`,
+      [dt, valorBaixa, juros, multa, id]);
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/estornar-baixa -> desfaz a liquidação (volta para em carteira)
+router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(`select bordero_id, situacao from titulo where id=$1`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    if (t.situacao !== 'B') return res.status(409).json({ error: 'Este título não está baixado' });
+    await query(`update titulo set situacao='N', dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0 where id=$1`, [id]);
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // PATCH /titulos/:id -> altera QUALQUER campo digitado (sacado, tipo, valor, vencimento,
 // float, nº doc) e recalcula com as taxas do borderô (como a Cuper ao editar)
 router.patch('/titulos/:id', async (req, res) => {
@@ -313,7 +347,8 @@ router.get('/titulos/consulta', async (req, res) => {
       if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
       where.push('(' + cond + ')');
     }
-    if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+    if (sit === 'aberto') { where.push(`t.situacao in ('N','P')`); }
+    else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao,
