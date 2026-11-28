@@ -234,10 +234,11 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     const multa = Number(req.body.multa) || 0;
     const valorBaixa = req.body.valor_baixa != null && req.body.valor_baixa !== ''
       ? Number(req.body.valor_baixa) : (Number(t.valor_titulo) + juros + multa);
+    const pagante = req.body.pagante === 'cedente' ? 'cedente' : 'sacado';
     await query(
       `update titulo set situacao='B', dt_baixa=coalesce($1::date, current_date),
-         valor_baixa=$2, juros_boleto=$3, multa_boleto=$4, saldo_devedor=0 where id=$5`,
-      [dt, valorBaixa, juros, multa, id]);
+         valor_baixa=$2, juros_boleto=$3, multa_boleto=$4, saldo_devedor=0, baixa_pagante=$5 where id=$6`,
+      [dt, valorBaixa, juros, multa, pagante, id]);
     await recalcBordero(t.bordero_id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -250,9 +251,35 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
     const t = (await query(`select bordero_id, situacao from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     if (t.situacao !== 'B') return res.status(409).json({ error: 'Este título não está baixado' });
-    await query(`update titulo set situacao='N', dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0 where id=$1`, [id]);
+    await query(`update titulo set situacao='N', dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0, baixa_pagante=null where id=$1`, [id]);
     await recalcBordero(t.bordero_id);
     res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /titulos/:id/comprovante -> dados do recibo de liquidação (PDF montado no front)
+router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const r = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+              t.dt_baixa::text as dt_baixa, t.valor_baixa, coalesce(t.juros_boleto,0) as juros,
+              coalesce(t.multa_boleto,0) as multa, t.situacao, coalesce(t.baixa_pagante,'sacado') as pagante,
+              td.descricao as tipo_doc,
+              b.numero as bordero_numero,
+              e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
+              c.nome as cedente, c.cpf_cnpj as cedente_doc,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc
+         from titulo t
+         join bordero b on b.id=t.bordero_id
+         join empresa e on e.id=b.empresa_id
+         left join pessoa c on c.id=b.cedente_id
+         left join pessoa s on s.id=t.sacado_id
+         left join tipo_documento td on td.id=t.tipo_doc_id
+        where t.id=$1`, [id])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Título não encontrado' });
+    if (r.situacao !== 'B') return res.status(409).json({ error: 'O título ainda não foi baixado' });
+    res.json({ comprovante: r });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -377,7 +404,7 @@ router.get('/titulos/consulta', async (req, res) => {
     }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
-      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao,
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
