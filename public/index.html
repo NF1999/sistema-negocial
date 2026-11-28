@@ -371,6 +371,8 @@ td.r,th.r{text-align:right}
       #oper .tag.P{color:#8bd0e0}
       #oper .coringa{font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:0 4px;margin-left:6px}
       #oper .muted{color:#9a9aa5}
+      #oper .stb{display:inline-block;font-size:10px;padding:1px 7px;border-radius:999px;margin-left:6px;white-space:nowrap;vertical-align:middle}
+      #oper .opalert{background:rgba(232,109,109,.12);border:1px solid #a44;color:#f0b4b4;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:13px}
       #oper .wrapsc{overflow:auto;max-height:62vh}
       #oper .kpis{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}
       #oper .kpis .muted{font-size:11px}
@@ -544,6 +546,9 @@ function opClear(){document.getElementById('opQ').value='';document.getElementBy
 function fmtM(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtD(s){if(!s)return '—';var d=new Date(s);return isNaN(d)?'—':d.toLocaleDateString('pt-BR',{timeZone:'UTC'});}
 function sitBord(c){return {N:'Normal',C:'Cancelado',T:'Transferido'}[c]||c||'—';}
+function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
+function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
+function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
@@ -568,8 +573,15 @@ function openBorderoDetail(id){
     var b=d.bordero;
     document.getElementById('operListView').style.display='none';
     document.getElementById('operDetailView').style.display='';
-    document.getElementById('opDetHead').innerHTML='<div class="big">Borderô '+esc(b.numero)+' · '+esc(b.empresa)+'</div>'+
-      '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
+    var _al=[];
+    if(b.cedente_status==='B')_al.push('Cedente BLOQUEADO');else if(b.cedente_status==='A')_al.push('Cedente em acompanhamento');
+    var _sB=d.titulos.filter(function(t){return t.sacado_status==='B';}).length,_sA=d.titulos.filter(function(t){return t.sacado_status==='A';}).length,_sR=d.titulos.filter(function(t){return t.sacado_restricao;}).length;
+    if(_sB)_al.push(_sB+' título(s) com sacado BLOQUEADO');
+    if(_sA)_al.push(_sA+' título(s) com sacado em acompanhamento');
+    if(_sR)_al.push(_sR+' título(s) com sacado com restrição');
+    var _alHTML=_al.length?'<div class="opalert">⚠ '+_al.join(' · ')+'</div>':'';
+    document.getElementById('opDetHead').innerHTML=_alHTML+'<div class="big">Borderô '+esc(b.numero)+' · '+esc(b.empresa)+'</div>'+
+      '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+stBadge(b.cedente_status)+(b.cedente_restricao?rsBadge(b.cedente_restricao):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
       '<div class="kpis">'+
       '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ '+fmtM(b.valor_titulos)+'</div></div>'+
       '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ '+fmtM(b.valor_liquido)+'</div></div>'+
@@ -581,7 +593,7 @@ function openBorderoDetail(id){
       '<div><div class="muted">Situação</div><div style="font-size:18px">'+esc(b.situacao_label||'—')+'</div></div></div>';
     var tb=document.getElementById('opDetRows');tb.innerHTML='';
     d.titulos.forEach(function(t){var tr=document.createElement('tr');
-      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>';
+      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>';
       tb.appendChild(tr);});
     window.scrollTo({top:0,behavior:'smooth'});
   }).catch(function(e){toast('Falha: '+e.message);});

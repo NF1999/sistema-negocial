@@ -60,18 +60,22 @@ router.get('/borderos/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const b = (await query(
-      `select b.*, e.nome_fantasia as empresa, p.nome as cedente, p.cpf_cnpj as cedente_cpfcnpj
+      `select b.*, e.nome_fantasia as empresa, p.nome as cedente, p.cpf_cnpj as cedente_cpfcnpj,
+              p.status as cedente_status, rc.descricao as cedente_restricao
          from bordero b join empresa e on e.id=b.empresa_id
-         left join pessoa p on p.id=b.cedente_id where b.id=$1`, [id]
+         left join pessoa p on p.id=b.cedente_id
+         left join restricao rc on rc.id = p.restricao_id where b.id=$1`, [id]
     )).rows[0];
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
 
     const titulos = (await query(
       `select t.id, t.numero_doc, t.sacado_id, s.nome as sacado, td.descricao as tipo_doc,
+              s.status as sacado_status, rs.descricao as sacado_restricao,
               t.valor_titulo, t.valor_liquido, t.valor_baixa, t.saldo_devedor,
               t.dt_vencimento, t.dt_baixa, t.situacao, t.era_coringa
          from titulo t
          left join pessoa s on s.id = t.sacado_id
+         left join restricao rs on rs.id = s.restricao_id
          left join tipo_documento td on td.id = t.tipo_doc_id
          where t.bordero_id = $1
          order by t.dt_vencimento nulls last, t.id`, [id]
