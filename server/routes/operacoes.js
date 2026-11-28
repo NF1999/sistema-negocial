@@ -349,7 +349,9 @@ router.get('/titulos/consulta', async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
     const por = req.query.por === 'sacado' ? 'sacado' : 'cedente';
-    const sit = req.query.situacao ? String(req.query.situacao) : null;
+    const sit = req.query.situacao ? String(req.query.situacao) : null; // ciclo: N/P/B/C/aberto
+    const sitcob = req.query.sitcob ? Number(req.query.sitcob) : null;   // situação de cobrança (id)
+    const incluirEsc = req.query.incluir_escondidos === '1';
     const where = [];
     const p = [];
     if (q) {
@@ -361,11 +363,17 @@ router.get('/titulos/consulta', async (req, res) => {
       if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
       where.push('(' + cond + ')');
     }
-    if (sit === 'aberto') { where.push(`t.situacao in ('N','P')`); }
-    else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+    if (sitcob) { p.push(sitcob); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+    else {
+      if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
+      else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+      // por padrão (sem escolher situação de cobrança) esconde as "esconde" (irrecuperáveis)
+      if (!incluirEsc) where.push(`coalesce(sc.esconde,false) = false`);
+    }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao,
+              t.situacao_cobranca_id, sc.nome as situacao_cobranca,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
          from titulo t
@@ -374,6 +382,7 @@ router.get('/titulos/consulta', async (req, res) => {
          left join pessoa c on c.id = b.cedente_id
          left join pessoa s on s.id = t.sacado_id
          left join tipo_documento td on td.id = t.tipo_doc_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
          ${wsql}
          order by t.dt_vencimento nulls last, t.id
          limit 300`, p
@@ -510,6 +519,61 @@ router.post('/borderos/:id/estornar-pagamento', exigeLogin, async (req, res) => 
     const id = Number(req.params.id);
     const r = (await query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1 returning id`, [id])).rows[0];
     if (!r) return res.status(404).json({ error: 'Borderô não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /situacoes-cobranca?todas=1 -> lista para filtros/selects (ativas por padrão)
+router.get('/situacoes-cobranca', async (req, res) => {
+  try {
+    const todas = req.query.todas === '1';
+    const rows = (await query(
+      `select id, nome, ordem, esconde, ativo from situacao_cobranca ${todas ? '' : 'where ativo'} order by ordem, nome`)).rows;
+    res.json({ situacoes: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/situacao-cobranca {situacao_cobranca_id} -> troca a situação de cobrança
+router.post('/titulos/:id/situacao-cobranca', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const sc = Number(req.body.situacao_cobranca_id);
+    if (!sc) return res.status(400).json({ error: 'Informe a situação' });
+    const ok = (await query('select id from situacao_cobranca where id=$1 and ativo', [sc])).rows[0];
+    if (!ok) return res.status(400).json({ error: 'Situação inválida' });
+    const t = (await query('update titulo set situacao_cobranca_id=$1 where id=$2 returning id', [sc, id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// Cadastro das situações (UTILITÁRIOS) — Diretoria
+router.post('/situacoes-cobranca', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const nome = String(req.body.nome || '').trim();
+    if (!nome) return res.status(400).json({ error: 'Informe o nome da situação' });
+    const ordem = Number(req.body.ordem) || 99;
+    const esconde = req.body.esconde === true;
+    const r = (await query(
+      `insert into situacao_cobranca (nome, ordem, esconde) values ($1,$2,$3)
+       on conflict (nome) do nothing returning id`, [nome, ordem, esconde])).rows[0];
+    if (!r) return res.status(409).json({ error: 'Já existe uma situação com esse nome' });
+    res.json({ ok: true, id: r.id });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+router.patch('/situacoes-cobranca/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const sets = [], vals = [];
+    if (req.body.nome !== undefined) { vals.push(String(req.body.nome).trim()); sets.push(`nome=$${vals.length}`); }
+    if (req.body.ordem !== undefined) { vals.push(Number(req.body.ordem) || 0); sets.push(`ordem=$${vals.length}`); }
+    if (req.body.esconde !== undefined) { vals.push(req.body.esconde === true); sets.push(`esconde=$${vals.length}`); }
+    if (req.body.ativo !== undefined) { vals.push(req.body.ativo !== false); sets.push(`ativo=$${vals.length}`); }
+    if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
+    vals.push(id);
+    const r = (await query(`update situacao_cobranca set ${sets.join(', ')} where id=$${vals.length} returning id`, vals)).rows[0];
+    if (!r) return res.status(404).json({ error: 'Situação não encontrada' });
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

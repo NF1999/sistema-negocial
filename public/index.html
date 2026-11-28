@@ -446,7 +446,7 @@ td.r,th.r{text-align:right}
         <div class="opbar">
           <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="ctSit"><option value="N" selected>em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option><option value="I">irrecuperáveis</option><option value="C">cancelados</option><option value="">todas as situações</option></select>
+          <select id="ctSit"><option value="">Ativos (menos irrecuperáveis)</option></select>
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <span class="muted" id="ctCount"></span>
         </div>
@@ -826,19 +826,15 @@ td.r,th.r{text-align:right}
 </div></div>
 
 <!-- MODAL: situação do título -->
-<div class="modal" id="situaModal"><div class="sheet" style="max-width:460px">
-  <div class="mh"><div><div class="nm2">Situação do título</div><div class="rl">como na Cuper · nomes sugeridos</div></div><button class="x" data-close>×</button></div>
+<div class="modal" id="situaModal"><div class="sheet" style="max-width:520px">
+  <div class="mh"><div><div class="nm2">Situação do título</div><div class="rl">cadastro · usado no filtro e na troca por título</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
-    <div class="sit"><span class="sd" style="background:var(--good)"></span><b>1</b> Carteira (em dia)</div>
-    <div class="sit"><span class="sd" style="background:var(--accent)"></span><b>2</b> Acordo financeiro</div>
-    <div class="sit"><span class="sd" style="background:var(--warn)"></span><b>3</b> Cheque reapresentado</div>
-    <div class="sit"><span class="sd" style="background:var(--bad)"></span><b>4</b> Cheque devolvido</div>
-    <div class="sit"><span class="sd" style="background:var(--bad)"></span><b>5</b> Irrecuperável</div>
-    <div class="sit"><span class="sd" style="background:var(--accent)"></span><b>6</b> Acordo jurídico</div>
-    <div class="sit"><span class="sd" style="background:var(--warn)"></span><b>7</b> Cartório (protesto)</div>
-    <div class="sit"><span class="sd" style="background:var(--bad)"></span><b>8</b> Negativado na Serasa <span class="old">(Sisconvem)</span></div>
-    <div class="sit"><span class="sd" style="background:var(--good)"></span><b>9</b> Retirado da Serasa</div>
-    <div class="note">Os nomes são sugestões — me diga se quer trocar algum.</div>
+    <div id="scList" class="note">Carregando…</div>
+    <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+      <input id="scNovo" placeholder="nova situação (ex.: Protesto em andamento)" style="flex:1">
+      <button class="mini on" onclick="sitCadAdd()">Adicionar</button>
+    </div>
+    <div class="note" style="margin-top:8px">“Ocultar” tira os títulos daquela situação das telas de carteira por padrão (como o Irrecuperável). Renomear vale para todos os títulos já marcados.</div>
   </div>
 </div></div>
 
@@ -907,7 +903,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -1089,15 +1085,34 @@ function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
+// ===== situação de cobrança (lista única, editável em UTILITÁRIOS) =====
+var SIT_COB=null;          // [{id,nome,ordem,esconde,ativo}]
+function loadSitCob(cb){
+  fetch('/api/operacoes/situacoes-cobranca?todas=1').then(function(r){return r.json();}).then(function(d){
+    SIT_COB=d.situacoes||[];preencheCtSit();if(cb)cb();
+  }).catch(function(){SIT_COB=[];if(cb)cb();});
+}
+function preencheCtSit(){
+  var sel=document.getElementById('ctSit');if(!sel||!SIT_COB)return;
+  var atual=sel.value;
+  var h='<option value="">Ativos (menos irrecuperáveis)</option>';
+  SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="c'+s.id+'">só: '+esc(s.nome)+'</option>';});
+  h+='<option value="todos">Todas (inclui irrecuperáveis)</option>';
+  sel.innerHTML=h;sel.value=atual;
+}
 function openConsulta(){
-  ['home','ph','oper','simula','cadastro','baixa','pagamento'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','cadastro','baixa','pagamento','sitcad'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
-  if(!document.getElementById('ctRows').children.length)consultaBuscar();
+  if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
+  else if(!document.getElementById('ctRows').children.length)consultaBuscar();
 }
 function consultaBuscar(){
-  var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value,sit=document.getElementById('ctSit').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+(sit?'&situacao='+sit:'');
+  var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value,f=document.getElementById('ctSit').value;
+  var extra='';
+  if(f==='todos')extra='&incluir_escondidos=1';
+  else if(f.charAt(0)==='c')extra='&sitcob='+f.slice(1);
+  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra;
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
@@ -1108,22 +1123,48 @@ function consultaBuscar(){
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
-        '<td style="white-space:nowrap">'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button> ':'')+sitSelect(t)+'</td>';
+        '<td style="white-space:nowrap">'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button> ':'')+sitCobSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-var SIT_OPC={N:'carteira',P:'prorrogado',I:'irrecuperável',C:'cancelado'};
-function sitSelect(t){
-  var opts=Object.keys(SIT_OPC).map(function(code){return '<option value="'+code+'"'+(t.situacao===code?' selected':'')+'>'+SIT_OPC[code]+'</option>';}).join('');
-  if(t.situacao==='B')opts='<option value="B" selected>baixado</option>'+opts;
-  return '<select class="sitSel" onchange="situacaoSet('+t.id+',this.value,this)" title="mudar situação">'+opts+'</select>';
+function sitCobSelect(t){
+  if(!SIT_COB||!SIT_COB.length)return '';
+  var opts=SIT_COB.filter(function(s){return s.ativo||s.id==t.situacao_cobranca_id;}).map(function(s){
+    return '<option value="'+s.id+'"'+(t.situacao_cobranca_id==s.id?' selected':'')+'>'+esc(s.nome)+'</option>';}).join('');
+  return '<select class="sitSel" onchange="situacaoCobSet('+t.id+',this.value)" title="situação do título">'+opts+'</select>';
 }
-function situacaoSet(id,s,sel){
-  if(s==='B'){toast('Para baixar/liquidar use o botão Baixa / liquidação');consultaBuscar();return;}
-  apiPatch('/api/operacoes/titulos/'+id+'/situacao',{situacao:s},'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);consultaBuscar();return;}toast('Situação alterada para '+(SIT_OPC[s]||s));consultaBuscar();});
+function situacaoCobSet(id,sc){
+  apiPatch('/api/operacoes/titulos/'+id+'/situacao-cobranca',{situacao_cobranca_id:+sc},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);consultaBuscar();return;}
+    var nome=(SIT_COB.find(function(s){return s.id==sc;})||{}).nome||'';toast('Situação: '+nome);consultaBuscar();});
 }
+// ===== cadastro de situações (UTILITÁRIOS) =====
+function openSitCad(){openModal('situaModal');sitCadRender();}
+function sitCadRender(){
+  var box=document.getElementById('scList');box.innerHTML='Carregando…';
+  fetch('/api/operacoes/situacoes-cobranca?todas=1').then(function(r){return r.json();}).then(function(d){
+    SIT_COB=d.situacoes||[];preencheCtSit();
+    if(!SIT_COB.length){box.innerHTML='Nenhuma situação cadastrada.';return;}
+    box.innerHTML='';
+    SIT_COB.forEach(function(s){
+      var row=document.createElement('div');row.className='sit';row.style.cssText='display:flex;gap:8px;align-items:center;justify-content:space-between';
+      row.innerHTML='<input value="'+esc(s.nome)+'" style="flex:1" onchange="sitCadRenomear('+s.id+',this.value)">'+
+        '<label class="muted" style="font-size:12px;white-space:nowrap"><input type="checkbox"'+(s.esconde?' checked':'')+' onchange="sitCadEsconde('+s.id+',this.checked)"> ocultar</label>'+
+        '<label class="muted" style="font-size:12px;white-space:nowrap"><input type="checkbox"'+(s.ativo?' checked':'')+' onchange="sitCadAtivo('+s.id+',this.checked)"> ativa</label>';
+      box.appendChild(row);
+    });
+  }).catch(function(e){box.innerHTML='Falha: '+esc(e.message);});
+}
+function sitCadAdd(){
+  var nome=document.getElementById('scNovo').value.trim();if(!nome){toast('Digite o nome da situação');return;}
+  apiPatch('/api/operacoes/situacoes-cobranca',{nome:nome},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}document.getElementById('scNovo').value='';toast('Situação criada');sitCadRender();});
+}
+function sitCadRenomear(id,nome){nome=(nome||'').trim();if(!nome)return;
+  apiPatch('/api/operacoes/situacoes-cobranca/'+id,{nome:nome},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);sitCadRender();return;}toast('Renomeada');sitCadRender();});}
+function sitCadEsconde(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{esconde:v},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);}sitCadRender();});}
+function sitCadAtivo(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{ativo:v},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);}sitCadRender();});}
 var prorTitId=null;
 function prorAbrir(id,emp,venc){prorTitId=id;document.getElementById('prorMsg').textContent='Empresa '+emp+' — a prorrogação vale só dentro dela';document.getElementById('prorVenc').value=venc||'';openModal('prorModal');}
 function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){toast('Informe o novo vencimento');return;}
