@@ -167,6 +167,14 @@ td.r,th.r{text-align:right}
 .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
 .tag.late{background:#3a1d1d;color:#f2a3a3}
 .mini{border:1px solid var(--accent);background:transparent;color:var(--accent);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.mini.on{background:var(--accent);color:var(--ink)}
+.mini.danger{border-color:var(--bad);color:var(--bad)}
+.opdetbar{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:14px;padding:12px 14px;background:var(--panel);border:1px solid var(--accent);border-radius:12px}
+.opdetbar .opbar-grp{display:flex;gap:8px;align-items:center;font-size:13px}
+.opdetbar .opbar-grp b{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.opdetbar input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:6px 9px;font:inherit}
+#opDetRows .rowac{white-space:nowrap}
+#opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
 .mini:hover,.mini:active{background:var(--accent);color:var(--ink)}
 .screen{display:none}.screen.on{display:block}
 .ph{text-align:center;padding:50px 16px;color:var(--muted)}
@@ -391,9 +399,10 @@ td.r,th.r{text-align:right}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px"><button class="mini" onclick="backToList()">← Voltar aos borderôs</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar aos borderôs</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button></div>
+          <div id="opDetBar"></div>
           <div id="opDetHead"></div>
-          <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
+          <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
         </div>
       </div>
     </div>
@@ -620,12 +629,15 @@ function loadBorderos(reset){
     document.getElementById('opMore').style.display=operState.offset<operState.total?'':'none';
   }).catch(function(e){toast('Falha ao buscar: '+e.message);});
 }
+var curBordero=null, bordEdit=false;
 function openBorderoDetail(id){
   fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
-    var b=d.bordero;
+    var b=d.bordero;curBordero=b;
     document.getElementById('operListView').style.display='none';
     document.getElementById('operDetailView').style.display='';
+    renderDetBar(b);
+    document.getElementById('opDetAcH').style.display=bordEdit?'':'none';
     var _al=[];
     if(b.cedente_status==='B')_al.push('Cedente BLOQUEADO');else if(b.cedente_status==='A')_al.push('Cedente em acompanhamento');
     var _sB=d.titulos.filter(function(t){return t.sacado_status==='B';}).length,_sA=d.titulos.filter(function(t){return t.sacado_status==='A';}).length,_sR=d.titulos.filter(function(t){return t.sacado_restricao;}).length;
@@ -645,13 +657,58 @@ function openBorderoDetail(id){
       '<div><div class="muted">Despesas</div><div style="font-size:18px">R$ '+fmtM(b.valor_despesa)+'</div></div>'+
       '<div><div class="muted">Situação</div><div style="font-size:18px">'+esc(b.situacao_label||'—')+'</div></div></div>';
     var tb=document.getElementById('opDetRows');tb.innerHTML='';
-    d.titulos.forEach(function(t){var tr=document.createElement('tr');
-      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>';
+    d.titulos.forEach(function(t){var tr=document.createElement('tr');var canc=t.situacao==='C';
+      var ac='';
+      if(bordEdit){
+        ac='<td class="rowac">'+(canc?'<span class="muted">cancelado</span>':
+           '<button class="mini" onclick="titEditar('+t.id+')">Editar</button> '+
+           '<button class="mini danger" onclick="titCancelar('+t.id+',\''+esc(t.numero_doc||t.id)+'\')">Cancelar</button>')+'</td>';
+      }
+      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
+      tr.dataset.tid=t.id;tr.dataset.num=t.numero_doc||'';tr.dataset.valor=t.valor_titulo||'';tr.dataset.venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       tb.appendChild(tr);});
     window.scrollTo({top:0,behavior:'smooth'});
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function backToList(){document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
+function renderDetBar(b){
+  var bar=document.getElementById('opDetBar');var btn=document.getElementById('btnAlterar');
+  if(!bordEdit){bar.innerHTML='';bar.style.display='none';btn.classList.remove('on');btn.textContent='✎ Alterar borderô';return;}
+  btn.classList.add('on');btn.textContent='✓ Concluir alterações';
+  var outra=b.empresa_id==2?'Negocial':'NF';var outraId=b.empresa_id==2?1:2;
+  bar.style.display='';bar.className='opdetbar';
+  bar.innerHTML=
+   '<div class="opbar-grp"><b>Baixar taxa / gerar NF</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:130px">'+
+   '<button class="mini" onclick="bordFaturar()">Faturar</button>'+(b.dt_faturamento?'<span class="muted">faturado em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
+   '<div class="opbar-grp"><b>Empresa</b><span>'+esc(b.empresa)+'</span>'+
+   '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
+}
+function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
+function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
+function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
+  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/faturar',{nota_fiscal:nf}).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Taxa baixada / NF registrada'+(nf?' ('+nf+')':''));openBorderoDetail(curBordero.id);});}
+function bordTransferir(empId,nome){
+  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId}).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Borderô transferido para '+nome);openBorderoDetail(curBordero.id);});}
+function titCancelar(id,num){if(!confirm('Cancelar o título '+num+'? Os totais do borderô serão recalculados.'))return;
+  apiPatch('/api/operacoes/titulos/'+id+'/cancelar',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Título cancelado');openBorderoDetail(curBordero.id);});}
+function titEditar(id){
+  var tr=document.querySelector('#opDetRows tr[data-tid="'+id+'"]');if(!tr)return;
+  var num=tr.dataset.num,val=tr.dataset.valor,venc=tr.dataset.venc;
+  tr.innerHTML='<td><input class="eN" value="'+esc(num)+'" style="width:90px"></td>'+
+   '<td colspan="2" class="muted">editar valor e vencimento →</td>'+
+   '<td class="num"><input class="eV" type="number" step="0.01" value="'+esc(val)+'" style="width:110px;text-align:right"></td>'+
+   '<td class="muted">recalcula</td>'+
+   '<td><input class="eVc" type="date" value="'+esc(venc)+'"></td><td></td>'+
+   '<td colspan="2"><button class="mini" onclick="titSalvar('+id+')">Salvar</button> <button class="mini" onclick="openBorderoDetail(curBordero.id)">Cancelar</button></td>';
+}
+function titSalvar(id){
+  var tr=document.querySelector('#opDetRows tr[data-tid="'+id+'"]');if(!tr)return;
+  var body={numero_doc:tr.querySelector('.eN').value,valor_titulo:+tr.querySelector('.eV').value,dt_vencimento:tr.querySelector('.eVc').value};
+  apiPatch('/api/operacoes/titulos/'+id,body).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
+function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
 function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){

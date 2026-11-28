@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { query } = require('../db');
+const { calcTitulo } = require('../calc');
 const router = express.Router();
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
@@ -128,6 +129,110 @@ router.get('/cedentes', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: String(err.message || err) });
   }
+});
+
+// ===== MODO ALTERAR (como na Cuper: borderô pronto permanece editável) =====
+
+// Recalcula os totais do borderô a partir dos títulos não cancelados
+async function recalcBordero(borderoId) {
+  await query(
+    `update bordero b set
+        valor_titulos  = coalesce(t.vt,0),
+        valor_f_compra = coalesce(t.vf,0),
+        valor_comissao = coalesce(t.vc,0),
+        valor_iof      = coalesce(t.vi,0),
+        valor_despesa  = coalesce(t.vd,0),
+        valor_liquido  = coalesce(t.vl,0)
+       from (
+         select bordero_id,
+                sum(valor_titulo)    as vt, sum(valor_f_compra) as vf,
+                sum(valor_comissao)  as vc, sum(valor_iof)      as vi,
+                sum(valor_despesa)   as vd, sum(valor_liquido)  as vl
+           from titulo where bordero_id = $1 and situacao <> 'C'
+          group by bordero_id
+       ) t
+      where b.id = $1 and t.bordero_id = b.id`, [borderoId]
+  );
+  // se não sobrou nenhum título não-cancelado, zera os totais
+  await query(
+    `update bordero set valor_titulos=0,valor_f_compra=0,valor_comissao=0,valor_iof=0,valor_despesa=0,valor_liquido=0
+      where id=$1 and not exists (select 1 from titulo where bordero_id=$1 and situacao<>'C')`, [borderoId]
+  );
+}
+
+// PATCH /borderos/:id/empresa  -> transfere o borderô Negocial<->NF
+router.patch('/borderos/:id/empresa', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const emp = Number(req.body.empresa_id);
+    if (![1, 2].includes(emp)) return res.status(400).json({ error: 'empresa_id deve ser 1 (Negocial) ou 2 (NF)' });
+    const r = (await query(
+      `update bordero set empresa_id=$1::smallint,
+         observacao = trim(coalesce(observacao,'') || ' [transferido para empresa ' || ($1::smallint)::text || ' em ' || to_char(now(),'DD/MM/YYYY') || ']')
+        where id=$2 returning id, empresa_id`, [emp, id]
+    )).rows[0];
+    if (!r) return res.status(404).json({ error: 'Borderô não encontrado' });
+    res.json({ ok: true, bordero: r });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PATCH /borderos/:id/faturar -> baixa a taxa / registra a NF emitida
+router.patch('/borderos/:id/faturar', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const nf = req.body.nota_fiscal != null ? String(req.body.nota_fiscal).trim() : null;
+    const dt = req.body.dt_faturamento || null;
+    const r = (await query(
+      `update bordero set nota_fiscal=$1, dt_faturamento=coalesce($2::date, dt_faturamento, current_date), pago=true
+        where id=$3 returning id, nota_fiscal, dt_faturamento`, [nf, dt, id]
+    )).rows[0];
+    if (!r) return res.status(404).json({ error: 'Borderô não encontrado' });
+    res.json({ ok: true, bordero: r });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/cancelar -> cancela um título e recalcula o borderô
+router.post('/titulos/:id/cancelar', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(`update titulo set situacao='C' where id=$1 returning bordero_id`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PATCH /titulos/:id -> corrige valor/vencimento/nº do documento e recalcula
+router.patch('/titulos/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(
+      `select t.*, b.dt_movimentacao::text as base_mov, b.perc_desagio, b.perc_comissao, b.perc_iof,
+              t.dt_vencimento::text as venc_atual
+         from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id]
+    )).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+
+    const numero = req.body.numero_doc != null ? String(req.body.numero_doc).trim() : t.numero_doc;
+    const valor  = req.body.valor_titulo != null ? Number(req.body.valor_titulo) : Number(t.valor_titulo);
+    const venc   = req.body.dt_vencimento || t.venc_atual || null;
+
+    // recalcula com as taxas do borderô (como a Cuper ao editar)
+    const base = t.base_mov || null; // 'AAAA-MM-DD'
+    let dias = Number(t.qtd_dias) || 0;
+    if (base && venc) dias = Math.round((new Date(venc + 'T00:00:00') - new Date(base + 'T00:00:00')) / 86400000);
+    const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+
+    const r = (await query(
+      `update titulo set numero_doc=$1, valor_titulo=$2, dt_vencimento=$3::date, qtd_dias=$4,
+         valor_f_compra=$5, valor_comissao=$6, valor_iof=$7, valor_liquido=$8
+        where id=$9
+        returning id, numero_doc, valor_titulo, dt_vencimento, qtd_dias, valor_f_compra, valor_comissao, valor_iof, valor_liquido`,
+      [numero, valor, venc, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]
+    )).rows[0];
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true, titulo: r });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
 module.exports = router;
