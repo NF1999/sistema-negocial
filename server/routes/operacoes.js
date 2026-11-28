@@ -277,6 +277,9 @@ router.patch('/titulos/:id', async (req, res) => {
 
     // dias = (vencimento + float) prorrogado p/ dia útil, contado a partir da movimentação
     const base = t.base_mov || null;
+    // o vencimento não pode ser anterior à data do borderô (como na Cuper)
+    if (base && venc && String(venc).slice(0, 10) < String(base).slice(0, 10))
+      return res.status(400).json({ error: 'O vencimento não pode ser anterior à data do borderô (' + String(base).slice(0, 10).split('-').reverse().join('/') + ').' });
     let dias = Number(t.qtd_dias) || 0;
     if (base && venc) dias = diasEntre(base, vencEfetivo(venc, floatD));
     const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
@@ -352,8 +355,10 @@ router.get('/titulos/consulta', async (req, res) => {
     const sit = req.query.situacao ? String(req.query.situacao) : null; // ciclo: N/P/B/C/aberto
     const sitcob = req.query.sitcob ? Number(req.query.sitcob) : null;   // situação de cobrança (id)
     const incluirEsc = req.query.incluir_escondidos === '1';
+    const empresa = req.query.empresa ? Number(req.query.empresa) : null; // 1 Negocial, 2 NF
     const where = [];
     const p = [];
+    if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
     if (q) {
       const like = '%' + q + '%';
       const digits = q.replace(/\D/g, '');
