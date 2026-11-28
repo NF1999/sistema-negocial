@@ -300,9 +300,9 @@ td.r,th.r{text-align:right}
 .kpi{position:relative}
 #home .charts>div{position:relative}
 #home .hrow{position:relative}
-.cardsel{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--muted);border-radius:8px;font-size:11px;line-height:1;padding:4px 7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;z-index:5}
-.cardsel:hover{color:var(--fg);border-color:var(--accent)}
-.cardsel .selcap{font-weight:600;letter-spacing:.2px}
+.cardsel{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--muted);border-radius:8px;font-size:12px;line-height:1;padding:4px 6px;cursor:pointer;display:inline-flex;align-items:center;gap:0;z-index:5}
+.cardsel:hover{color:var(--accent);border-color:var(--accent)}
+.cardsel .selcap{display:none}
 .cardmenu{position:absolute;z-index:60;top:32px;right:8px;background:#15151b;border:1px solid var(--line);border-radius:10px;padding:4px;min-width:185px;box-shadow:0 12px 30px rgba(0,0,0,.5);display:none}
 .cardmenu.open{display:block}
 .cardmenu button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:8px 10px;border-radius:7px;font:inherit;font-size:12px;cursor:pointer}
@@ -539,6 +539,16 @@ td.r,th.r{text-align:right}
     <div class="mailrow"><span class="from">Construa Barato</span><span class="sub">Autorização do sacado Larco</span><span class="tm">ontem</span></div>
     <div class="mailrow"><span class="from">Serasa Experian</span><span class="sub">Relatório de consulta concluído</span><span class="tm">ontem</span></div>
     <div class="note">Exemplo. O Thunderbird é um programa do computador e não roda dentro de uma página web. O viável é um e-mail embutido no sistema lendo as suas duas contas da Negocial (mesmo IMAP), com cara de "e-mail dentro do sistema" — é o caminho escolhido.</div>
+  </div>
+</div></div>
+
+<!-- MODAL: WhatsApp -->
+<div class="modal" id="whatsappModal"><div class="sheet" style="max-width:560px">
+  <div class="mh"><span class="face" style="background:#0b2e1c"><svg viewBox="0 0 24 24" width="20" height="20" fill="#25D366"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 1.76.46 3.48 1.34 5L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm-4.6 6.7c.13 0 .3 0 .43.01.13 0 .32-.06.5.38.2.45.64 1.57.7 1.68.06.11.09.24.02.39-.08.15-.11.24-.22.37-.11.13-.23.29-.33.39-.11.11-.23.23-.1.45.12.22.57.94 1.22 1.52.84.75 1.55.98 1.77 1.09.22.11.35.09.48-.06.13-.15.55-.65.7-.87.15-.22.3-.19.5-.11.2.07 1.3.61 1.52.72.23.11.37.16.43.26.06.09.06.54-.13 1.06-.18.52-1.07 1-1.5 1.06-.38.06-.87.08-1.4-.09-.33-.1-.74-.24-1.27-.47-2.23-.97-3.69-3.22-3.8-3.37-.12-.15-.92-1.21-.92-2.31s.58-1.64.78-1.86c.2-.22.45-.28.6-.28z"/></svg></span><div><div class="nm2">WhatsApp — cobrança</div><div class="rl">abre com a mensagem pronta para o cliente</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="mailrow"><span class="from">Master Papel</span><span class="sub">Duplicata 1382 vencida há 13 dias — R$ 4.250</span><span class="tm"><button class="mini" onclick="toast('WhatsApp aberto com o texto de cobrança pronto (exemplo)')">Abrir</button></span></div>
+    <div class="mailrow"><span class="from">Larco Comercial de Petróleo</span><span class="sub">Duplicata 0275 vencida há 9 dias — R$ 1.680</span><span class="tm"><button class="mini" onclick="toast('WhatsApp aberto com o texto de cobrança pronto (exemplo)')">Abrir</button></span></div>
+    <div class="note">Exemplo. O botão abre o WhatsApp (Web ou do celular) já com o texto de cobrança preenchido para o sacado ou cedente escolhido. Vai ser acionado também a partir da tela de Cobrança e dos avisos em lote da Betina.</div>
   </div>
 </div></div>
 
@@ -847,7 +857,8 @@ var addC=document.createElement('button');addC.className='railbtn railadd';addC.
 // ===== ACESSOS: Google Drive / E-mail =====
 var LAUNCH=[
  ['Drive','driveModal','<svg viewBox="0 0 24 24" fill="none" stroke="#F5C518" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7h5l2 3h9v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7z"/></svg>'],
- ['E-mail','mailModal','<svg viewBox="0 0 24 24" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>']
+ ['E-mail','mailModal','<svg viewBox="0 0 24 24" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'],
+ ['WhatsApp','whatsappModal','<svg viewBox="0 0 24 24" fill="#25D366" style="filter:drop-shadow(0 0 6px rgba(37,211,102,.55))"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 1.76.46 3.48 1.34 5L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm0 1.8c2.17 0 4.2.85 5.74 2.38a8.06 8.06 0 0 1 2.38 5.72c0 4.47-3.64 8.1-8.12 8.1a8.1 8.1 0 0 1-4.12-1.13l-.3-.18-3.12.82.83-3.04-.2-.31a8.03 8.03 0 0 1-1.26-4.36c0-4.47 3.64-8.1 8.11-8.1zm-4.6 4.9c-.15 0-.4.06-.6.28-.2.22-.78.76-.78 1.86s.8 2.16.92 2.31c.11.15 1.57 2.4 3.8 3.37.53.23.94.37 1.27.47.53.17 1.02.15 1.4.09.43-.06 1.32-.54 1.5-1.06.19-.52.19-.97.13-1.06-.06-.1-.2-.15-.43-.26-.22-.11-1.32-.65-1.52-.72-.2-.08-.35-.11-.5.11-.15.22-.57.72-.7.87-.13.15-.26.17-.48.06-.22-.11-.93-.34-1.77-1.09-.65-.58-1.1-1.3-1.22-1.52-.13-.22-.01-.34.1-.45.1-.1.22-.26.33-.39.11-.13.14-.22.22-.37.07-.15.04-.28-.02-.39-.06-.11-.5-1.23-.7-1.68-.18-.44-.37-.38-.5-.38l-.43-.01z"/></svg>']
 ];
 var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';b.onclick=function(){openModal(L[1]);};apl.appendChild(b);});
@@ -889,7 +900,15 @@ document.getElementById('empresa').addEventListener('click',function(e){var b=e.
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){toast('Cobrança preparada p/ '+b.dataset.avisar+': e-mail enviado e WhatsApp Web aberto com o texto pronto (exemplo)');}});
 
 // ===== charts =====
-function lineChart(){var w=520,h=190,pl=34,pr=10,pt=12,pb=24,aberto=[820,910,870,1020,1180,1240],pagos=[640,700,760,690,810,905],months=['Jun','Jul','Ago','Set','Out','Nov'],max=1300;
+var LINESETS={
+ m1:{sub:'últimas 4 semanas · R$ mil',labels:['Sem 1','Sem 2','Sem 3','Sem 4'],aberto:[1180,1205,1222,1240],pagos:[810,840,870,905],max:1300},
+ m3:{sub:'últimos 3 meses · R$ mil',labels:['Set','Out','Nov'],aberto:[1020,1180,1240],pagos:[690,810,905],max:1300},
+ m6:{sub:'últimos 6 meses · R$ mil',labels:['Jun','Jul','Ago','Set','Out','Nov'],aberto:[820,910,870,1020,1180,1240],pagos:[640,700,760,690,810,905],max:1300},
+ y1:{sub:'últimos 12 meses · R$ mil',labels:['Dez','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],aberto:[700,680,720,760,800,790,820,910,870,1020,1180,1240],pagos:[520,540,560,600,620,650,640,700,760,690,810,905],max:1300}
+};
+var lineMode='m6';
+function lineChart(){var S=LINESETS[lineMode]||LINESETS.m6;var w=520,h=190,pl=34,pr=10,pt=12,pb=24,aberto=S.aberto,pagos=S.pagos,months=S.labels,max=S.max;
+  var _sb=document.querySelector('#home .charts .chart-sub');if(_sb)_sb.textContent=S.sub;
   function X(i){return pl+i*((w-pl-pr)/(aberto.length-1));}function Y(v){return pt+(1-v/max)*(h-pt-pb);}
   function path(a,cl){var d='';a.forEach(function(v,i){d+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' ';});if(cl){d+='L'+X(a.length-1).toFixed(1)+' '+(h-pb)+' L'+X(0).toFixed(1)+' '+(h-pb)+' Z';}return d;}
   var grid='';[0,.5,1].forEach(function(f){var y=pt+f*(h-pt-pb);grid+='<line x1="'+pl+'" y1="'+y.toFixed(1)+'" x2="'+(w-pr)+'" y2="'+y.toFixed(1)+'" stroke="#2c2c36"/>';grid+='<text x="4" y="'+(y+3).toFixed(1)+'" fill="#6b6b77" font-size="9">'+Math.round(max*(1-f))+'</text>';});
@@ -940,6 +959,13 @@ function renderHomeKpis(){
    {label:'Vencidos há 6 meses'},{label:'Vencidos há 1 ano'}
  ],function(o,i){vencIdx=i;renderHomeKpis();},1);}
  renderHomeKpis();
+
+ // Títulos em aberto x pagos: 1 / 3 / 6 meses / 1 ano
+ var lc=document.getElementById('lineChart');
+ if(lc){var lbox=lc.parentElement;mkMenu(lbox,[
+   {label:'Último mês',k:'m1'},{label:'Últimos 3 meses',k:'m3'},
+   {label:'Últimos 6 meses',k:'m6'},{label:'Último ano',k:'y1'}
+ ],function(o){lineMode=o.k;lineChart();},2);}
 
  // Concentração por sacado <-> por cedente
  var bc=document.getElementById('barChart');
