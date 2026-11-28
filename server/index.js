@@ -3,6 +3,7 @@ require('dotenv').config();
 const path = require('path');
 const express = require('express');
 const operacoes = require('./routes/operacoes');
+const { runMigrations } = require('./migrate');
 
 const app = express();
 app.use(express.json());
@@ -16,4 +17,6 @@ app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOSt
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Sistema Negocial rodando na porta ${port}`));
+runMigrations()
+  .catch((e) => console.error('Migrations erro (segue subindo o app):', e.message))
+  .finally(() => app.listen(port, () => console.log(`Sistema Negocial rodando na porta ${port}`)));
