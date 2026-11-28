@@ -1,0 +1,16 @@
+# Blueprint do Render para publicar o sistema.
+# No Render: New + -> Blueprint -> conectar o repositório nf1999/sistema-negocial.
+# Ele lê este arquivo, cria o Web Service e pede o valor de DATABASE_URL
+# (cole a Internal Database URL do Postgres já criado).
+services:
+  - type: web
+    name: sistema-negocial
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
