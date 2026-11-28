@@ -300,6 +300,11 @@ td.r,th.r{text-align:right}
 .cardmenu button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:8px 10px;border-radius:7px;font:inherit;font-size:12px;cursor:pointer}
 .cardmenu button:hover,.cardmenu button.on{background:rgba(245,197,24,.14);color:var(--fg)}
 .oppill{background:rgba(16,16,21,.9);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px}
+#railL .railbtn .circ svg{color:#F5C518;stroke:#F5C518;filter:drop-shadow(0 0 5px rgba(245,197,24,.35))}
+#oper .opf{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+#oper .opf input{min-width:0;text-transform:none;letter-spacing:normal}
+#oper .opbar input[type=date]{flex:0 0 auto;width:150px;color-scheme:dark}
+#oper .opbar #opQ{min-width:220px}
 </style>
 <div class="wrap app">
   <!-- RAIL ESQUERDA: atalhos (glass) -->
@@ -371,12 +376,13 @@ td.r,th.r{text-align:right}
       #oper .kpis .muted{font-size:11px}
       </style>
       <div class="panel">
-        <div class="big">Operações — Borderôs</div>
+        <div class="big" id="opTitle">Operações — Borderôs</div>
         <div id="operListView">
           <div class="opbar">
-            <span class="oppill">Empresa: <b id="opEmpLabel">Negocial</b> <span class="muted" style="font-weight:400">(troque no topo)</span></span>
-            <input id="opQ" placeholder="Buscar cedente por nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')loadBorderos(true)"/>
+            <label class="opf">Cedente <input id="opQ" placeholder="nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')loadBorderos(true)"/></label>
+            <label class="opf">Período <input type="date" id="opDe" onchange="loadBorderos(true)"/> <span class="muted">até</span> <input type="date" id="opAte" onchange="loadBorderos(true)"/></label>
             <button class="mini" onclick="loadBorderos(true)">Buscar</button>
+            <button class="mini" onclick="opClear()">Limpar</button>
             <span class="opcount" id="opCount"></span>
           </div>
           <div class="wrapsc"><table><thead><tr><th>Nº</th><th>Data</th><th>Cedente</th><th class="num">Valor dos títulos</th><th class="num">Líquido</th><th class="num">Títulos</th><th>Situação</th></tr></thead><tbody id="opRows"></tbody></table></div>
@@ -516,6 +522,7 @@ var MENUS={
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
+var homeBtn=document.createElement('button');homeBtn.className='mbtn';homeBtn.textContent='INÍCIO';homeBtn.onclick=function(e){e.stopPropagation();closeMenu();showHome();window.scrollTo({top:0,behavior:'smooth'});};mb.appendChild(homeBtn);
 order.forEach(function(k){var b=document.createElement('button');b.className='mbtn';b.textContent=k;b.onclick=function(e){e.stopPropagation();toggleMenu(k,b)};mb.appendChild(b);});
 var ex=document.createElement('button');ex.className='mbtn exit';ex.textContent='SAIR';ex.onclick=function(){toast('Encerrando a sessão (exemplo)');};mb.appendChild(ex);
 function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.classList.remove('on')});}
@@ -532,15 +539,18 @@ function openScreen(menu,opt){document.getElementById('home').classList.remove('
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
 var operState={offset:0,total:0};var currentEmp=1;function empName(e){return e==2?'NF':'Negocial';}
+function syncOpEmp(){var t=document.getElementById('opTitle');if(t)t.textContent='Operações — Borderôs · '+empName(currentEmp);}
+function opClear(){document.getElementById('opQ').value='';document.getElementById('opDe').value='';document.getElementById('opAte').value='';loadBorderos(true);}
 function fmtM(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtD(s){if(!s)return '—';var d=new Date(s);return isNaN(d)?'—':d.toLocaleDateString('pt-BR',{timeZone:'UTC'});}
 function sitBord(c){return {N:'Normal',C:'Cancelado',T:'Transferido'}[c]||c||'—';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';var _l=document.getElementById('opEmpLabel');if(_l)_l.textContent=empName(currentEmp);window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
-  var url='/api/operacoes/borderos?limit=50&offset='+operState.offset+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
+  var de=document.getElementById('opDe').value,ate=document.getElementById('opAte').value;
+  var url='/api/operacoes/borderos?limit=50&offset='+operState.offset+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   var tb=document.getElementById('opRows');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -658,7 +668,7 @@ document.getElementById('empresa').addEventListener('click',function(e){var b=e.
   this.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');
   currentEmp=b.dataset.emp==='NF'?2:1;
   document.getElementById('empr').textContent=b.dataset.emp+' · 27 nov 2026';
-  var lbl=document.getElementById('opEmpLabel');if(lbl)lbl.textContent=b.dataset.emp;
+  syncOpEmp();
   var op=document.getElementById('oper');if(op&&op.classList.contains('on')&&document.getElementById('operListView').style.display!=='none'){loadBorderos(true);}
   toast('Empresa: '+b.dataset.emp);});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){toast('Cobrança preparada p/ '+b.dataset.avisar+': e-mail enviado e WhatsApp Web aberto com o texto pronto (exemplo)');}});
