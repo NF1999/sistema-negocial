@@ -1,0 +1,14 @@
+{
+  "name": "Negocial — Cálculo rápido",
+  "short_name": "Negocial",
+  "description": "Calculadora de borderô por cedente, para os sócios.",
+  "start_url": "/app.html",
+  "scope": "/app.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
+  "icons": [
+    { "src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

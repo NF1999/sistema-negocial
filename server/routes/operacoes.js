@@ -2,7 +2,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
-const { exigeLogin, verificaSenha } = require('../auth');
+const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const router = express.Router();
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
@@ -354,6 +354,59 @@ router.post('/titulos/:id/prorrogar', async (req, res) => {
       [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
     await recalcBordero(t.bordero_id);
     res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /simular -> cálculo rápido (app dos sócios); reaproveita server/calc.js.
+// Carrega os parâmetros do cedente no servidor; só Diretoria.
+router.post('/simular', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const cedId = Number(req.body.cedente_id);
+    const base = String(req.body.data_base || '').slice(0, 10);
+    const parcelas = Array.isArray(req.body.parcelas) ? req.body.parcelas : [];
+    if (!cedId) return res.status(400).json({ error: 'Escolha o cedente' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) return res.status(400).json({ error: 'Data base inválida' });
+    if (!parcelas.length) return res.status(400).json({ error: 'Informe ao menos um título' });
+    const c = (await query(
+      `select nome, nome_fantasia, coalesce(taxa_fator,0) des, coalesce(taxa_comissao,0) adv,
+              coalesce(float_padrao,0) flo, coalesce(taxa_despesa,0) desp
+         from pessoa where id=$1 and eh_cedente`, [cedId])).rows[0];
+    if (!c) return res.status(404).json({ error: 'Cedente não encontrado' });
+    // Taxas: usa o cadastro; se vier zero, cai para o último borderô do cedente (como na Cuper
+    // as taxas ficavam no borderô). Informa a origem para o sócio conferir.
+    const IOF_AD_DEFAULT = 0.38;
+    let des = Number(c.des), adv = Number(c.adv), iofAd = IOF_AD_DEFAULT, origem = 'cadastro';
+    if (des <= 0 || adv <= 0) {
+      const ult = (await query(
+        `select coalesce(perc_desagio,0) pd, coalesce(perc_comissao,0) pc, coalesce(perc_iof_adicional,0.38) pia
+           from bordero where cedente_id=$1 order by dt_movimentacao desc nulls last limit 1`, [cedId])).rows[0];
+      if (ult && (Number(ult.pd) > 0 || Number(ult.pc) > 0)) {
+        if (des <= 0) des = Number(ult.pd);
+        if (adv <= 0) adv = Number(ult.pc);
+        iofAd = Number(ult.pia) || IOF_AD_DEFAULT;
+        origem = 'último borderô';
+      }
+    }
+    const IOF_AA = 1.88, IOF_AD = iofAd;
+    const tot = { valor: 0, fator: 0, adval: 0, iof: 0, iofAd: 0, desp: 0, liquido: 0 };
+    const itens = parcelas.map((p) => {
+      const valor = Number(p.valor) || 0;
+      const venc = String(p.vencimento || '').slice(0, 10);
+      const floatD = (p.float_dias != null && p.float_dias !== '') ? Number(p.float_dias) : Number(c.flo);
+      const ef = vencEfetivo(venc, floatD);
+      const dias = Math.max(0, diasEntre(base, ef));
+      const r = calcTitulo(valor, dias, des, adv, IOF_AA, IOF_AD, Number(c.desp));
+      tot.valor += valor; tot.fator += r.fator; tot.adval += r.adval; tot.iof += r.iof;
+      tot.iofAd += r.iofAd; tot.desp += r.desp; tot.liquido += r.liquido;
+      const y = ef.getFullYear(), m = ('0' + (ef.getMonth() + 1)).slice(-2), d = ('0' + ef.getDate()).slice(-2);
+      return { valor, vencimento: venc, float_dias: floatD, venc_efetivo: `${y}-${m}-${d}`, dias,
+        fator: r.fator, adval: r.adval, iof: r.iof, iofAd: r.iofAd, desp: r.desp, liquido: r.liquido };
+    });
+    for (const k in tot) tot[k] = Math.round(tot[k] * 100) / 100;
+    res.json({
+      cedente: { id: cedId, nome: c.nome, nome_fantasia: c.nome_fantasia,
+        taxa_desagio: des, taxa_advalorem: adv, float_padrao: Number(c.flo), taxa_despesa: Number(c.desp), origem_taxa: origem },
+      iof: { aa: IOF_AA, adic: IOF_AD }, itens, total: tot });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
