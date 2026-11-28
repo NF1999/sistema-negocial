@@ -329,6 +329,50 @@ td.r,th.r{text-align:right}
     <div class="screen" id="ph">
       <div class="panel"><div class="ph"><div class="big" id="phTitle">Tela de exemplo</div><div id="phSub">Protótipo visual.</div><div style="margin-top:18px"><button class="mini" onclick="showHome()">Voltar ao início</button></div></div></div>
     </div>
+
+    <!-- OPERAÇÕES: borderôs (dados reais) -->
+    <div class="screen" id="oper">
+      <style>
+      #oper .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+      #oper .opbar select,#oper .opbar input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #oper .opbar input{min-width:240px;flex:1}
+      #oper .opcount{color:var(--accent);font-size:12px;letter-spacing:.5px}
+      #oper table{width:100%;border-collapse:collapse;font-size:13px}
+      #oper th,#oper td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+      #oper th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent)}
+      #oper td.num,#oper th.num{text-align:right;font-variant-numeric:tabular-nums}
+      #oper tbody tr{cursor:pointer}
+      #oper tbody tr:hover{background:rgba(245,197,24,.08)}
+      #oper .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+      #oper .tag.B{color:#9fe0a0;border-color:#2e5531}
+      #oper .tag.N{color:var(--accent)}
+      #oper .tag.C{color:#e8a0a0;border-color:#a44}
+      #oper .tag.P{color:#8bd0e0}
+      #oper .coringa{font-size:10px;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:0 4px;margin-left:6px}
+      #oper .muted{color:#9a9aa5}
+      #oper .wrapsc{overflow:auto;max-height:62vh}
+      #oper .kpis{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+      #oper .kpis .muted{font-size:11px}
+      </style>
+      <div class="panel">
+        <div class="big">Operações — Borderôs</div>
+        <div id="operListView">
+          <div class="opbar">
+            <select id="opEmp" onchange="loadBorderos(true)"><option value="">Todas as empresas</option><option value="1">Negocial</option><option value="2">NF</option></select>
+            <input id="opQ" placeholder="Buscar cedente por nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')loadBorderos(true)"/>
+            <button class="mini" onclick="loadBorderos(true)">Buscar</button>
+            <span class="opcount" id="opCount"></span>
+          </div>
+          <div class="wrapsc"><table><thead><tr><th>Nº</th><th>Data</th><th>Empresa</th><th>Cedente</th><th class="num">Valor dos títulos</th><th class="num">Líquido</th><th class="num">Títulos</th><th>Situação</th></tr></thead><tbody id="opRows"></tbody></table></div>
+          <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
+        </div>
+        <div id="operDetailView" style="display:none">
+          <div style="margin-bottom:12px"><button class="mini" onclick="backToList()">← Voltar aos borderôs</button></div>
+          <div id="opDetHead"></div>
+          <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -463,13 +507,57 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&(o==='Movimentação de borderô'||o==='Consulta de títulos')){openBorderos();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');}
-function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');}
+function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
+
+// ===== OPERAÇÕES: borderôs (dados reais da API) =====
+var operState={offset:0,total:0};
+function fmtM(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtD(s){if(!s)return '—';var d=new Date(s);return isNaN(d)?'—':d.toLocaleDateString('pt-BR',{timeZone:'UTC'});}
+function sitBord(c){return {N:'Normal',C:'Cancelado',T:'Transferido'}[c]||c||'—';}
+function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function loadBorderos(reset){
+  if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
+  var emp=document.getElementById('opEmp').value,q=document.getElementById('opQ').value.trim();
+  var url='/api/operacoes/borderos?limit=50&offset='+operState.offset+(emp?'&empresa='+emp:'')+(q?'&q='+encodeURIComponent(q):'');
+  var tb=document.getElementById('opRows');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    operState.total=d.total;operState.offset+=d.borderos.length;
+    d.borderos.forEach(function(b){var tr=document.createElement('tr');tr.onclick=function(){openBorderoDetail(b.id);};
+      tr.innerHTML='<td>'+esc(b.numero)+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+esc(b.empresa)+'</td><td>'+(b.cedente?esc(b.cedente):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td class="num">'+b.qtd_titulos+'</td><td><span class="tag '+esc(b.situacao)+'">'+sitBord(b.situacao)+'</span></td>';
+      tb.appendChild(tr);});
+    document.getElementById('opCount').textContent=(operState.total||0).toLocaleString('pt-BR')+' borderô(s)';
+    document.getElementById('opMore').style.display=operState.offset<operState.total?'':'none';
+  }).catch(function(e){toast('Falha ao buscar: '+e.message);});
+}
+function openBorderoDetail(id){
+  fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var b=d.bordero;
+    document.getElementById('operListView').style.display='none';
+    document.getElementById('operDetailView').style.display='';
+    document.getElementById('opDetHead').innerHTML='<div class="big">Borderô '+esc(b.numero)+' · '+esc(b.empresa)+'</div>'+
+      '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
+      '<div class="kpis">'+
+      '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ '+fmtM(b.valor_titulos)+'</div></div>'+
+      '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ '+fmtM(b.valor_liquido)+'</div></div>'+
+      '<div><div class="muted">Deságio</div><div style="font-size:18px">'+fmtM(b.perc_desagio)+'%</div></div>'+
+      '<div><div class="muted">Situação</div><div style="font-size:18px">'+esc(b.situacao_label||'—')+'</div></div></div>';
+    var tb=document.getElementById('opDetRows');tb.innerHTML='';
+    d.titulos.forEach(function(t){var tr=document.createElement('tr');
+      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>';
+      tb.appendChild(tr);});
+    window.scrollTo({top:0,behavior:'smooth'});
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function backToList(){document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== ATALHOS (rail esquerda) =====
 var ic={
@@ -484,7 +572,7 @@ var SHORTCUTS=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadas
 var railL=document.getElementById('railL');
 SHORTCUTS.forEach(function(s){var b=document.createElement('button');b.className='railbtn';
   b.innerHTML='<span class="circ">'+ic[s[1]]+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
-  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}toast(s[0]);};
+  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}toast(s[0]);};
   railL.appendChild(b);});
 var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
 var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=function(){toast('Personalizar atalhos');};railL.appendChild(addS);
