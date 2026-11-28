@@ -1,0 +1,60 @@
+'use strict';
+const express = require('express');
+const { query } = require('../db');
+const a = require('../auth');
+const router = express.Router();
+
+// POST /api/auth/login  { login, senha }
+router.post('/login', async (req, res) => {
+  try {
+    const login = String((req.body && req.body.login) || '').trim();
+    const senha = String((req.body && req.body.senha) || '');
+    if (!login || !senha) return res.status(400).json({ error: 'Informe usuário e senha' });
+    const u = (await query('select * from usuario where lower(login)=lower($1) and ativo', [login])).rows[0];
+    if (!u || !a.verificaSenha(senha, u.senha_hash, u.senha_salt)) {
+      return res.status(401).json({ error: 'Usuário ou senha inválidos' });
+    }
+    await query('update usuario set ultimo_acesso=now() where id=$1', [u.id]);
+    const token = await a.emiteToken(u);
+    res.json({ token, usuario: { id: u.id, nome: u.nome, nivel: u.nivel,
+      trocar_senha: u.trocar_senha, cedente_id: u.cedente_id } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /api/auth/me
+router.get('/me', a.exigeLogin, async (req, res) => {
+  const u = (await query('select id,nome,nivel,trocar_senha,cedente_id from usuario where id=$1', [req.user.id])).rows[0];
+  if (!u) return res.status(401).json({ error: 'Sessão inválida' });
+  res.json({ usuario: u });
+});
+
+// POST /api/auth/trocar-senha  { senha_atual, nova }
+router.post('/trocar-senha', a.exigeLogin, async (req, res) => {
+  try {
+    const atual = String((req.body && req.body.senha_atual) || '');
+    const nova = String((req.body && req.body.nova) || '');
+    if (!a.senhaValida(nova)) return res.status(400).json({ error: 'A nova senha deve ter 8 dígitos numéricos' });
+    const u = (await query('select * from usuario where id=$1', [req.user.id])).rows[0];
+    if (!u) return res.status(401).json({ error: 'Sessão inválida' });
+    if (!a.verificaSenha(atual, u.senha_hash, u.senha_salt)) {
+      return res.status(401).json({ error: 'Senha atual incorreta' });
+    }
+    if (atual === nova) return res.status(400).json({ error: 'A nova senha deve ser diferente da atual' });
+    const { hash, salt } = a.hashSenha(nova);
+    await query('update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=false where id=$3', [hash, salt, u.id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /api/auth/confirmar-senha  { senha }  -> valida a senha do usuário logado (p/ ações sensíveis)
+router.post('/confirmar-senha', a.exigeLogin, async (req, res) => {
+  try {
+    const senha = String((req.body && req.body.senha) || '');
+    const u = (await query('select senha_hash, senha_salt from usuario where id=$1', [req.user.id])).rows[0];
+    const ok = u && a.verificaSenha(senha, u.senha_hash, u.senha_salt);
+    if (!ok) return res.status(401).json({ error: 'Senha incorreta' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+module.exports = router;

@@ -4,12 +4,18 @@ const path = require('path');
 const express = require('express');
 const operacoes = require('./routes/operacoes');
 const cadastro = require('./routes/cadastro');
+const auth = require('./routes/auth');
+const { comUsuario, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
 const app = express();
 app.use(express.json());
 
+// popula req.user quando há token (não bloqueia)
+app.use('/api', comUsuario);
+
 // API
+app.use('/api/auth', auth);
 app.use('/api/operacoes', operacoes);
 app.use('/api/cadastro', cadastro);
 
@@ -21,4 +27,6 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 const port = process.env.PORT || 3000;
 runMigrations()
   .catch((e) => console.error('Migrations erro (segue subindo o app):', e.message))
+  .then(() => semeiaUsuarios())
+  .catch((e) => console.error('Seed usuários erro:', e.message))
   .finally(() => app.listen(port, () => console.log(`Sistema Negocial rodando na porta ${port}`)));

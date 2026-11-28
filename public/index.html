@@ -283,8 +283,8 @@ td.r,th.r{text-align:right}
     <div class="lg"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg></div>
     <h1>NEGOCIAL <b>FACTORING</b></h1>
     <div class="sb">Sistema de fomento mercantil</div>
-    <div class="field"><label>Usuário</label><input id="luser" value="Leonardo Lemos"></div>
-    <div class="field"><label>Senha</label><input id="lpass" type="password" value="senha"></div>
+    <div class="field"><label>Usuário</label><input id="luser" value="Leonardo Lemos" autocomplete="username"></div>
+    <div class="field"><label>Senha (8 dígitos)</label><input id="lpass" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="••••••••"></div>
     <label class="remember"><input type="checkbox" id="lremember"> Lembrar usuário</label>
     <button class="enter" id="enterBtn">Entrar</button>
     <br><a href="#" class="forgot" onclick="toast('Recuperar senha (exemplo)');return false">Esqueci minha senha</a>
@@ -301,7 +301,7 @@ td.r,th.r{text-align:right}
   </div>
   <div class="spacer"></div>
   <div class="empresa" id="empresa"><button class="on" data-emp="Negocial">Negocial</button><button data-emp="NF">NF</button></div>
-  <div class="who"><div class="n">Leonardo Lemos</div><div class="r" id="empr">Negocial · 27 nov 2026</div></div>
+  <div class="who"><div class="n" id="uName">Leonardo Lemos</div><div class="r" id="empr"><span id="uNivel">Diretoria</span> · Negocial</div></div>
   <div class="avatar" id="userAvatar" title="Alterar foto" style="cursor:pointer">LL</div>
 </div></div>
 
@@ -708,6 +708,22 @@ td.r,th.r{text-align:right}
   <div class="mbody">
     <div class="field"><label>Foto</label><div class="photopick"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><button class="btnghost" onclick="toast('Selecionar foto do computador (exemplo)')">Selecionar foto…</button></div></div>
     <button class="btnmain" onclick="toast('Foto atualizada (exemplo)');closeModal()">Salvar</button>
+    <div style="display:flex;gap:10px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
+      <button class="btnghost" style="flex:1" onclick="closeModal();abreTrocaSenha(false)">Trocar senha</button>
+      <button class="btnghost" style="flex:1;border-color:#5a2a2a;color:#e08a8a" onclick="logout()">Sair do sistema</button>
+    </div>
+  </div>
+</div></div>
+
+<!-- MODAL: trocar senha -->
+<div class="modal" id="senhaModal"><div class="sheet" style="max-width:420px">
+  <div class="mh"><div><div class="nm2">Trocar senha</div><div class="rl">8 dígitos numéricos</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div id="tsObrig" class="muted" style="display:none;background:rgba(245,197,24,.1);border:1px solid var(--glass-brd);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px">Primeiro acesso: defina sua senha pessoal de 8 dígitos para continuar.</div>
+    <div class="field"><label>Senha atual</label><input id="tsAtual" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>Nova senha (8 dígitos)</label><input id="tsNova" type="password" inputmode="numeric" maxlength="8"></div>
+    <div class="field"><label>Confirmar nova senha</label><input id="tsNova2" type="password" inputmode="numeric" maxlength="8"></div>
+    <button class="btnmain" style="width:100%;margin-top:6px" onclick="salvaTrocaSenha()">Salvar nova senha</button>
   </div>
 </div></div>
 
@@ -735,6 +751,46 @@ var AV={geraldo:"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwQD
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show')},1900);}
 function faceHTML(c){return c.img?'<img src="'+c.img+'" alt="">':(c.ph?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#8f8f9b" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>':c.ini);}
 
+// ===== AUTENTICAÇÃO =====
+var NEG_USER=null;
+function getToken(){try{return localStorage.getItem('neg_token')||'';}catch(e){return '';}}
+function setToken(t){try{t?localStorage.setItem('neg_token',t):localStorage.removeItem('neg_token');}catch(e){}}
+// injeta o token nas chamadas /api (menos o login) e trata expiração
+(function(){var _f=window.fetch;window.fetch=function(u,o){o=o||{};
+  var url=(typeof u==='string')?u:((u&&u.url)||'');
+  if(url.indexOf('/api/')===0 && url.indexOf('/api/auth/login')!==0){
+    var h=new Headers(o.headers||{});var t=getToken();if(t)h.set('Authorization','Bearer '+t);o.headers=h;}
+  return _f(u,o).then(function(r){if(r&&r.status===401 && url.indexOf('/api/auth/login')!==0){forcarLogin();}return r;});
+};})();
+function forcarLogin(){setToken('');NEG_USER=null;var l=document.getElementById('login');if(l)l.classList.remove('hide');}
+function mostraUsuario(){if(!NEG_USER)return;var n=document.getElementById('uName');if(n)n.textContent=NEG_USER.nome;
+  var nv=document.getElementById('uNivel');if(nv)nv.textContent=NEG_USER.nivel==='diretoria'?'Diretoria':'Cedente';
+  var av=document.getElementById('userAvatar');if(av){var p=NEG_USER.nome.trim().split(/\s+/);av.textContent=((p[0]||'')[0]||'')+((p[p.length-1]||'')[0]||'');}}
+function fazLogin(){
+  var login=document.getElementById('luser').value.trim();var senha=document.getElementById('lpass').value;
+  if(!login||!senha){toast('Informe usuário e senha');return;}
+  var btn=document.getElementById('enterBtn');btn.disabled=true;btn.textContent='Entrando…';
+  fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:login,senha:senha})})
+   .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+   .then(function(x){btn.disabled=false;btn.textContent='Entrar';
+     if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível entrar');return;}
+     setToken(x.d.token);NEG_USER=x.d.usuario;
+     try{document.getElementById('lremember').checked?localStorage.setItem('neg_user',login):localStorage.removeItem('neg_user');}catch(e){}
+     document.getElementById('lpass').value='';document.getElementById('login').classList.add('hide');mostraUsuario();
+     if(NEG_USER.trocar_senha){abreTrocaSenha(true);}
+   }).catch(function(e){btn.disabled=false;btn.textContent='Entrar';toast('Falha: '+e.message);});
+}
+function logout(){setToken('');NEG_USER=null;location.reload();}
+function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
+  document.getElementById('tsAtual').value='';document.getElementById('tsNova').value='';document.getElementById('tsNova2').value='';openModal('senhaModal');}
+function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,nova=document.getElementById('tsNova').value,nova2=document.getElementById('tsNova2').value;
+  if(!/^[0-9]{8}$/.test(nova)){toast('A nova senha deve ter 8 dígitos numéricos');return;}
+  if(nova!==nova2){toast('A confirmação não bate com a nova senha');return;}
+  fetch('/api/auth/trocar-senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({senha_atual:atual,nova:nova})})
+   .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+   .then(function(x){if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível trocar a senha');return;}
+     if(NEG_USER)NEG_USER.trocar_senha=false;closeModal();toast('Senha alterada com sucesso');});}
+
 // ===== MENUS =====
 var MENUS={
  "OPERAÇÕES":["Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Recompra de títulos","Pagamento ao cedente","Consulta de títulos","Situação do título","Simulador de borderô"],
@@ -748,7 +804,7 @@ var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELA
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
 var homeBtn=document.createElement('button');homeBtn.className='mbtn';homeBtn.textContent='INÍCIO';homeBtn.onclick=function(e){e.stopPropagation();closeMenu();showHome();window.scrollTo({top:0,behavior:'smooth'});};mb.appendChild(homeBtn);
 order.forEach(function(k){var b=document.createElement('button');b.className='mbtn';b.textContent=k;b.onclick=function(e){e.stopPropagation();toggleMenu(k,b)};mb.appendChild(b);});
-var ex=document.createElement('button');ex.className='mbtn exit';ex.textContent='SAIR';ex.onclick=function(){toast('Encerrando a sessão (exemplo)');};mb.appendChild(ex);
+var ex=document.createElement('button');ex.className='mbtn exit';ex.textContent='SAIR';ex.onclick=function(){logout();};mb.appendChild(ex);
 function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.classList.remove('on')});}
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
@@ -885,8 +941,8 @@ function bordSalvarTaxas(){
     if(r.error){toast('Erro: '+r.error);return;}toast('Cedente e taxas salvos');openBorderoDetail(curBordero.id);});}
 // Transferência Negocial<->NF exige confirmação por senha do usuário
 function bordTransferir(empId,nome){
-  pwdAsk('Transferir o borderô para '+nome+'?',function(){
-    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId}).then(function(r){
+  pwdAsk('Transferir o borderô para '+nome+'?',function(pw){
+    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId,senha:pw}).then(function(r){
       if(r.error){toast('Erro: '+r.error);return;}toast('Borderô transferido para '+nome);openBorderoDetail(curBordero.id);});
   });}
 function titCancelar(id,num){if(!confirm('Cancelar o título '+num+'? Os totais do borderô serão recalculados.'))return;
@@ -931,7 +987,7 @@ var pwdAction=null;
 function pwdAsk(msg,action){pwdAction=action;document.getElementById('pwdMsg').textContent=msg;document.getElementById('pwdInput').value='';openModal('pwdModal');}
 function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
   if(!pw){toast('Digite a senha para confirmar');return;}
-  closeModal();if(pwdAction)pwdAction();pwdAction=null;}
+  closeModal();if(pwdAction)pwdAction(pw);pwdAction=null;}
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
@@ -1182,7 +1238,9 @@ var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';b.onclick=function(){openModal(L[1]);};apl.appendChild(b);});
 document.getElementById('userAvatar').onclick=function(){openModal('userModal');};
 (function(){try{var u=localStorage.getItem('neg_user');if(u){document.getElementById('luser').value=u;document.getElementById('lremember').checked=true;}}catch(e){}})();
-document.getElementById('enterBtn').onclick=function(){try{var r=document.getElementById('lremember').checked;if(r){localStorage.setItem('neg_user',document.getElementById('luser').value);}else{localStorage.removeItem('neg_user');}}catch(e){}document.getElementById('login').classList.add('hide');};
+document.getElementById('enterBtn').onclick=fazLogin;
+document.getElementById('lpass').addEventListener('keydown',function(e){if(e.key==='Enter')fazLogin();});
+document.getElementById('luser').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('lpass').focus();});
 document.querySelectorAll('#mailModal .acctabs button').forEach(function(b){if(b.classList.contains('btnghost'))return;b.onclick=function(){document.querySelectorAll('#mailModal .acctabs button').forEach(function(x){if(!x.classList.contains('btnghost'))x.classList.remove('on')});b.classList.add('on');};});
 
 // chat

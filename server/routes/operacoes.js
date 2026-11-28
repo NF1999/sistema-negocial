@@ -2,6 +2,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
+const { exigeLogin, verificaSenha } = require('../auth');
 const router = express.Router();
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
@@ -161,11 +162,16 @@ async function recalcBordero(borderoId) {
 }
 
 // PATCH /borderos/:id/empresa  -> transfere o borderô Negocial<->NF
-router.patch('/borderos/:id/empresa', async (req, res) => {
+// Ação sensível: exige login e confirmação da senha do próprio usuário.
+router.patch('/borderos/:id/empresa', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const emp = Number(req.body.empresa_id);
     if (![1, 2].includes(emp)) return res.status(400).json({ error: 'empresa_id deve ser 1 (Negocial) ou 2 (NF)' });
+    const u = (await query('select senha_hash, senha_salt from usuario where id=$1', [req.user.id])).rows[0];
+    if (!u || !verificaSenha(String(req.body.senha || ''), u.senha_hash, u.senha_salt)) {
+      return res.status(401).json({ error: 'Senha incorreta — transferência não autorizada' });
+    }
     const r = (await query(
       `update bordero set empresa_id=$1::smallint,
          observacao = trim(coalesce(observacao,'') || ' [transferido para empresa ' || ($1::smallint)::text || ' em ' || to_char(now(),'DD/MM/YYYY') || ']')
