@@ -325,7 +325,7 @@ td.r,th.r{text-align:right}
 <div class="wrap app">
   <!-- RAIL ESQUERDA: atalhos (glass) -->
   <div class="col railL">
-    <div class="rail" id="railL"><div class="rt">Atalhos</div></div>
+    <div class="rail" id="railL"></div>
   </div>
 
   <!-- CENTRO -->
@@ -502,13 +502,12 @@ td.r,th.r{text-align:right}
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
   <div class="col right">
-    <h2 class="ct">Agenda</h2>
     <div class="cal">
       <div class="cal-h"><button aria-label="anterior">‹</button><span class="m">Novembro 2026</span><button aria-label="próximo">›</button></div>
       <div class="grid7" id="dows"></div>
       <div class="grid7" id="days" style="margin-top:3px"></div>
     </div>
-    <h2 class="ct" style="margin-top:18px">Colaboradores</h2>
+    <div style="margin-top:18px"></div>
     <div class="rightlow">
       <div class="applaunch" id="applaunch"></div>
       <div class="rail" id="railR"></div>
@@ -522,7 +521,7 @@ td.r,th.r{text-align:right}
     <path d="M0,46 C220,18 420,66 640,42 C860,20 1020,62 1200,38" fill="none" stroke="#F5C518" stroke-width="4"/>
   </svg>
   <div class="ft"><div class="wrap">
-    <span><b>Negocial Factoring LTDA</b></span><span>Av. Tancredo Neves, 274 · Sala 428 · Salvador/BA</span>
+    <span><b>Negocial Factoring LTDA</b></span><span>Av. Tancredo Neves, 274 · Condomínio Centro Empresarial Iguatemi · Sala 428 · Salvador/BA</span>
     <span>(71) 3382-8114</span><span>nf@negocialfactoring.com.br</span>
   </div></div>
   <div class="proto">Protótipo de layout · dados fictícios · sem sistema por trás</div>
@@ -731,13 +730,13 @@ function openBorderoDetail(id){
     document.getElementById('opDetHead').innerHTML=_alHTML+'<div class="big">Borderô '+esc(b.numero)+' · '+esc(b.empresa)+'</div>'+
       '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+stBadge(b.cedente_status)+(b.cedente_restricao?rsBadge(b.cedente_restricao):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
       '<div class="kpis">'+
-      '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ '+fmtM(b.valor_titulos)+'</div></div>'+
-      '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ '+fmtM(b.valor_liquido)+'</div></div>'+
-      '<div><div class="muted">Fator de compra</div><div style="font-size:18px">R$ '+fmtM(b.valor_f_compra)+'</div></div>'+
-      '<div><div class="muted">Ad valorem</div><div style="font-size:18px">R$ '+fmtM(b.valor_comissao)+' <span class="muted" style="font-size:12px">('+fmtM(b.perc_comissao)+'%)</span></div></div>'+
+      '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ <span class="kVt">'+fmtM(b.valor_titulos)+'</span></div></div>'+
+      '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ <span class="kVl">'+fmtM(b.valor_liquido)+'</span></div></div>'+
+      '<div><div class="muted">Fator de compra</div><div style="font-size:18px">R$ <span class="kVf">'+fmtM(b.valor_f_compra)+'</span></div></div>'+
+      '<div><div class="muted">Ad valorem</div><div style="font-size:18px">R$ <span class="kVc">'+fmtM(b.valor_comissao)+'</span> <span class="muted" style="font-size:12px">('+fmtM(b.perc_comissao)+'%)</span></div></div>'+
       '<div><div class="muted">Deságio</div><div style="font-size:18px">'+fmtM(b.perc_desagio)+'%</div></div>'+
-      '<div><div class="muted">IOF</div><div style="font-size:18px">R$ '+fmtM(b.valor_iof)+'</div></div>'+
-      '<div><div class="muted">Despesas</div><div style="font-size:18px">R$ '+fmtM(b.valor_despesa)+'</div></div>'+
+      '<div><div class="muted">IOF (c/ adicional)</div><div style="font-size:18px">R$ <span class="kVi">'+fmtM(b.valor_iof)+'</span></div></div>'+
+      '<div><div class="muted">Despesas</div><div style="font-size:18px">R$ <span class="kVd">'+fmtM(b.valor_despesa)+'</span></div></div>'+
       '<div><div class="muted">Situação</div><div style="font-size:18px">'+esc(b.situacao_label||'—')+'</div></div></div>';
     var tb=document.getElementById('opDetRows');tb.innerHTML='';
     d.titulos.forEach(function(t){var tr=document.createElement('tr');var canc=t.situacao==='C';
@@ -747,7 +746,7 @@ function openBorderoDetail(id){
            '<button class="mini" onclick="titEditar('+t.id+')">Editar</button> '+
            '<button class="mini danger" onclick="titCancelar('+t.id+',\''+esc(t.numero_doc||t.id)+'\')">Cancelar</button>')+'</td>';
       }
-      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
+      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num liqC">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
       tr.dataset.tid=t.id;
       tb.appendChild(tr);});
     window.scrollTo({top:0,behavior:'smooth'});
@@ -760,29 +759,52 @@ function renderDetBar(b){
   btn.classList.add('on');btn.textContent='✓ Concluir alterações';bCedId=b.cedente_id;
   var outra=b.empresa_id==2?'Negocial':'NF';var outraId=b.empresa_id==2?1:2;
   bar.style.display='';bar.className='opdetbar';
+  var pIofAd=(b.perc_iof_adicional!=null?b.perc_iof_adicional:0.38);
   bar.innerHTML=
    '<div class="opbar-grp" style="flex-basis:100%"><b>Cedente e taxas do borderô</b>'+
      '<span class="ced-wrap" style="position:relative;display:inline-block"><input id="bCed" value="'+esc(b.cedente||'')+'" style="width:240px" autocomplete="off"><div class="ced-list" id="bCedList"></div></span>'+
      '<label class="rtlb">Deságio %<input id="bDes" type="number" step="0.01" value="'+esc(b.perc_desagio)+'"></label>'+
      '<label class="rtlb">Ad valorem %<input id="bAdv" type="number" step="0.01" value="'+esc(b.perc_comissao)+'"></label>'+
      '<label class="rtlb">IOF % a.a.<input id="bIof" type="number" step="0.01" value="'+esc(b.perc_iof)+'"></label>'+
-     '<button class="mini on" onclick="bordSalvarTaxas()">Salvar e recalcular</button></div>'+
-   '<div class="opbar-grp"><b>Baixar taxa / gerar NF</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:120px">'+
-     '<button class="mini" onclick="bordFaturar()">Faturar</button>'+(b.dt_faturamento?'<span class="muted">faturado em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
+     '<label class="rtlb">IOF adic. %<input id="bIofAd" type="number" step="0.01" value="'+esc(pIofAd)+'"></label>'+
+     '<button class="mini on" onclick="bordSalvarTaxas()">Salvar</button></div>'+
+   '<div class="opbar-grp"><b>Nota fiscal (NF)</b><input id="bNf" placeholder="nº da NF" value="'+esc(b.nota_fiscal||'')+'" style="width:120px">'+
+     '<button class="mini" onclick="bordFaturar()">Gerar NF</button>'+(b.dt_faturamento?'<span class="muted">NF em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
    '<div class="opbar-grp"><b>Empresa</b><span>'+esc(b.empresa)+'</span>'+
      '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
   // busca de cedente na barra
-  bindCedenteSearch('bCed','bCedList',function(c){bCedId=c.id;document.getElementById('bDes').value=(+c.taxa_desagio||0);document.getElementById('bAdv').value=(+c.taxa_advalorem||0);});
+  bindCedenteSearch('bCed','bCedList',function(c){bCedId=c.id;document.getElementById('bDes').value=(+c.taxa_desagio||0);document.getElementById('bAdv').value=(+c.taxa_advalorem||0);bordLiveRecalc();});
+  // recálculo automático ao mudar qualquer taxa (sem botão); Salvar só grava
+  ['bDes','bAdv','bIof','bIofAd'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('input',bordLiveRecalc);});
 }
+// recalcula na tela (sem gravar) usando o mesmo motor do simulador
+function bordLiveRecalc(){
+  if(!curBordero)return;
+  var des=document.getElementById('bDes').value,adv=document.getElementById('bAdv').value,iof=document.getElementById('bIof').value,iofAd=document.getElementById('bIofAd').value;
+  var base=curBordero.dt_movimentacao?String(curBordero.dt_movimentacao).slice(0,10):null;
+  var tVt=0,tVf=0,tVc=0,tVi=0,tVd=0,tVl=0;
+  curTitulos.forEach(function(t){
+    if(t.situacao==='C')return;
+    var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):null;
+    var dias=t.qtd_dias||0;
+    if(base&&venc){var ef=bordVencEfetivo(venc,t.float_dias||0);dias=Math.round((ef-new Date(base+'T00:00:00'))/86400000);}
+    var c=calcTitulo(+t.valor_titulo,dias,des,adv,iof,+t.valor_despesa||0,iofAd);
+    var row=document.querySelector('#opDetRows tr[data-tid="'+t.id+'"] .liqC');if(row)row.textContent=fmtM(c.liquido);
+    tVt+=+t.valor_titulo||0;tVf+=c.fator;tVc+=c.adval;tVi+=c.iof+c.iofAd;tVd+=c.desp;tVl+=c.liquido;
+  });
+  var set=function(cls,v){var el=document.querySelector('#opDetHead .'+cls);if(el)el.textContent=fmtM(v);};
+  set('kVt',tVt);set('kVf',tVf);set('kVc',tVc);set('kVi',tVi);set('kVd',tVd);set('kVl',tVl);
+}
+function bordVencEfetivo(venc,fl){var d=new Date(venc+'T00:00:00');d.setDate(d.getDate()+(+fl||0));while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);return d;}
 function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
 function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
 function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
   apiPatch('/api/operacoes/borderos/'+curBordero.id+'/faturar',{nota_fiscal:nf}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Taxa baixada / NF registrada'+(nf?' ('+nf+')':''));openBorderoDetail(curBordero.id);});}
 function bordSalvarTaxas(){
-  var body={cedente_id:bCedId,perc_desagio:+document.getElementById('bDes').value,perc_comissao:+document.getElementById('bAdv').value,perc_iof:+document.getElementById('bIof').value};
+  var body={cedente_id:bCedId,perc_desagio:+document.getElementById('bDes').value,perc_comissao:+document.getElementById('bAdv').value,perc_iof:+document.getElementById('bIof').value,perc_iof_adicional:+document.getElementById('bIofAd').value};
   apiPatch('/api/operacoes/borderos/'+curBordero.id,body).then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}toast('Cedente/taxas salvos — títulos recalculados');openBorderoDetail(curBordero.id);});}
+    if(r.error){toast('Erro: '+r.error);return;}toast('Cedente e taxas salvos');openBorderoDetail(curBordero.id);});}
 // Transferência Negocial<->NF exige confirmação por senha do usuário
 function bordTransferir(empId,nome){
   pwdAsk('Transferir o borderô para '+nome+'?',function(){

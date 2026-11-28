@@ -73,7 +73,7 @@ router.get('/borderos/:id', async (req, res) => {
       `select t.id, t.numero_doc, t.sacado_id, s.nome as sacado, t.tipo_doc_id, td.descricao as tipo_doc,
               s.status as sacado_status, rs.descricao as sacado_restricao,
               t.valor_titulo, t.valor_liquido, t.valor_baixa, t.saldo_devedor, coalesce(t.float_dias,0) as float_dias,
-              t.dt_vencimento, t.dt_baixa, t.situacao, t.era_coringa
+              coalesce(t.valor_despesa,0) as valor_despesa, t.dt_vencimento, t.dt_baixa, t.situacao, t.era_coringa
          from titulo t
          left join pessoa s on s.id = t.sacado_id
          left join restricao rs on rs.id = s.restricao_id
@@ -209,7 +209,7 @@ router.patch('/titulos/:id', async (req, res) => {
     const id = Number(req.params.id);
     const t = (await query(
       `select t.*, b.dt_movimentacao::text as base_mov, b.perc_desagio, b.perc_comissao, b.perc_iof,
-              t.dt_vencimento::text as venc_atual
+              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional, t.dt_vencimento::text as venc_atual
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id]
     )).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
@@ -225,7 +225,7 @@ router.patch('/titulos/:id', async (req, res) => {
     const base = t.base_mov || null;
     let dias = Number(t.qtd_dias) || 0;
     if (base && venc) dias = diasEntre(base, vencEfetivo(venc, floatD));
-    const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+    const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
 
     const r = (await query(
       `update titulo set numero_doc=$1, valor_titulo=$2, dt_vencimento=$3::date, qtd_dias=$4,
@@ -252,9 +252,10 @@ router.patch('/borderos/:id', async (req, res) => {
     const pDes = req.body.perc_desagio  != null ? Number(req.body.perc_desagio)  : Number(b.perc_desagio);
     const pAdv = req.body.perc_comissao != null ? Number(req.body.perc_comissao) : Number(b.perc_comissao);
     const pIof = req.body.perc_iof      != null ? Number(req.body.perc_iof)      : Number(b.perc_iof);
+    const pIofAd = req.body.perc_iof_adicional != null ? Number(req.body.perc_iof_adicional) : Number(b.perc_iof_adicional != null ? b.perc_iof_adicional : 0.38);
 
-    await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4 where id=$5`,
-      [cedente, pDes, pAdv, pIof, id]);
+    await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4, perc_iof_adicional=$5 where id=$6`,
+      [cedente, pDes, pAdv, pIof, pIofAd, id]);
 
     // recalcula cada título não cancelado com as novas taxas
     const tits = (await query(
@@ -263,7 +264,7 @@ router.patch('/borderos/:id', async (req, res) => {
     for (const t of tits) {
       let dias = Number(t.qtd_dias) || 0;
       if (b.base_mov && t.venc) dias = diasEntre(b.base_mov, vencEfetivo(t.venc, t.float_dias));
-      const c = calcTitulo(Number(t.valor_titulo), dias, pDes, pAdv, pIof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+      const c = calcTitulo(Number(t.valor_titulo), dias, pDes, pAdv, pIof || 1.88, pIofAd, Number(t.valor_despesa) || 0);
       await query(`update titulo set qtd_dias=$1, valor_f_compra=$2, valor_comissao=$3, valor_iof=$4, valor_liquido=$5 where id=$6`,
         [dias, c.fator, c.adval, c.iofTotal, c.liquido, t.id]);
     }
@@ -334,13 +335,13 @@ router.post('/titulos/:id/prorrogar', async (req, res) => {
     if (!novo) return res.status(400).json({ error: 'Informe o novo vencimento' });
     const t = (await query(
       `select t.*, t.dt_vencimento::text as venc_atual, b.dt_movimentacao::text as base_mov,
-              b.perc_desagio, b.perc_comissao, b.perc_iof
+              b.perc_desagio, b.perc_comissao, b.perc_iof, coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     const floatD = Number(t.float_dias) || 0;
     let dias = Number(t.qtd_dias) || 0;
     if (t.base_mov) dias = diasEntre(t.base_mov, vencEfetivo(novo, floatD));
-    const c = calcTitulo(Number(t.valor_titulo), dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+    const c = calcTitulo(Number(t.valor_titulo), dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
