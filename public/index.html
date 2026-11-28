@@ -485,6 +485,37 @@ td.r,th.r{text-align:right}
       </div>
     </div>
 
+    <!-- PAGAMENTO AO CEDENTE -->
+    <div class="screen" id="pagamento">
+      <style>
+      #pagamento .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #pagamento .opbar input,#pagamento .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #pagamento table{width:100%;border-collapse:collapse;font-size:13px}
+      #pagamento th,#pagamento td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+      #pagamento th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent)}
+      #pagamento td.num,#pagamento th.num{text-align:right;font-variant-numeric:tabular-nums}
+      #pagamento .wrapsc{overflow:auto;max-height:66vh}
+      #pagamento .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
+      #pagamento .emp.e1{color:var(--accent);border:1px solid var(--accent)}
+      #pagamento .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
+      #pagamento .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+      #pagamento .tag.pg{color:#9fe0a0;border-color:#2e5531}#pagamento .tag.pd{color:var(--accent)}
+      #pagamento .muted{color:#9a9aa5}
+      </style>
+      <div class="panel">
+        <div class="big">Pagamento ao cedente</div>
+        <div class="muted" style="margin:4px 0 12px">Registre o pagamento do líquido do borderô ao cedente (PIX, transferência…). Dá para estornar.</div>
+        <div class="opbar">
+          <input id="pgQ" placeholder="cedente — nome ou CNPJ…" style="min-width:280px;flex:1" onkeydown="if(event.key==='Enter')pagBuscar()">
+          <select id="pgEmp"><option value="">Negocial + NF</option><option value="1">Negocial</option><option value="2">NF</option></select>
+          <select id="pgPago"><option value="0" selected>a pagar</option><option value="1">pagos</option><option value="">todos</option></select>
+          <button class="mini" onclick="pagBuscar()">Buscar</button>
+          <span class="muted" id="pgCount"></span>
+        </div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Cedente</th><th>Movimento</th><th class="num">Líquido</th><th>Pagamento</th><th></th></tr></thead><tbody id="pgRows"></tbody></table></div>
+      </div>
+    </div>
+
     <!-- CADASTRO DE CEDENTES E SACADOS (item 2) -->
     <div class="screen" id="cadastro">
       <style>
@@ -700,6 +731,17 @@ td.r,th.r{text-align:right}
   </div>
 </div></div>
 
+<!-- MODAL: pagamento ao cedente -->
+<div class="modal" id="pagModal"><div class="sheet" style="max-width:440px">
+  <div class="mh"><div><div class="nm2">Pagar cedente</div><div class="rl" id="pgMsg">registrar pagamento</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Data do pagamento</label><input id="pgData" type="date"></div>
+    <div class="field"><label>Valor pago (R$)</label><input id="pgValor" type="number" step="0.01"></div>
+    <div class="field"><label>Forma</label><select id="pgForma"><option>PIX</option><option>Transferência</option><option>Dinheiro</option><option>Cheque</option><option>Outro</option></select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="pagSalvar()">Confirmar pagamento</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: baixa / liquidação -->
 <div class="modal" id="baixaModal"><div class="sheet" style="max-width:440px">
   <div class="mh"><div><div class="nm2">Liquidar título</div><div class="rl" id="bxMsg">registrar pagamento</div></div><button class="x" data-close>×</button></div>
@@ -865,11 +907,11 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');}
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');}
 function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
@@ -884,7 +926,7 @@ function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');var _bx=document.getElementById('baixa');if(_bx)_bx.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');var _bx=document.getElementById('baixa');if(_bx)_bx.classList.remove('on');var _pg=document.getElementById('pagamento');if(_pg)_pg.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
@@ -1048,7 +1090,7 @@ function backToList(){bordEdit=false;document.getElementById('operDetailView').s
 
 // ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
 function openConsulta(){
-  ['home','ph','oper','simula','cadastro','baixa'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','cadastro','baixa','pagamento'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('ctRows').children.length)consultaBuscar();
@@ -1090,7 +1132,7 @@ function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){t
 
 // ===== BAIXA / LIQUIDAÇÃO =====
 function openBaixa(){
-  ['home','ph','oper','simula','consulta','cadastro'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','cadastro','pagamento'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('baixa').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('bxRows').children.length)baixaBuscar();
 }
@@ -1137,10 +1179,39 @@ function baixaSalvar(){
 function baixaEstornar(id){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');baixaBuscar();});}
 
+// ===== PAGAMENTO AO CEDENTE =====
+function openPagamento(){
+  ['home','ph','oper','simula','consulta','cadastro','baixa'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.getElementById('pagamento').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  if(!document.getElementById('pgRows').children.length)pagBuscar();
+}
+function pagBuscar(){
+  var q=document.getElementById('pgQ').value.trim(),emp=document.getElementById('pgEmp').value,pago=document.getElementById('pgPago').value;
+  var url='/api/operacoes/pagamentos?pago='+pago+(emp?'&empresa='+emp:'')+(q?'&q='+encodeURIComponent(q):'');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var tb=document.getElementById('pgRows');tb.innerHTML='';var arr=d.borderos||[];
+    arr.forEach(function(b){var tr=document.createElement('tr');
+      var st=b.pago?'<span class="tag pg">pago'+(b.dt_pagamento?' '+fmtD(b.dt_pagamento):'')+(b.forma_pagamento?' · '+esc(b.forma_pagamento):'')+'</span>':'<span class="tag pd">a pagar</span>';
+      var acao=b.pago?'<button class="mini" onclick="pagEstornar('+b.id+')">Estornar</button>'
+        :'<button class="mini on" onclick="pagAbrir('+b.id+','+(+b.valor_liquido||0)+',\''+esc(String(b.cedente||'')).replace(/'/g,'')+'\')">Registrar pagamento</button>';
+      tr.innerHTML='<td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td>'+
+        '<td>'+esc(b.cedente||'—')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td>'+st+'</td><td>'+acao+'</td>';
+      tb.appendChild(tr);});
+    document.getElementById('pgCount').textContent=arr.length+' borderô(s)'+(arr.length>=300?' (300 primeiros)':'');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+var pgId=null;
+function pagAbrir(id,liq,ced){pgId=id;document.getElementById('pgMsg').textContent=(ced?ced+' — ':'')+'líquido '+fmtM(liq);
+  document.getElementById('pgData').value=hojeISO();document.getElementById('pgValor').value=(+liq||0).toFixed(2);document.getElementById('pgForma').value='PIX';openModal('pagModal');}
+function pagSalvar(){var body={dt_pagamento:document.getElementById('pgData').value,valor_pago:parseFloat(document.getElementById('pgValor').value||'0'),forma:document.getElementById('pgForma').value};
+  apiPatch('/api/operacoes/borderos/'+pgId+'/pagar',body,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pagamento registrado');pagBuscar();});}
+function pagEstornar(id){apiPatch('/api/operacoes/borderos/'+id+'/estornar-pagamento',{},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Pagamento estornado');pagBuscar();});}
+
 // ===== CADASTRO DE CEDENTES E SACADOS =====
 var cadState={offset:0,total:0}, CAD_RESTR=null, caId=null;
 function openCadastro(){
-  ['home','ph','oper','simula','consulta','baixa'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','baixa','pagamento'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('cadastro').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('cadRows').children.length)cadBuscar(true);
 }
@@ -1258,6 +1329,7 @@ function openSimulador(){
   var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');
   var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');
   var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');
+  var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');
   document.getElementById('simula').classList.add('on');
   var base=document.getElementById('simBase');if(!base.value)base.value=new Date().toISOString().slice(0,10);
   if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}

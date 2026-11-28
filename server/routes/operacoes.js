@@ -459,6 +459,61 @@ router.post('/simular', exigeLogin, exigeDiretoria, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /pagamentos?empresa=&pago=0|1&q= -> borderôs p/ pagamento ao cedente
+router.get('/pagamentos', exigeLogin, async (req, res) => {
+  try {
+    const where = []; const p = [];
+    if (req.query.empresa) { p.push(Number(req.query.empresa)); where.push(`b.empresa_id=$${p.length}`); }
+    if (req.query.pago === '1') where.push('b.pago');
+    else if (req.query.pago === '0') where.push('(b.pago is not true)');
+    if (req.query.q) {
+      const q = String(req.query.q).trim(); const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
+      p.push(like); let c = `c.nome ilike $${p.length}`;
+      if (digits) { p.push('%' + digits + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
+      where.push('(' + c + ')');
+    }
+    where.push(`b.situacao <> 'C'`);
+    const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const rows = (await query(
+      `select b.id, b.numero, b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente, c.cpf_cnpj,
+              b.valor_liquido, b.dt_movimentacao::text as dt_movimentacao, b.pago,
+              b.dt_pagamento::text as dt_pagamento, b.valor_pago, b.forma_pagamento
+         from bordero b
+         join empresa e on e.id=b.empresa_id
+         left join pessoa c on c.id=b.cedente_id
+         ${wsql}
+         order by b.pago asc, b.dt_movimentacao desc nulls last
+         limit 300`, p)).rows;
+    res.json({ borderos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /borderos/:id/pagar {dt_pagamento, valor_pago, forma} -> paga o cedente
+router.post('/borderos/:id/pagar', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query('select id, valor_liquido from bordero where id=$1', [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const dt = req.body.dt_pagamento && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_pagamento) ? req.body.dt_pagamento : null;
+    const valor = req.body.valor_pago != null && req.body.valor_pago !== '' ? Number(req.body.valor_pago) : Number(b.valor_liquido);
+    const forma = req.body.forma ? String(req.body.forma).slice(0, 40) : null;
+    await query(
+      `update bordero set pago=true, dt_pagamento=coalesce($1::date, current_date), valor_pago=$2, forma_pagamento=$3 where id=$4`,
+      [dt, valor, forma, id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /borderos/:id/estornar-pagamento -> desfaz o pagamento ao cedente
+router.post('/borderos/:id/estornar-pagamento', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const r = (await query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1 returning id`, [id])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Borderô não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /tipos-documento -> opções do select de tipo
 router.get('/tipos-documento', async (req, res) => {
   try {
