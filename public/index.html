@@ -438,10 +438,11 @@ td.r,th.r{text-align:right}
           <div><label>Deságio (% a.m.)</label><input id="simDes" type="number" step="0.01" value="0"></div>
           <div><label>Ad valorem (%)</label><input id="simAdv" type="number" step="0.01" value="0"></div>
           <div><label>IOF (% a.a.)</label><input id="simIof" type="number" step="0.01" value="1.88"></div>
+          <div><label>IOF adicional (%)</label><input id="simIofAd" type="number" step="0.01" value="0.38"></div>
           <div><label>Despesa/título (R$)</label><input id="simDesp" type="number" step="0.01" value="0"></div>
         </div>
         <table>
-          <thead><tr><th>Valor do título</th><th>Vencimento</th><th class="num">Dias</th><th class="num">Fator (deságio)</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">Líquido</th><th></th></tr></thead>
+          <thead><tr><th>Valor do título</th><th>Vencimento</th><th class="num">Dias</th><th class="num">Fator (deságio)</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Líquido</th><th></th></tr></thead>
           <tbody id="simRows"></tbody>
         </table>
         <button class="mini" style="margin-top:10px" onclick="simAddRow();simRecalc()">+ Adicionar título</button>
@@ -652,13 +653,16 @@ function openBorderoDetail(id){
 function backToList(){document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
-function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp){
+function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   valor=+valor||0;dias=+dias||0;
-  var fator=valor*(Math.pow(1+(+tDes||0)/100/30,dias)-1);
-  var adval=valor*(+tAdv||0)/100;
-  var iof=valor*(+iofAA||0)/100/365*dias;
+  var fator=valor*(Math.pow(1+(+tDes||0)/100/30,dias)-1);          // deságio: composto diário
+  var adval=valor*(Math.pow(1+(+tAdv||0)/100/30,dias)-1);          // ad valorem: composto diário (igual ao fator)
+  var iof=valor*(+iofAA||0)/100/365*dias;                          // IOF diário
+  var iofAd=(valor-fator-adval)*((+iofAdPct||0)/100);              // IOF adicional: 0,38% sobre (valor - fator - ad valorem)
   desp=+desp||0;
-  return {fator:fator,adval:adval,iof:iof,desp:desp,liquido:valor-fator-adval-iof-desp};
+  var r2=function(x){return Math.round(x*100)/100;};               // Cuper arredonda cada parcela antes de somar
+  fator=r2(fator);adval=r2(adval);iof=r2(iof);iofAd=r2(iofAd);desp=r2(desp);
+  return {fator:fator,adval:adval,iof:iof,iofAd:iofAd,desp:desp,liquido:r2(valor-fator-adval-iof-iofAd-desp)};
 }
 function openSimulador(){
   document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');
@@ -673,30 +677,32 @@ function simAddRow(){
   var tb=document.getElementById('simRows');var tr=document.createElement('tr');
   tr.innerHTML='<td><input type="number" step="0.01" class="simV" placeholder="0,00" style="width:120px"></td>'+
    '<td><input type="date" class="simVenc"></td>'+
-   '<td class="num simDiasC">—</td><td class="num simFatC">—</td><td class="num simAdvC">—</td><td class="num simIofC">—</td><td class="num simLiqC">—</td>'+
+   '<td class="num simDiasC">—</td><td class="num simFatC">—</td><td class="num simAdvC">—</td><td class="num simIofC">—</td><td class="num simIofAdC">—</td><td class="num simLiqC">—</td>'+
    '<td><button class="delrow" title="remover">✕</button></td>';
   tb.appendChild(tr);
   tr.querySelector('.delrow').onclick=function(){tr.remove();simRecalc();};
   tr.querySelectorAll('input').forEach(function(i){i.addEventListener('input',simRecalc);});
 }
 function simRecalc(){
-  var tDes=document.getElementById('simDes').value,tAdv=document.getElementById('simAdv').value,iofAA=document.getElementById('simIof').value,desp=document.getElementById('simDesp').value;
-  var tV=0,tF=0,tA=0,tI=0,tD=0,tL=0;
+  var tDes=document.getElementById('simDes').value,tAdv=document.getElementById('simAdv').value,iofAA=document.getElementById('simIof').value,iofAd=document.getElementById('simIofAd').value,desp=document.getElementById('simDesp').value;
+  var tV=0,tF=0,tA=0,tI=0,tIA=0,tD=0,tL=0;
   document.querySelectorAll('#simRows tr').forEach(function(tr){
     var v=tr.querySelector('.simV').value,venc=tr.querySelector('.simVenc').value,dias=simDias(venc);
-    var c=calcTitulo(v,dias,tDes,tAdv,iofAA,desp);
+    var c=calcTitulo(v,dias,tDes,tAdv,iofAA,desp,iofAd);
     tr.querySelector('.simDiasC').textContent=venc?dias:'—';
     tr.querySelector('.simFatC').textContent=v?fmtM(c.fator):'—';
     tr.querySelector('.simAdvC').textContent=v?fmtM(c.adval):'—';
     tr.querySelector('.simIofC').textContent=v?fmtM(c.iof):'—';
+    tr.querySelector('.simIofAdC').textContent=v?fmtM(c.iofAd):'—';
     tr.querySelector('.simLiqC').textContent=v?fmtM(c.liquido):'—';
-    if(v){tV+=+v||0;tF+=c.fator;tA+=c.adval;tI+=c.iof;tD+=c.desp;tL+=c.liquido;}
+    if(v){tV+=+v||0;tF+=c.fator;tA+=c.adval;tI+=c.iof;tIA+=c.iofAd;tD+=c.desp;tL+=c.liquido;}
   });
   document.getElementById('simTot').innerHTML=
    '<div><div class="lb">Total títulos</div><div class="vl">R$ '+fmtM(tV)+'</div></div>'+
    '<div><div class="lb">Fator (deságio)</div><div class="vl">R$ '+fmtM(tF)+'</div></div>'+
    '<div><div class="lb">Ad valorem</div><div class="vl">R$ '+fmtM(tA)+'</div></div>'+
    '<div><div class="lb">IOF</div><div class="vl">R$ '+fmtM(tI)+'</div></div>'+
+   '<div><div class="lb">IOF adicional</div><div class="vl">R$ '+fmtM(tIA)+'</div></div>'+
    '<div><div class="lb">Despesas</div><div class="vl">R$ '+fmtM(tD)+'</div></div>'+
    '<div><div class="lb">Líquido ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL)+'</div></div>';
 }
@@ -716,7 +722,7 @@ function simRecalc(){
      }).catch(function(){});
    },250);
  });
- ['simDes','simAdv','simIof','simDesp','simBase'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('input',simRecalc);});
+ ['simDes','simAdv','simIof','simIofAd','simDesp','simBase'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('input',simRecalc);});
  document.addEventListener('click',function(e){if(!e.target.closest('.ced-wrap')){var l=document.getElementById('simCedList');if(l)l.classList.remove('open');}});
 })();
 
