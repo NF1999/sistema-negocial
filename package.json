@@ -1,0 +1,21 @@
+{
+  "name": "sistema-negocial",
+  "version": "0.1.0",
+  "description": "Sistema de factoring da Negocial — substitui a Cuper Fac",
+  "type": "commonjs",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "schema": "node import/run-sql.js db/schema.sql",
+    "import": "node import/import.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
