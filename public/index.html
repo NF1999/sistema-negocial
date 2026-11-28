@@ -440,9 +440,10 @@ td.r,th.r{text-align:right}
           <div><label>IOF (% a.a.)</label><input id="simIof" type="number" step="0.01" value="1.88"></div>
           <div><label>IOF adicional (%)</label><input id="simIofAd" type="number" step="0.01" value="0.38"></div>
           <div><label>Despesa/título (R$)</label><input id="simDesp" type="number" step="0.01" value="0"></div>
+          <div><label>Float padrão (dias)</label><input id="simFloat" type="number" step="1" value="0"></div>
         </div>
         <table>
-          <thead><tr><th>Valor do título</th><th>Vencimento</th><th class="num">Dias</th><th class="num">Fator (deságio)</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Líquido</th><th></th></tr></thead>
+          <thead><tr><th>Valor do título</th><th>Vencimento</th><th class="num">Float</th><th>Venc. efetivo</th><th class="num">Dias</th><th class="num">Fator (deságio)</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Líquido</th><th></th></tr></thead>
           <tbody id="simRows"></tbody>
         </table>
         <button class="mini" style="margin-top:10px" onclick="simAddRow();simRecalc()">+ Adicionar título</button>
@@ -672,11 +673,25 @@ function openSimulador(){
   if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}
   simRecalc();window.scrollTo({top:0,behavior:'smooth'});
 }
-function simDias(venc){var base=document.getElementById('simBase').value;if(!venc||!base)return 0;return Math.round((new Date(venc)-new Date(base))/86400000);}
+// data efetiva = vencimento + float; se cair em sábado/domingo prorroga p/ próximo dia útil (feriados: pendente tabela FERIADOS)
+function simVencEfetivo(venc,floatD){
+  if(!venc)return null;
+  var d=new Date(venc+'T00:00:00');d.setDate(d.getDate()+(+floatD||0));
+  while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);
+  return d;
+}
+function simDias(venc,floatD){
+  var base=document.getElementById('simBase').value;if(!venc||!base)return 0;
+  var ef=simVencEfetivo(venc,floatD);
+  return Math.round((ef-new Date(base+'T00:00:00'))/86400000);
+}
 function simAddRow(){
   var tb=document.getElementById('simRows');var tr=document.createElement('tr');
+  var fdef=document.getElementById('simFloat')?(+document.getElementById('simFloat').value||0):0;
   tr.innerHTML='<td><input type="number" step="0.01" class="simV" placeholder="0,00" style="width:120px"></td>'+
    '<td><input type="date" class="simVenc"></td>'+
+   '<td class="num"><input type="number" step="1" class="simFl" value="'+fdef+'" style="width:56px;text-align:right"></td>'+
+   '<td class="simVencEfC muted">—</td>'+
    '<td class="num simDiasC">—</td><td class="num simFatC">—</td><td class="num simAdvC">—</td><td class="num simIofC">—</td><td class="num simIofAdC">—</td><td class="num simLiqC">—</td>'+
    '<td><button class="delrow" title="remover">✕</button></td>';
   tb.appendChild(tr);
@@ -687,8 +702,11 @@ function simRecalc(){
   var tDes=document.getElementById('simDes').value,tAdv=document.getElementById('simAdv').value,iofAA=document.getElementById('simIof').value,iofAd=document.getElementById('simIofAd').value,desp=document.getElementById('simDesp').value;
   var tV=0,tF=0,tA=0,tI=0,tIA=0,tD=0,tL=0;
   document.querySelectorAll('#simRows tr').forEach(function(tr){
-    var v=tr.querySelector('.simV').value,venc=tr.querySelector('.simVenc').value,dias=simDias(venc);
+    var v=tr.querySelector('.simV').value,venc=tr.querySelector('.simVenc').value;
+    var fl=tr.querySelector('.simFl')?tr.querySelector('.simFl').value:0,dias=simDias(venc,fl);
     var c=calcTitulo(v,dias,tDes,tAdv,iofAA,desp,iofAd);
+    var ef=venc?simVencEfetivo(venc,fl):null;
+    if(tr.querySelector('.simVencEfC'))tr.querySelector('.simVencEfC').textContent=ef?ef.toLocaleDateString('pt-BR'):'—';
     tr.querySelector('.simDiasC').textContent=venc?dias:'—';
     tr.querySelector('.simFatC').textContent=v?fmtM(c.fator):'—';
     tr.querySelector('.simAdvC').textContent=v?fmtM(c.adval):'—';
@@ -723,6 +741,7 @@ function simRecalc(){
    },250);
  });
  ['simDes','simAdv','simIof','simIofAd','simDesp','simBase'].forEach(function(id){var e=document.getElementById(id);if(e)e.addEventListener('input',simRecalc);});
+ var gf=document.getElementById('simFloat');if(gf)gf.addEventListener('input',function(){var val=+this.value||0;document.querySelectorAll('#simRows .simFl').forEach(function(i){i.value=val;});simRecalc();});
  document.addEventListener('click',function(e){if(!e.target.closest('.ced-wrap')){var l=document.getElementById('simCedList');if(l)l.classList.remove('open');}});
 })();
 
