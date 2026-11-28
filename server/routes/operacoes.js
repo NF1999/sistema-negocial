@@ -6,7 +6,7 @@ const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const router = express.Router();
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
-const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrogado' };
+const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrogado', I: 'Irrecuperável' };
 const SIT_BORDERO = { N: 'Normal', C: 'Cancelado', T: 'Transferido' };
 const labelTitulo = (c) => SIT_TITULO[c] || c || '—';
 
@@ -202,6 +202,20 @@ router.post('/titulos/:id/cancelar', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const t = (await query(`update titulo set situacao='C' where id=$1 returning bordero_id`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/situacao {situacao} -> muda a situação manualmente (N/P/C/I).
+// 'B' (baixado) é feito pela Baixa/liquidação; aqui não, para não perder dt/valor de baixa.
+router.post('/titulos/:id/situacao', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const s = String(req.body.situacao || '');
+    if (!['N', 'P', 'C', 'I'].includes(s)) return res.status(400).json({ error: 'Situação inválida (use a Baixa para liquidar)' });
+    const t = (await query(`update titulo set situacao=$1 where id=$2 returning bordero_id`, [s, id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     await recalcBordero(t.bordero_id);
     res.json({ ok: true });

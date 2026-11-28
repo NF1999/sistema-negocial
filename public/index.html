@@ -437,6 +437,8 @@ td.r,th.r{text-align:right}
       #consulta .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
       #consulta .tag.N{color:var(--accent)}#consulta .tag.P{color:#8bd0e0}#consulta .tag.C{color:#e8a0a0;border-color:#a44}#consulta .tag.B{color:#9fe0a0;border-color:#2e5531}
       #consulta .muted{color:#9a9aa5}
+      #consulta .sitSel{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:5px 7px;font:inherit;font-size:12px}
+      #consulta .tag.I{color:#e8a0a0;border-color:#a44}
       </style>
       <div class="panel">
         <div class="big">Consulta de títulos</div>
@@ -444,7 +446,7 @@ td.r,th.r{text-align:right}
         <div class="opbar">
           <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="ctSit"><option value="">todas as situações</option><option value="N">em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option><option value="C">cancelados</option></select>
+          <select id="ctSit"><option value="N" selected>em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option><option value="I">irrecuperáveis</option><option value="C">cancelados</option><option value="">todas as situações</option></select>
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <span class="muted" id="ctCount"></span>
         </div>
@@ -475,7 +477,7 @@ td.r,th.r{text-align:right}
         <div class="opbar">
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="bxSit"><option value="aberto">em aberto</option><option value="B">baixados</option></select>
+          <select id="bxSit"><option value="N" selected>em carteira</option><option value="aberto">em aberto (carteira + prorrogados)</option><option value="P">prorrogados</option><option value="B">baixados</option></select>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
           <span class="muted" id="bxCount"></span>
         </div>
@@ -847,12 +849,12 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 
 // ===== MENUS =====
 var MENUS={
- "OPERAÇÕES":["Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Recompra de títulos","Pagamento ao cedente","Consulta de títulos","Situação do título","Simulador de borderô"],
+ "OPERAÇÕES":["Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô"],
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Cedentes","Sacados","Risco","Agentes e comissões","Financeiro / caixa","Documentos e cartas"],
  "GRÁFICO":["Liquidez da operação","Em aberto × pagos","Carteira por cedente","Por sacado","Por portador","Por tipo de documento"],
  "DOCUMENTOS":["Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
- "UTILITÁRIOS":["Cadastro de cedentes e sacados","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
+ "UTILITÁRIOS":["Cadastro de cedentes e sacados","Situação do título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
@@ -1064,10 +1066,21 @@ function consultaBuscar(){
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
-        '<td>'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button>':'')+'</td>';
+        '<td style="white-space:nowrap">'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button> ':'')+sitSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+var SIT_OPC={N:'carteira',P:'prorrogado',I:'irrecuperável',C:'cancelado'};
+function sitSelect(t){
+  var opts=Object.keys(SIT_OPC).map(function(code){return '<option value="'+code+'"'+(t.situacao===code?' selected':'')+'>'+SIT_OPC[code]+'</option>';}).join('');
+  if(t.situacao==='B')opts='<option value="B" selected>baixado</option>'+opts;
+  return '<select class="sitSel" onchange="situacaoSet('+t.id+',this.value,this)" title="mudar situação">'+opts+'</select>';
+}
+function situacaoSet(id,s,sel){
+  if(s==='B'){toast('Para baixar/liquidar use o botão Baixa / liquidação');consultaBuscar();return;}
+  apiPatch('/api/operacoes/titulos/'+id+'/situacao',{situacao:s},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);consultaBuscar();return;}toast('Situação alterada para '+(SIT_OPC[s]||s));consultaBuscar();});
 }
 var prorTitId=null;
 function prorAbrir(id,emp,venc){prorTitId=id;document.getElementById('prorMsg').textContent='Empresa '+emp+' — a prorrogação vale só dentro dela';document.getElementById('prorVenc').value=venc||'';openModal('prorModal');}
