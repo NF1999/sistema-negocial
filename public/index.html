@@ -175,6 +175,12 @@ td.r,th.r{text-align:right}
 .opdetbar input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:6px 9px;font:inherit}
 .opdetbar .rtlb{display:inline-flex;flex-direction:column;gap:3px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
 .opdetbar .rtlb input{width:92px}
+/* dropdown de busca de pessoa (global: modais, barra de alterar, simulador) */
+.ced-wrap{position:relative}
+.ced-list{position:absolute;z-index:80;left:0;right:0;top:100%;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:240px;overflow:auto;display:none}
+.ced-list.open{display:block}
+.ced-list button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:9px 11px;font:inherit;cursor:pointer;border-bottom:1px solid var(--line)}
+.ced-list button:hover{background:rgba(245,197,24,.12)}
 #opDetRows .rowac{white-space:nowrap}
 #opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
 .mini:hover,.mini:active{background:var(--accent);color:var(--ink)}
@@ -409,6 +415,37 @@ td.r,th.r{text-align:right}
       </div>
     </div>
 
+    <!-- CONSULTA DE TÍTULOS: exceção que mostra as DUAS empresas juntas -->
+    <div class="screen" id="consulta">
+      <style>
+      #consulta .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #consulta .opbar input,#consulta .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #consulta table{width:100%;border-collapse:collapse;font-size:13px}
+      #consulta th,#consulta td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+      #consulta th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent)}
+      #consulta td.num,#consulta th.num{text-align:right;font-variant-numeric:tabular-nums}
+      #consulta .wrapsc{overflow:auto;max-height:66vh}
+      #consulta .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
+      #consulta .emp.e1{color:var(--accent);border:1px solid var(--accent)}
+      #consulta .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
+      #consulta .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+      #consulta .tag.N{color:var(--accent)}#consulta .tag.P{color:#8bd0e0}#consulta .tag.C{color:#e8a0a0;border-color:#a44}#consulta .tag.B{color:#9fe0a0;border-color:#2e5531}
+      #consulta .muted{color:#9a9aa5}
+      </style>
+      <div class="panel">
+        <div class="big">Consulta de títulos</div>
+        <div class="muted" style="margin:4px 0 12px">Mostra as duas empresas juntas (Negocial + NF). Prorrogar só vale dentro da empresa do título.</div>
+        <div class="opbar">
+          <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
+          <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
+          <select id="ctSit"><option value="">todas as situações</option><option value="N">em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option><option value="C">cancelados</option></select>
+          <button class="mini" onclick="consultaBuscar()">Buscar</button>
+          <span class="muted" id="ctCount"></span>
+        </div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+      </div>
+    </div>
+
     <!-- SIMULADOR / CÁLCULO AO VIVO -->
     <div class="screen" id="simula">
       <style>
@@ -579,6 +616,15 @@ td.r,th.r{text-align:right}
   </div>
 </div></div>
 
+<!-- MODAL: prorrogar título -->
+<div class="modal" id="prorModal"><div class="sheet" style="max-width:420px">
+  <div class="mh"><div><div class="nm2">Prorrogar título</div><div class="rl" id="prorMsg">novo vencimento</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Novo vencimento</label><input id="prorVenc" type="date"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="prorSalvar()">Prorrogar</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: foto do usuário -->
 <div class="modal" id="userModal"><div class="sheet">
   <div class="mh"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><div><div class="nm2">Foto do usuário</div><div class="rl">Leonardo Lemos</div></div><button class="x" data-close>×</button></div>
@@ -630,11 +676,11 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&(o==='Movimentação de borderô'||o==='Consulta de títulos')){openBorderos();} else if(o==='Simulador de borderô'){openSimulador();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openModal('situaModal');} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&(o==='Consulta de títulos'||o==='Prorrogação de título')){openConsulta();} else if(o==='Simulador de borderô'){openSimulador();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');}
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');}
 function openScreen(menu,opt){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
@@ -649,7 +695,7 @@ function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
@@ -788,6 +834,37 @@ function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
   closeModal();if(pwdAction)pwdAction();pwdAction=null;}
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
 
+// ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
+function openConsulta(){
+  ['home','ph','oper','simula'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.getElementById('consulta').classList.add('on');
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(!document.getElementById('ctRows').children.length)consultaBuscar();
+}
+function consultaBuscar(){
+  var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value,sit=document.getElementById('ctSit').value;
+  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+(sit?'&situacao='+sit:'');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
+    arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
+      var pode=t.situacao==='N'||t.situacao==='P';
+      tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
+        '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
+        '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
+        '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
+        '<td>'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button>':'')+'</td>';
+      tb.appendChild(tr);});
+    document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+var prorTitId=null;
+function prorAbrir(id,emp,venc){prorTitId=id;document.getElementById('prorMsg').textContent='Empresa '+emp+' — a prorrogação vale só dentro dela';document.getElementById('prorVenc').value=venc||'';openModal('prorModal');}
+function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){toast('Informe o novo vencimento');return;}
+  apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',{dt_vencimento:nv},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título prorrogado e recalculado');consultaBuscar();});}
+
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
 function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   valor=+valor||0;dias=+dias||0;
@@ -803,6 +880,7 @@ function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
 function openSimulador(){
   document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');
   var op=document.getElementById('oper');if(op)op.classList.remove('on');
+  var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');
   document.getElementById('simula').classList.add('on');
   var base=document.getElementById('simBase');if(!base.value)base.value=new Date().toISOString().slice(0,10);
   if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}

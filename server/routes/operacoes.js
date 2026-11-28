@@ -289,6 +289,67 @@ router.get('/sacados', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /titulos/consulta?q=&por=cedente|sacado&situacao= -> títulos das DUAS empresas juntas
+router.get('/titulos/consulta', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const por = req.query.por === 'sacado' ? 'sacado' : 'cedente';
+    const sit = req.query.situacao ? String(req.query.situacao) : null;
+    const where = [];
+    const p = [];
+    if (q) {
+      const like = '%' + q + '%';
+      const digits = q.replace(/\D/g, '');
+      const alvo = por === 'sacado' ? 's' : 'c';
+      p.push(like); const i1 = p.length;
+      let cond = `${alvo}.nome ilike $${i1}`;
+      if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
+      where.push('(' + cond + ')');
+    }
+    if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+    const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao,
+              b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
+         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+         ${wsql}
+         order by t.dt_vencimento nulls last, t.id
+         limit 300`, p
+    )).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+    res.json({ titulos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/prorrogar {dt_vencimento} -> novo vencimento, recalcula (dentro da empresa do título)
+router.post('/titulos/:id/prorrogar', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const novo = req.body.dt_vencimento;
+    if (!novo) return res.status(400).json({ error: 'Informe o novo vencimento' });
+    const t = (await query(
+      `select t.*, t.dt_vencimento::text as venc_atual, b.dt_movimentacao::text as base_mov,
+              b.perc_desagio, b.perc_comissao, b.perc_iof
+         from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    const floatD = Number(t.float_dias) || 0;
+    let dias = Number(t.qtd_dias) || 0;
+    if (t.base_mov) dias = diasEntre(t.base_mov, vencEfetivo(novo, floatD));
+    const c = calcTitulo(Number(t.valor_titulo), dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, 0.38, Number(t.valor_despesa) || 0);
+    await query(
+      `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
+         valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
+      [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
+    await recalcBordero(t.bordero_id);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /tipos-documento -> opções do select de tipo
 router.get('/tipos-documento', async (req, res) => {
   try {
