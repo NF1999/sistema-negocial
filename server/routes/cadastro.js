@@ -1,7 +1,13 @@
 'use strict';
 const express = require('express');
 const { query } = require('../db');
+const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
+
+function senhaTemp() { // 8 dígitos numéricos
+  let s = ''; for (let i = 0; i < 8; i++) s += Math.floor(Math.random() * 10);
+  return s;
+}
 
 const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 
@@ -74,7 +80,50 @@ router.get('/pessoas/:id', async (req, res) => {
               (select max(b.dt_movimentacao) from bordero b where b.cedente_id=$1) as ultimo_desconto,
               (select coalesce(sum(t.valor_titulo),0) from bordero b join titulo t on t.bordero_id=b.id
                  where b.cedente_id=$1 and t.situacao in ('N','P')) as em_aberto_cedente`, [id])).rows[0];
-    res.json({ pessoa: p, operacao: op, restricoes: (await query(`select id,descricao from restricao order by descricao`)).rows });
+    // acesso ao portal do cedente
+    const u = (await query(
+      `select login, ativo, trocar_senha, ultimo_acesso from usuario where cedente_id=$1 and nivel='cedente'`, [id])).rows[0];
+    const portal = u ? { tem_acesso: true, login: u.login, ativo: u.ativo, trocar_senha: u.trocar_senha, ultimo_acesso: u.ultimo_acesso }
+                     : { tem_acesso: false };
+    res.json({ pessoa: p, operacao: op, portal, restricoes: (await query(`select id,descricao from restricao order by descricao`)).rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /api/cadastro/pessoas/:id/portal-acesso -> libera/reseta o acesso do cedente ao portal
+// (Diretoria). Gera senha temporária de 8 dígitos; o cedente troca no 1º acesso.
+router.post('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const p = (await query('select id, nome, cpf_cnpj, eh_cedente from pessoa where id=$1', [id])).rows[0];
+    if (!p) return res.status(404).json({ error: 'Cadastro não encontrado' });
+    const login = String(p.cpf_cnpj || '').replace(/\D/g, '');
+    if (login.length < 11) return res.status(400).json({ error: 'Cadastre o CNPJ do cedente antes de liberar o portal' });
+    const temp = senhaTemp();
+    const { hash, salt } = hashSenha(temp);
+    const existe = (await query(`select id from usuario where cedente_id=$1 and nivel='cedente'`, [id])).rows[0];
+    if (existe) {
+      await query(`update usuario set login=$1, senha_hash=$2, senha_salt=$3, trocar_senha=true, ativo=true where id=$4`,
+        [login, hash, salt, existe.id]);
+    } else {
+      // garante login único (um CNPJ pode já existir por engano)
+      const dup = (await query('select id from usuario where lower(login)=lower($1)', [login])).rows[0];
+      if (dup) return res.status(409).json({ error: 'Já existe um usuário com este CNPJ' });
+      await query(
+        `insert into usuario (login, nome, nivel, senha_hash, senha_salt, trocar_senha, ativo, cedente_id)
+         values ($1,$2,'cedente',$3,$4,true,true,$5)`, [login, p.nome, hash, salt, id]);
+    }
+    res.json({ ok: true, login, senha_temporaria: temp, resetado: !!existe });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PATCH /api/cadastro/pessoas/:id/portal-acesso {ativo} -> ativa/suspende sem trocar senha
+router.patch('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const ativo = req.body.ativo !== false;
+    const r = (await query(`update usuario set ativo=$1 where cedente_id=$2 and nivel='cedente' returning id`, [ativo, id])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Esse cedente ainda não tem acesso ao portal' });
+    res.json({ ok: true, ativo });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

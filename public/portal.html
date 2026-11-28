@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portal do Cedente · Negocial</title>
+<style>
+:root{--bg:#0a0a0c;--panel:#141418;--panel-2:#1b1b20;--line:#2a2a31;--fg:#f3f3f5;--muted:#8f8f9b;--soft:#c7c7cf;
+  --accent:#F5C518;--accent-2:#d8ab00;--ink:#1a1500;--good:#36c26e;--warn:#f0a830;--bad:#e05656;
+  --glass:rgba(26,26,31,.55);--glass-brd:rgba(245,197,24,.18)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 500px at 50% 0%,rgba(245,197,24,.08),transparent 60%),var(--bg);
+  color:var(--fg);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+/* topo */
+.top{display:flex;align-items:center;gap:12px;padding:16px 4px 10px}
+.lg{width:44px;height:44px;border-radius:12px;background:#111;border:1px solid #333;display:grid;place-items:center;flex:none}
+.lg b{color:var(--accent);font-weight:800;letter-spacing:.5px}
+.top h1{font-size:16px;margin:0;font-weight:700}
+.top .sb{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px}
+.top .out{margin-left:auto;background:transparent;border:1px solid #5a2a2a;color:#e08a8a;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+/* login */
+.login{position:fixed;inset:0;display:grid;place-items:center;padding:24px;z-index:50;
+  background:radial-gradient(900px 500px at 50% 18%,rgba(245,197,24,.10),transparent 60%),var(--bg)}
+.login.hide{display:none}
+.card{width:100%;max-width:380px;background:var(--glass);backdrop-filter:blur(16px) saturate(130%);-webkit-backdrop-filter:blur(16px) saturate(130%);
+  border:1px solid var(--glass-brd);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);padding:30px 26px;text-align:center}
+.card .lgb{width:72px;height:72px;border-radius:18px;background:#111;border:1px solid #333;display:grid;place-items:center;margin:0 auto 16px}
+.card .lgb b{color:var(--accent);font-size:22px;font-weight:800}
+.card h2{margin:0 0 2px;font-size:19px}.card h2 b{color:var(--accent)}
+.card .sub{font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:22px}
+.field{text-align:left;margin-bottom:14px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+input{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:12px 13px;font:inherit;font-size:14px}
+input:focus{outline:none;border-color:var(--accent)}
+.btn{width:100%;background:var(--accent);border:0;color:var(--ink);border-radius:10px;padding:13px;font-weight:700;font-size:15px;cursor:pointer}
+.btn:active{background:var(--accent-2)}.btn:disabled{opacity:.6}
+/* conteúdo */
+.hide{display:none}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 18px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.kpi .v{font-size:20px;font-weight:800}.kpi .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.kpi.acc{border-color:var(--glass-brd)}.kpi.acc .v{color:var(--accent)}
+.sec{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin:18px 2px 8px}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.row:hover{border-color:var(--glass-brd)}
+.row .nm{font-weight:600}.row .meta{font-size:12px;color:var(--muted)}
+.row .right{margin-left:auto;text-align:right}
+.badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--soft)}
+.badge.ab{border-color:rgba(245,197,24,.4);color:var(--accent)}
+.tit{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.tit .via{margin-left:auto;background:transparent;border:1px solid var(--glass-brd);color:var(--accent);border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+.back{background:transparent;border:0;color:var(--accent);font:inherit;font-size:13px;cursor:pointer;padding:6px 0;margin-bottom:6px}
+.empty{color:var(--muted);text-align:center;padding:26px;border:1px dashed var(--line);border-radius:12px}
+/* modal troca senha */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;padding:20px;z-index:60}
+.modal.open{display:grid}
+.sheet{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.sheet h3{margin:0 0 4px;font-size:17px}.sheet .rl{font-size:12px;color:var(--muted);margin-bottom:16px}
+.aviso{background:rgba(245,197,24,.1);border:1px solid var(--glass-brd);border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:var(--soft)}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#111;border:1px solid var(--line);
+  color:var(--fg);padding:12px 18px;border-radius:12px;opacity:0;transition:.25s;z-index:80;max-width:90vw;text-align:center;font-size:14px}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(max-width:560px){.kpis{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<div class="login" id="login">
+  <div class="card">
+    <div class="lgb"><b>NF</b></div>
+    <h2>Portal do <b>Cedente</b></h2>
+    <div class="sub">Negocial Fomento Mercantil</div>
+    <div class="field"><label>CNPJ</label><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="username"></div>
+    <div class="field"><label>Senha (8 dígitos)</label><input id="pass" type="password" inputmode="numeric" maxlength="8" placeholder="••••••••" autocomplete="current-password"></div>
+    <button class="btn" id="entrar">Entrar</button>
+  </div>
+</div>
+
+<div class="wrap hide" id="app">
+  <div class="top">
+    <div class="lg"><b>NF</b></div>
+    <div><h1 id="cedNome">—</h1><div class="sb" id="cedDoc">cedente</div></div>
+    <button class="out" onclick="sair()">Sair</button>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi acc"><div class="v" id="kAberto">—</div><div class="k">Em aberto</div></div>
+    <div class="kpi"><div class="v" id="kTit">—</div><div class="k">Títulos em aberto</div></div>
+    <div class="kpi"><div class="v" id="kSac">—</div><div class="k">Sacados</div></div>
+  </div>
+
+  <div id="viewSacados">
+    <div class="sec">Seus sacados</div>
+    <input id="buscaSac" placeholder="Buscar sacado por nome ou CNPJ…" style="margin-bottom:10px">
+    <div class="list" id="sacados"></div>
+    <button class="back" id="verMais" style="display:none;width:100%;text-align:center" onclick="renderSacados(true)"></button>
+  </div>
+
+  <div id="viewTitulos" class="hide">
+    <button class="back" onclick="voltar()">‹ voltar aos sacados</button>
+    <div class="sec" id="titSec">Títulos</div>
+    <div class="list" id="titulos"></div>
+  </div>
+</div>
+
+<!-- troca de senha -->
+<div class="modal" id="senhaModal"><div class="sheet">
+  <h3>Trocar senha</h3><div class="rl">8 dígitos numéricos</div>
+  <div class="aviso" id="avisoObrig" style="display:none">Primeiro acesso: defina sua senha pessoal de 8 dígitos para continuar.</div>
+  <div class="field"><label>Senha atual</label><input id="sAtual" type="password" inputmode="numeric" maxlength="8"></div>
+  <div class="field"><label>Nova senha</label><input id="sNova" type="password" inputmode="numeric" maxlength="8"></div>
+  <div class="field"><label>Confirmar nova senha</label><input id="sNova2" type="password" inputmode="numeric" maxlength="8"></div>
+  <button class="btn" onclick="salvarSenha()">Salvar nova senha</button>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+var TK='neg_portal_token';
+function tok(){try{return localStorage.getItem(TK)||'';}catch(e){return '';}}
+function setTok(t){try{t?localStorage.setItem(TK,t):localStorage.removeItem(TK);}catch(e){}}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2600);}
+function money(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtD(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s;}
+function api(path,opt){opt=opt||{};var h=new Headers(opt.headers||{});var t=tok();if(t)h.set('Authorization','Bearer '+t);opt.headers=h;
+  return fetch(path,opt).then(function(r){if(r.status===401){sair();}return r.json().then(function(d){return {ok:r.ok,status:r.status,d:d};});});}
+
+function entrar(){
+  var cnpj=document.getElementById('cnpj').value.replace(/\D/g,'');
+  var senha=document.getElementById('pass').value;
+  if(cnpj.length<11||!senha){toast('Informe o CNPJ e a senha');return;}
+  var b=document.getElementById('entrar');b.disabled=true;b.textContent='Entrando…';
+  fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:cnpj,senha:senha})})
+   .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+   .then(function(x){b.disabled=false;b.textContent='Entrar';
+     if(!x.ok){toast((x.d&&x.d.error)||'CNPJ ou senha inválidos');return;}
+     if(x.d.usuario.nivel!=='cedente'){toast('Este acesso é exclusivo do portal do cedente');return;}
+     setTok(x.d.token);document.getElementById('pass').value='';
+     document.getElementById('login').classList.add('hide');document.getElementById('app').classList.remove('hide');
+     if(x.d.usuario.trocar_senha){abreSenha(true);}
+     carregar();
+   }).catch(function(e){b.disabled=false;b.textContent='Entrar';toast('Falha: '+e.message);});
+}
+function sair(){setTok('');location.reload();}
+
+function carregar(){
+  api('/api/portal/resumo').then(function(x){if(!x.ok)return;var c=x.d.cedente||{},r=x.d.resumo||{};
+    document.getElementById('cedNome').textContent=c.nome_fantasia||c.nome||'Cedente';
+    document.getElementById('cedDoc').textContent=c.cpf_cnpj||'';
+    document.getElementById('kAberto').textContent=money(r.valor_aberto);
+    document.getElementById('kTit').textContent=(r.titulos_aberto||0).toLocaleString('pt-BR');
+    document.getElementById('kSac').textContent=(r.sacados||0).toLocaleString('pt-BR');});
+  api('/api/portal/sacados').then(function(x){if(!x.ok)return;SACADOS=x.d.sacados||[];SAC_LIMIT=80;renderSacados();});
+}
+var SACADOS=[],SAC_LIMIT=80;
+function renderSacados(mais){
+  if(mais)SAC_LIMIT+=120;
+  var q=(document.getElementById('buscaSac').value||'').trim().toLowerCase();
+  var qd=q.replace(/\D/g,'');
+  var arr=SACADOS.filter(function(s){
+    if(!q)return true;
+    var nome=(s.nome_fantasia||s.nome||'').toLowerCase();
+    var doc=String(s.cpf_cnpj||'').replace(/\D/g,'');
+    return nome.indexOf(q)>=0 || (qd && doc.indexOf(qd)>=0);
+  });
+  var box=document.getElementById('sacados');box.innerHTML='';
+  if(!arr.length){box.innerHTML='<div class="empty">Nenhum sacado encontrado.</div>';document.getElementById('verMais').style.display='none';return;}
+  arr.slice(0,SAC_LIMIT).forEach(function(s){var el=document.createElement('div');el.className='row';
+    el.onclick=function(){verTitulos(s);};
+    el.innerHTML='<div><div class="nm">'+esc(s.nome_fantasia||s.nome)+'</div><div class="meta">'+esc(s.cpf_cnpj||'')+' · '+s.total_titulos+' título(s)</div></div>'+
+      '<div class="right">'+(s.em_aberto>0?'<span class="badge ab">'+s.em_aberto+' em aberto</span><div class="meta" style="margin-top:4px">'+money(s.valor_aberto)+'</div>':'<span class="badge">em dia</span>')+'</div>';
+    box.appendChild(el);});
+  var vm=document.getElementById('verMais');
+  if(arr.length>SAC_LIMIT){vm.style.display='';vm.textContent='Ver mais ('+(arr.length-SAC_LIMIT)+' restantes)';}else vm.style.display='none';
+}
+function verTitulos(s){
+  document.getElementById('viewSacados').classList.add('hide');
+  document.getElementById('viewTitulos').classList.remove('hide');
+  document.getElementById('titSec').textContent='Títulos em aberto · '+(s.nome_fantasia||s.nome);
+  var box=document.getElementById('titulos');box.innerHTML='<div class="empty">Carregando…</div>';
+  api('/api/portal/titulos?situacao=aberto&sacado_id='+s.id).then(function(x){box.innerHTML='';
+    var arr=(x.d&&x.d.titulos)||[];
+    if(!arr.length){box.innerHTML='<div class="empty">Nenhum título em aberto para este sacado.</div>';return;}
+    arr.forEach(function(t){var el=document.createElement('div');el.className='tit';
+      el.innerHTML='<div><div class="nm">'+esc(t.tipo||'Título')+(t.numero_doc?' nº '+esc(t.numero_doc):'')+'</div>'+
+        '<div class="meta">vence '+fmtD(t.venc)+' · '+money(t.valor_titulo)+' · '+esc(t.situacao_label)+'</div></div>'+
+        '<button class="via" onclick="segundaVia('+t.id+')">2ª via</button>';
+      box.appendChild(el);});});
+}
+function voltar(){document.getElementById('viewTitulos').classList.add('hide');document.getElementById('viewSacados').classList.remove('hide');}
+function segundaVia(id){api('/api/portal/2via/'+id).then(function(x){toast((x.d&&x.d.msg)||'2ª via indisponível no momento');});}
+
+function abreSenha(obrig){document.getElementById('avisoObrig').style.display=obrig?'block':'none';
+  document.getElementById('sAtual').value='';document.getElementById('sNova').value='';document.getElementById('sNova2').value='';
+  document.getElementById('senhaModal').classList.add('open');}
+function salvarSenha(){var a=document.getElementById('sAtual').value,n=document.getElementById('sNova').value,n2=document.getElementById('sNova2').value;
+  if(!/^[0-9]{8}$/.test(n)){toast('A nova senha deve ter 8 dígitos numéricos');return;}
+  if(n!==n2){toast('A confirmação não bate');return;}
+  api('/api/auth/trocar-senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({senha_atual:a,nova:n})})
+   .then(function(x){if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível trocar a senha');return;}
+     document.getElementById('senhaModal').classList.remove('open');toast('Senha alterada com sucesso');});}
+
+function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+
+document.getElementById('buscaSac').addEventListener('input',function(){SAC_LIMIT=80;renderSacados();});
+document.getElementById('entrar').onclick=entrar;
+document.getElementById('pass').addEventListener('keydown',function(e){if(e.key==='Enter')entrar();});
+document.getElementById('cnpj').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('pass').focus();});
+// sessão já aberta?
+if(tok()){document.getElementById('login').classList.add('hide');document.getElementById('app').classList.remove('hide');carregar();}
+</script>
+</body>
+</html>

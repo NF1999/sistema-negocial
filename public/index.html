@@ -698,6 +698,14 @@ td.r,th.r{text-align:right}
       <div class="field"><label>Prazo máximo (dias)</label><input id="caPrazoMax" type="number" step="1"></div>
       <div class="field" style="grid-column:span 2"><label>Observações</label><input id="caObs"></div>
     </div>
+    <div id="caPortal" class="cadsep" style="display:none">
+      <div style="font-size:13px;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Portal do cedente</div>
+      <div id="caPortalInfo" class="muted" style="font-size:13px;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="mini" id="caPortalBtn" onclick="portalLiberar()">Liberar acesso</button>
+        <button class="mini" id="caPortalToggle" style="display:none" onclick="portalToggle()">Suspender</button>
+      </div>
+    </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></div>
   </div>
 </div></div>
@@ -1064,8 +1072,39 @@ function cadEditar(id){
     cadSet('caFloat',p.float_padrao);cadSet('caDespesa',p.taxa_despesa);
     cadSet('caLimite',p.limite);cadSet('caLimiteSac',p.limite_sacado);cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
+    renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
     openModal('cadModal');
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+function renderCaPortal(portal){
+  var sec=document.getElementById('caPortal');
+  if(!portal){sec.style.display='none';return;}
+  sec.style.display='';
+  var info=document.getElementById('caPortalInfo'),btn=document.getElementById('caPortalBtn'),tgl=document.getElementById('caPortalToggle');
+  if(portal.tem_acesso){
+    info.innerHTML='Acesso '+(portal.ativo?'<b style="color:var(--good)">ativo</b>':'<b style="color:var(--bad)">suspenso</b>')+' · login (CNPJ): <b>'+esc(portal.login)+'</b>'+(portal.trocar_senha?' · <span style="color:var(--accent)">senha temporária (troca no 1º acesso)</span>':'')+(portal.ultimo_acesso?' · último acesso '+fmtD(portal.ultimo_acesso):'');
+    btn.textContent='Resetar senha';tgl.style.display='';tgl.textContent=portal.ativo?'Suspender':'Reativar';tgl.dataset.ativo=portal.ativo?'1':'0';
+  }else{
+    info.textContent='Este cedente ainda não tem acesso ao portal.';
+    btn.textContent='Liberar acesso';tgl.style.display='none';
+  }
+}
+function portalLiberar(){
+  if(!caId)return;
+  apiPatch('/api/cadastro/pessoas/'+caId+'/portal-acesso',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    document.getElementById('caPortalInfo').innerHTML='Acesso liberado. Login (CNPJ): <b>'+esc(r.login)+'</b> · senha temporária: <b style="color:var(--accent)">'+esc(r.senha_temporaria)+'</b> — passe ao cedente; ele troca no 1º acesso.';
+    document.getElementById('caPortalBtn').textContent='Resetar senha';
+    var tgl=document.getElementById('caPortalToggle');tgl.style.display='';tgl.textContent='Suspender';tgl.dataset.ativo='1';
+    toast(r.resetado?'Senha resetada':'Acesso ao portal liberado');
+  });
+}
+function portalToggle(){
+  if(!caId)return;var tgl=document.getElementById('caPortalToggle');var novo=tgl.dataset.ativo!=='1';
+  apiPatch('/api/cadastro/pessoas/'+caId+'/portal-acesso',{ativo:novo}).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    tgl.dataset.ativo=novo?'1':'0';tgl.textContent=novo?'Suspender':'Reativar';toast(novo?'Acesso reativado':'Acesso suspenso');
+  });
 }
 function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
@@ -1073,6 +1112,7 @@ function cadNovo(){
   ['caNome','caFant','caDoc','caEmail','caTel','caCel','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){document.getElementById(i).value='';});
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;
+  renderCaPortal(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
 }
