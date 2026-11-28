@@ -132,6 +132,31 @@ router.get('/cedentes', async (req, res) => {
   }
 });
 
+// GET /cedentes/:id/recompra -> títulos vencidos e em aberto do cedente (p/ recompra no borderô/simulação)
+router.get('/cedentes/:id/recompra', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const empresa = req.query.empresa ? Number(req.query.empresa) : null;
+    const p = [id];
+    let empCond = '';
+    if (empresa) { p.push(empresa); empCond = ` and b.empresa_id = $${p.length}`; }
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+              t.situacao, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              s.nome as sacado
+         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa s on s.id = t.sacado_id
+        where b.cedente_id = $1 and t.situacao in ('N','P')
+          and t.dt_vencimento < current_date${empCond}
+        order by t.dt_vencimento, t.id
+        limit 500`, p)).rows;
+    const total = rows.reduce((a, r) => a + Number(r.valor_titulo || 0), 0);
+    res.json({ titulos: rows, total });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // ===== MODO ALTERAR (como na Cuper: borderô pronto permanece editável) =====
 
 // Recalcula os totais do borderô a partir dos títulos não cancelados

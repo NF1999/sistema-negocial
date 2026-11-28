@@ -648,6 +648,14 @@ td.r,th.r{text-align:right}
           <tbody id="simRows"></tbody>
         </table>
         <button class="mini" style="margin-top:10px" onclick="simAddRow();simRecalc()">+ Adicionar título</button>
+        <div id="simRecompra" style="display:none;margin-top:16px;border:1px solid var(--line);border-radius:10px;padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <b style="color:var(--accent)">Recompra de vencidos</b>
+            <span class="muted" id="simRecMsg" style="font-size:12px"></span>
+          </div>
+          <div class="muted" style="font-size:12px;margin-bottom:8px">Títulos vencidos e em aberto deste cedente. Marque os que ele vai recomprar — o valor é descontado do líquido a pagar.</div>
+          <div style="max-height:200px;overflow:auto"><table><tbody id="simRecRows"></tbody></table></div>
+        </div>
         <div class="tot" id="simTot"></div>
       </div>
     </div>
@@ -1583,7 +1591,34 @@ function simRecalc(){
    '<div><div class="lb">IOF</div><div class="vl">R$ '+fmtM(tI)+'</div></div>'+
    '<div><div class="lb">IOF adicional</div><div class="vl">R$ '+fmtM(tIA)+'</div></div>'+
    '<div><div class="lb">Despesas</div><div class="vl">R$ '+fmtM(tD)+'</div></div>'+
-   '<div><div class="lb">Líquido ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL)+'</div></div>';
+   (simRecTotal>0?'<div><div class="lb">(−) Recompra de vencidos</div><div class="vl" style="color:#e8a0a0">R$ '+fmtM(simRecTotal)+'</div></div>':'')+
+   '<div><div class="lb">Líquido a pagar ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL-simRecTotal)+'</div></div>';
+}
+// ===== RECOMPRA DE VENCIDOS (na simulação) =====
+var simRecTotal=0;
+function simCarregaRecompra(cedenteId){
+  simRecTotal=0;var box=document.getElementById('simRecompra'),rows=document.getElementById('simRecRows');
+  if(!cedenteId){box.style.display='none';rows.innerHTML='';return;}
+  fetch('/api/operacoes/cedentes/'+cedenteId+'/recompra').then(function(r){return r.json();}).then(function(d){
+    var arr=d.titulos||[];
+    if(!arr.length){box.style.display='none';rows.innerHTML='';document.getElementById('simRecMsg').textContent='';simRecalc();return;}
+    box.style.display='';
+    rows.innerHTML=arr.map(function(t){var venc=t.dt_vencimento?fmtD(t.dt_vencimento):'—';
+      return '<tr><td style="width:28px"><input type="checkbox" class="simRecChk" data-v="'+(+t.valor_titulo)+'" onchange="simRecSum()"></td>'+
+        '<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
+        '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
+        '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td class="atraso">'+venc+' ⚠</td><td class="num">'+fmtM(t.valor_titulo)+'</td></tr>';}).join('');
+    document.getElementById('simRecMsg').textContent=arr.length+' vencido(s) · total '+fmtM(d.total);
+    simRecSum();
+  }).catch(function(){box.style.display='none';});
+}
+function simRecSum(){
+  var s=0;document.querySelectorAll('.simRecChk:checked').forEach(function(c){s+=+c.dataset.v||0;});
+  simRecTotal=s;
+  var marc=document.querySelectorAll('.simRecChk:checked').length,tot=document.querySelectorAll('.simRecChk').length;
+  document.getElementById('simRecMsg').textContent=marc+' de '+tot+' marcados · recompra '+fmtM(s);
+  simRecalc();
 }
 (function(){
  var inp=document.getElementById('simCedInput');if(!inp)return;var t=null;
@@ -1595,7 +1630,7 @@ function simRecalc(){
        list.innerHTML='';var arr=d.cedentes||[];
        arr.forEach(function(c){var b=document.createElement('button');
          b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
-         b.onclick=function(){inp.value=c.nome;document.getElementById('simDes').value=(+c.taxa_desagio||0);document.getElementById('simAdv').value=(+c.taxa_advalorem||0);list.classList.remove('open');simRecalc();toast('Taxas do cedente carregadas — edite se precisar');};
+         b.onclick=function(){inp.value=c.nome;document.getElementById('simDes').value=(+c.taxa_desagio||0);document.getElementById('simAdv').value=(+c.taxa_advalorem||0);list.classList.remove('open');simCarregaRecompra(c.id);simRecalc();toast('Taxas do cedente carregadas — edite se precisar');};
          list.appendChild(b);});
        if(arr.length)list.classList.add('open');else list.classList.remove('open');
      }).catch(function(){});
