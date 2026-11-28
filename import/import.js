@@ -85,8 +85,36 @@ const pessoaIds = new Set();
 const contaIds = new Set();
 const tipoDocIds = new Set();
 const borderoIds = new Set();
-const borderoCedente = new Map();   // seqId -> cedente_id
+const borderoCedente = new Map();   // seqId -> cedente_id (validado, para o insert)
 const vp = (id) => (id != null && pessoaIds.has(id)) ? id : null;  // pessoa válida ou null
+
+// Papéis derivados do USO (CSA_TIPO não é confiável: cedentes reais vêm como 'A').
+const cedentesUsados = new Set();     // ids que aparecem como BOM_CEDENTE_ID
+const sacadosUsados = new Set();      // ids que aparecem como sacado efetivo de título
+const borderoCedenteRaw = new Map();  // seqId -> BOM_CEDENTE_ID cru (p/ derivar papéis)
+
+// Pré-passagem: lê borderôs e títulos só para descobrir quem é cedente e quem é sacado.
+async function collectUsage() {
+  if (exists('BORDERO_MESTRE.csv')) {
+    for await (const r of csvStream('BORDERO_MESTRE.csv')) {
+      const emp = i(r.bom_empresa_id); if (emp !== 1 && emp !== 2) continue;
+      const seq = i(r.bom_sequencia_id); if (seq == null) continue;
+      const ced = i(r.bom_cedente_id);
+      borderoCedenteRaw.set(seq, ced);
+      if (ced != null) cedentesUsados.add(ced);
+    }
+  }
+  if (exists('BORDERO_DETALHE.csv')) {
+    for await (const r of csvStream('BORDERO_DETALHE.csv')) {
+      const bord = i(r.bod_bordero_mestre_id);
+      if (!borderoCedenteRaw.has(bord)) continue;
+      let sac = i(r.bod_sacado_id);
+      if (sac === CORINGA_ID) sac = borderoCedenteRaw.get(bord);   // coringa vira o cedente
+      if (sac != null && sac !== CORINGA_ID) sacadosUsados.add(sac);
+    }
+  }
+  console.log(`  uso: ${cedentesUsados.size} cedentes, ${sacadosUsados.size} sacados`);
+}
 
 async function main() {
   if (!DRY) {
@@ -135,6 +163,9 @@ async function main() {
   await load('RESTRICOES.csv', 'restricao', ['id', 'descricao'],
     (r) => [i(r.rst_codigo_id), s(r.rst_descricao)]);
 
+  // 2.5) Descobre os papéis (cedente/sacado) pelo uso real
+  await collectUsage();
+
   // 3) Pessoas (cadastro único) — pula o coringa
   await load('CEDENTE_SACADO.csv', 'pessoa',
     ['id', 'tipo_cuper', 'eh_cedente', 'eh_sacado', 'nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica',
@@ -146,7 +177,9 @@ async function main() {
       if (id == null || id === CORINGA_ID) return null;   // não migra o coringa
       pessoaIds.add(id);
       const tipo = s(r.csa_tipo);
-      return [id, tipo, tipo === 'C', tipo === 'S', s(r.csa_nome), s(r.csa_nome_fantasia), s(r.csa_cpf_cnpj),
+      const ehCed = cedentesUsados.has(id);
+      const ehSac = sacadosUsados.has(id) || ehCed;       // cadastro único: cedente também é sacado
+      return [id, tipo, ehCed, ehSac, s(r.csa_nome), s(r.csa_nome_fantasia), s(r.csa_cpf_cnpj),
         (s(r.csa_pessoa) ? s(r.csa_pessoa).toUpperCase() === 'F' : null),
         s(r.csa_email), s(r.csa_telefone), s(r.csa_celular), s(r.csa_status),
         i(r.csa_ativ_prof_id), i(r.csa_classe_id), i(r.csa_restrincao_id), n(r.csa_risco_score),
