@@ -145,6 +145,99 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// ===== AVISO DE CESSÃO AOS SACADOS (pedido de aceite) =====
+
+// GET /aviso-modelo -> texto modelo do aviso (editável)
+router.get('/aviso-modelo', exigeLogin, async (req, res) => {
+  try {
+    const r = (await query(`select valor from app_config where chave='aviso_cessao_modelo'`)).rows[0];
+    res.json({ modelo: (r && r.valor) || '' });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /aviso-modelo { modelo } -> salva o texto modelo (Diretoria)
+router.post('/aviso-modelo', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const modelo = String(req.body.modelo || '');
+    await query(`insert into app_config(chave,valor) values ('aviso_cessao_modelo',$1)
+                 on conflict (chave) do update set valor=excluded.valor`, [modelo]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /borderos/:id/aviso-dados -> títulos agrupados por sacado + contatos + quem já foi avisado
+router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(
+      `select b.id, b.numero, b.empresa_id, b.dt_movimentacao::text as dt_movimentacao, b.simulacao,
+              e.nome_fantasia, e.cnpj, e.oficial, p.nome as cedente, p.cpf_cnpj as cedente_doc
+         from bordero b join empresa e on e.id=b.empresa_id
+         left join pessoa p on p.id=b.cedente_id where b.id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const titulos = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+              td.descricao as tipo_doc, t.sacado_id,
+              s.nome as sacado, s.email, s.celular, s.telefone, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco
+         from titulo t left join pessoa s on s.id=t.sacado_id
+         left join tipo_documento td on td.id=t.tipo_doc_id
+        where t.bordero_id=$1 and t.situacao<>'C'
+        order by s.nome, t.dt_vencimento`, [id])).rows;
+    const avisados = (await query(
+      `select sacado_id, max(dt_envio) as ultimo, string_agg(distinct canal, ',') as canais
+         from aviso_cessao where bordero_id=$1 group by sacado_id`, [id])).rows;
+    const avMap = {};
+    avisados.forEach(a => { avMap[a.sacado_id] = { ultimo: a.ultimo, canais: a.canais }; });
+    const grupos = {};
+    for (const t of titulos) {
+      const k = t.sacado_id;
+      if (!grupos[k]) grupos[k] = {
+        sacado_id: t.sacado_id, nome: t.sacado, email: t.email || '',
+        celular: t.celular || '', telefone: t.telefone || '', sacado_doc: t.sacado_doc || '',
+        endereco: t.sacado_endereco || '', avisado: avMap[k] || null, titulos: []
+      };
+      grupos[k].titulos.push({ id: t.id, numero_doc: t.numero_doc, valor_titulo: t.valor_titulo, dt_vencimento: t.dt_vencimento, tipo_doc: t.tipo_doc });
+    }
+    const modelo = ((await query(`select valor from app_config where chave='aviso_cessao_modelo'`)).rows[0] || {}).valor || '';
+    const isNF = !b.oficial;
+    res.json({
+      bordero: { id: b.id, numero: b.numero, simulacao: b.simulacao, dt_movimentacao: b.dt_movimentacao },
+      empresa: { nome: isNF ? 'NF' : (b.nome_fantasia || 'Negocial'), pix: (!isNF && b.oficial) ? (b.cnpj || '') : '' },
+      cedente: b.cedente || '', cedente_doc: b.cedente_doc || '', modelo,
+      sacados: Object.values(grupos)
+    });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /borderos/:id/avisos { sacado_id, titulo_ids, canal, texto } -> registra o envio no log
+router.post('/borderos/:id/avisos', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const sacadoId = Number(req.body.sacado_id);
+    if (!sacadoId) return res.status(400).json({ error: 'Sacado inválido' });
+    const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    const canal = ['email', 'whatsapp', 'ambos'].includes(req.body.canal) ? req.body.canal : 'ambos';
+    const texto = String(req.body.texto || '').slice(0, 4000);
+    await query(
+      `insert into aviso_cessao (bordero_id, sacado_id, titulo_ids, canal, texto, criado_por)
+       values ($1,$2,$3,$4,$5,$6)`,
+      [id, sacadoId, titIds, canal, texto, (req.user && req.user.nome) || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /borderos/:id/avisos -> histórico de avisos do borderô
+router.get('/borderos/:id/avisos', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(
+      `select a.id, a.sacado_id, s.nome as sacado, a.canal, a.dt_envio, a.criado_por,
+              array_length(a.titulo_ids,1) as qtd_titulos
+         from aviso_cessao a left join pessoa s on s.id=a.sacado_id
+        where a.bordero_id=$1 order by a.dt_envio desc`, [Number(req.params.id)])).rows;
+    res.json({ avisos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /api/operacoes/resumo -> números para o topo do módulo
 router.get('/resumo', async (req, res) => {
   try {

@@ -272,6 +272,23 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .agseg button{flex:1;background:var(--panel-2);border:1px solid var(--line);color:var(--soft);border-radius:9px;padding:9px;font-weight:600;font-size:13px;cursor:pointer}
 .agseg button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 .aghint{font-size:10.5px;color:var(--muted);margin-top:5px}
+/* aviso de cessão */
+.avnote{font-size:12px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-bottom:12px}
+.avfield{margin-bottom:14px}.avfield label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
+.avfield textarea{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:10px 12px;font-family:inherit;font-size:12.5px;line-height:1.45;resize:vertical}
+.avsac{border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-bottom:11px}
+.avsach{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.avsach b{font-size:13.5px}
+.avbadge{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);margin-left:6px}
+.avbadge.ok{border-color:#5ec98b;color:#5ec98b}
+.avcontato{font-size:11px;color:var(--muted);margin-top:3px}
+.avtl{margin:8px 0;padding-left:18px;font-size:12px;color:var(--soft)}
+.avtl li{margin:2px 0}
+.avprev{background:var(--panel-3);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--fg);line-height:1.5;white-space:normal;margin-bottom:9px}
+.avacts{display:flex;gap:8px;flex-wrap:wrap}
+.btnmini-ok{background:#5ec98b;border:0;color:#08140d;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer}
+.btnmini-ok:active{filter:brightness(.92)}
+.avacts .btnghost[disabled]{opacity:.45;cursor:not-allowed}
 /* editar colaborador */
 .field{margin-bottom:14px}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
 .field input{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px}
@@ -441,7 +458,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
           <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
@@ -845,6 +862,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 <div class="modal" id="dayModal"><div class="sheet">
   <div class="mh"><div><div class="nm2" id="dTitle">Agenda do dia</div><div class="rl">tarefas e eventos</div></div><button class="x" data-close>×</button></div>
   <div class="mbody" id="dBody"></div>
+</div></div>
+
+<!-- MODAL: aviso de cessão aos sacados -->
+<div class="modal" id="avisoModal"><div class="sheet" style="max-width:760px">
+  <div class="mh"><div><div class="nm2" id="avTitle">Aviso de cessão aos sacados</div><div class="rl">pedido de aceite por e-mail / WhatsApp</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody" id="avBody"></div>
 </div></div>
 
 <!-- MODAL: editar colaborador -->
@@ -1759,6 +1782,99 @@ function borderoPDF(id){
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
       '</body></html>';
     w.document.write(html);w.document.close();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+
+// ===== AVISO DE CESSÃO AOS SACADOS (pedido de aceite) =====
+var AVISO=null;
+function abrirAviso(id){
+  id=id||(curBordero&&curBordero.id);if(!id){toast('Abra um borderô');return;}
+  AVISO={id:id};
+  fetch('/api/operacoes/borderos/'+id+'/aviso-dados').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    AVISO=Object.assign(AVISO,d);
+    document.getElementById('avTitle').textContent='Aviso de cessão — '+(d.bordero.simulacao?'Simulação #'+d.bordero.id:'Borderô '+d.bordero.numero);
+    avRender();openModal('avisoModal');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function avFmtData(s){if(!s)return '';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function avMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function avDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
+// monta a carta de um sacado a partir do modelo (textarea) com os placeholders preenchidos
+function avMensagem(sac){
+  var modelo=document.getElementById('avModelo')?document.getElementById('avModelo').value:(AVISO.modelo||'');
+  var listaT=sac.titulos.map(function(t){return 'Título '+(t.numero_doc||'—')+'   ·   venc. '+avFmtData(t.dt_vencimento)+'   ·   R$ '+avMoeda(t.valor_titulo);}).join('\n');
+  return modelo
+    .replace(/{data}/g,avDataExtenso())
+    .replace(/{sacado}/g,sac.nome||'')
+    .replace(/{endereco_sacado}/g,sac.endereco||'')
+    .replace(/{titulos}/g,listaT)
+    .replace(/{cedente}/g,AVISO.cedente||'')
+    .replace(/{cedente_cnpj}/g,AVISO.cedente_doc||'')
+    .replace(/{empresa}/g,AVISO.empresa.nome||'')
+    .replace(/{pix}/g,AVISO.empresa.pix||'');
+}
+function avFone(sac){var f=(sac.celular||sac.telefone||'').replace(/\D/g,'');if(!f)return '';if(f.length<=11&&f.indexOf('55')!==0)f='55'+f;return f;}
+function avRender(){
+  var el=document.getElementById('avBody');var sacs=AVISO.sacados||[];
+  var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  var head='<div class="avnote">Revise o texto e dispare o aviso por sacado. O envio abre o WhatsApp ou o e-mail já com a carta pronta e registra o sacado como avisado. Dá para imprimir a carta em PDF também.</div>'+
+    '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
+    '<textarea id="avModelo" rows="9" oninput="avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
+    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
+  if(!sacs.length){el.innerHTML=head+'<div class="empty">Este borderô não tem títulos com sacado.</div>';return;}
+  var corpo=sacs.map(function(sac,i){
+    var av=sac.avisado;
+    var badge=av?'<span class="avbadge ok">✓ avisado '+avFmtData(av.ultimo)+'</span>':'<span class="avbadge">não avisado</span>';
+    var contato=[(sac.email?'✉ '+esc(sac.email):''),(sac.celular||sac.telefone?'📱 '+esc(sac.celular||sac.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
+    var tl=sac.titulos.map(function(t){return '<li>nº '+esc(t.numero_doc||'—')+' · '+avFmtData(t.dt_vencimento)+' · R$ '+avMoeda(t.valor_titulo)+'</li>';}).join('');
+    return '<div class="avsac" data-i="'+i+'">'+
+      '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+'</div></div></div>'+
+      '<ul class="avtl">'+tl+'</ul>'+
+      '<div class="avprev" id="avPrev'+i+'">'+esc(avMensagem(sac)).replace(/\n/g,'<br>')+'</div>'+
+      '<div class="avacts">'+
+        (sac.email?'<button class="btnghost" onclick="avEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="sem e-mail cadastrado">✉ E-mail</button>')+
+        (avFone(sac)?'<button class="btnghost" onclick="avEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="sem celular cadastrado">📱 WhatsApp</button>')+
+        '<button class="btnghost" onclick="avCarta('+i+')">🖨 Carta (PDF)</button>'+
+        '<button class="btnghost" onclick="avCopiar('+i+')">⧉ Copiar</button>'+
+        '<button class="btnmini-ok" onclick="avMarcar('+i+',\'manual\')">✓ Marcar avisado</button>'+
+      '</div></div>';
+  }).join('');
+  el.innerHTML=head+corpo;
+}
+function avRefreshPreviews(){(AVISO.sacados||[]).forEach(function(sac,i){var p=document.getElementById('avPrev'+i);if(p)p.innerHTML=esc(avMensagem(sac)).replace(/\n/g,'<br>');});}
+function avSalvarModelo(){var modelo=document.getElementById('avModelo').value;
+  apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
+function avEnviar(i,canal){
+  var sac=AVISO.sacados[i];var msg=avMensagem(sac);
+  if(canal==='whatsapp'){var f=avFone(sac);if(!f){toast('Sacado sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
+  else{if(!sac.email){toast('Sacado sem e-mail');return;}window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent('Aviso de cessão de títulos')+'&body='+encodeURIComponent(msg),'_blank');}
+  avMarcar(i,canal,true);
+}
+function avCopiar(i){var msg=avMensagem(AVISO.sacados[i]);
+  if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
+// imprime a carta formatada (preto/amarelo) para salvar em PDF
+function avCarta(i){
+  var sac=AVISO.sacados[i];var msg=avMensagem(sac);var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  var corpo=esc(msg).replace(/\n/g,'<br>');
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Aviso de cessão — '+esc(sac.nome||'')+'</title>'+
+    '<style>@page{size:A4;margin:22mm}body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.6;margin:0}'+
+    '.hd{border-bottom:3px solid #F5C518;padding-bottom:10px;margin-bottom:22px;display:flex;align-items:center}'+
+    '.hd .nm{font-size:20px;font-weight:800;color:#0f0f0f}.hd svg{margin-right:10px}'+
+    '.bd{white-space:normal}.btn{display:block;width:260px;margin:22px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
+    '@media print{.btn{display:none}}</style></head><body>'+
+    '<div class="hd"><svg viewBox="0 0 32 32" width="30" height="30"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg><div class="nm">'+esc(AVISO.empresa.nome||'')+'</div></div>'+
+    '<div class="bd">'+corpo+'</div>'+
+    '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
+  w.document.write(html);w.document.close();
+}
+function avMarcar(i,canal,silencioso){
+  var sac=AVISO.sacados[i];
+  var body={sacado_id:sac.sacado_id,titulo_ids:sac.titulos.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:avMensagem(sac)};
+  apiPatch('/api/operacoes/borderos/'+AVISO.id+'/avisos',body,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    sac.avisado={ultimo:new Date().toISOString(),canais:body.canal};avRender();
+    if(!silencioso)toast('Registrado como avisado');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 
