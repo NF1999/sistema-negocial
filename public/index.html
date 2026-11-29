@@ -637,6 +637,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <!-- PRORROGAÇÃO DE TÍTULO -->
     <div class="screen" id="pror">
       <style>
+      #pror .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #pror .opbar input,#pror .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
       #pror .wrapsc{max-height:calc(100vh - 375px);min-height:220px;margin-bottom:18px;overflow:auto}
       #pror table{width:100%;border-collapse:collapse}#pror th,#pror td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
       #pror th{color:#9a9aa5;font-weight:600}#pror .num{text-align:right}
@@ -655,7 +657,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
           </select>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="prDe" title="vencimento de" onchange="prorScreenBuscar()"> a <input type="date" id="prAte" title="vencimento até" onchange="prorScreenBuscar()"></span>
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
+          <button class="mini" onclick="document.getElementById('prDe').value='';document.getElementById('prAte').value='';document.getElementById('prQ').value='';prorScreenBuscar()">Limpar</button>
           <span class="muted" id="prCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
@@ -827,10 +831,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #cobvenc .cvtag{display:inline-block;font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:6px}
       </style>
       <div class="cvtop">
-        <div><h2>Cobrança de vencidos</h2><div class="cvsub">Títulos vencidos e em aberto (duplicatas e cheques devolvidos). Marque os títulos e dispare a cobrança por e-mail ou WhatsApp — um aviso por sacado.</div></div>
+        <div><h2>Cobrança de vencidos</h2><div class="cvsub">Títulos vencidos e em aberto das duas empresas (Negocial + NF) juntas — um único aviso. Por sacado, ou por cedente (relação dos sacados vencidos de cada cliente).</div></div>
       </div>
       <div class="cvfilters">
-        <div class="cvf"><label>Empresa</label><select id="cvEmp"><option value="1">Negocial</option><option value="2">NF</option></select></div>
+        <div class="cvf"><label>Cobrar</label><select id="cvAlvo" onchange="cvBuscar()"><option value="sacado">Sacado (devedor)</option><option value="cedente">Cedente (relação p/ o cliente)</option></select></div>
+        <div class="cvf"><label>Situação do título</label><select id="cvCiclo"><option value="ativos">Ativos (carteira + prorrogados)</option><option value="N">Em carteira</option><option value="P">Prorrogados</option></select></div>
         <div class="cvf"><label>Vencimento de</label><input type="date" id="cvDe"></div>
         <div class="cvf"><label>até</label><input type="date" id="cvAte"></div>
         <div class="cvf"><label>Tipo</label><select id="cvTipo"><option value="">Todos</option><option value="2">Duplicata</option><option value="1">Cheque</option><option value="3">Nota promissória</option><option value="4">Depósito bancário</option></select></div>
@@ -897,7 +902,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div id="blRemPanel" style="display:none">
         <div class="blbar" id="blCepBar" style="display:none;border-left-color:#e8a047">
           <div id="blCepTxt">—</div>
-          <button class="cvbtn2" id="blCepBtn" onclick="blCepLote()" style="border-color:#e8a047;color:#e8a047">Preencher CEP em lote (Receita)</button>
+          <button class="cvbtn2" id="blCepBtn" onclick="blCepLote('carteira')" style="border-color:#e8a047;color:#e8a047">Preencher CEP em lote (Receita)</button>
+        </div>
+        <div class="blbar" id="blCepTodosBar" style="display:none;border-left-color:#8bd0e0">
+          <div id="blCepTodosTxt">—</div>
+          <button class="cvbtn2" id="blCepTodosBtn" onclick="blCepLote('todos')" style="border-color:#8bd0e0;color:#8bd0e0">Preencher CEP de TODOS os sacados (Receita)</button>
         </div>
         <div class="blbar"><div id="blRemResumo">—</div><button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
@@ -1824,7 +1833,8 @@ function prorScreenBuscar(){
   var q=document.getElementById('prQ').value.trim(),por=document.getElementById('prPor').value;
   var ciclo=document.getElementById('prCiclo').value,sit=(ciclo==='ativos')?'aberto':ciclo;
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&incluir_escondidos=1&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
+  var de=document.getElementById('prDe').value,ate=document.getElementById('prAte').value;
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&incluir_escondidos=1&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
@@ -2215,7 +2225,6 @@ function openCobVenc(){
       (d.situacoes||d||[]).forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.nome;sel.appendChild(o);});
     }).catch(function(){});
   }
-  var e=document.getElementById('cvEmp');if(e)e.value=String(currentEmp||1);
   if(!document.getElementById('cvBody').children.length)cvBuscar();
 }
 function cvMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -2223,7 +2232,8 @@ function cvData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');ret
 function cvDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
 function cvBuscar(){
   var p=new URLSearchParams();
-  p.set('empresa',document.getElementById('cvEmp').value||'1');
+  p.set('alvo',document.getElementById('cvAlvo').value||'sacado');
+  var ciclo=document.getElementById('cvCiclo').value;if(ciclo)p.set('ciclo',ciclo);
   var de=document.getElementById('cvDe').value;if(de)p.set('de',de);
   var ate=document.getElementById('cvAte').value;if(ate)p.set('ate',ate);
   var tipo=document.getElementById('cvTipo').value;if(tipo)p.set('tipo',tipo);
@@ -2243,12 +2253,14 @@ function cvTodos(i,val){(COB.sacados[i].titulos||[]).forEach(function(t){COB.sel
 function cvFone(sac){var f=(sac.celular||sac.telefone||'').replace(/\D/g,'');if(!f)return '';if(f.length<=11&&f.indexOf('55')!==0)f='55'+f;return f;}
 function cvMensagem(sac){
   var modelo=document.getElementById('cvModelo')?document.getElementById('cvModelo').value:(COB.modelo||'');
+  var isCed=(COB.alvo==='cedente');
   var sel=cvSelTit(sac);
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
-  var lista=sel.map(function(t){return (t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
+  var lista=sel.map(function(t){return (isCed&&t.sacado?t.sacado+'   —   ':'')+(t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
   return modelo
     .replace(/{data}/g,cvDataExtenso())
-    .replace(/{sacado}/g,sac.nome||'')
+    .replace(/{sacado}/g,isCed?'':(sac.nome||''))
+    .replace(/{cedente}/g,isCed?(sac.nome||''):'')
     .replace(/{titulos}/g,lista)
     .replace(/{total}/g,cvMoeda(total))
     .replace(/{empresa}/g,COB.empresa.nome||'')
@@ -2260,10 +2272,12 @@ function cvRender(){
   var res=document.getElementById('cvResumo');
   var totSel=0,nSelSac=0,valSel=0;
   sacs.forEach(function(s){var sel=cvSelTit(s);totSel+=sel.length;if(sel.length)nSelSac++;valSel+=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);});
+  var termo=(COB.alvo==='cedente')?'cedente':'sacado';
   res.style.display='';
-  res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> sacado(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande — refine o período</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> sacado(s) receberá(ão) cobrança · R$ '+cvMoeda(valSel);
+  res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> '+termo+'(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande — refine o período</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> '+termo+'(s) receberá(ão) '+(COB.alvo==='cedente'?'a relação':'cobrança')+' · R$ '+cvMoeda(valSel);
   if(!sacs.length){el.innerHTML='<div class="empty" style="padding:24px;text-align:center;color:var(--muted)">Nenhum título vencido em aberto com esses filtros.</div>';return;}
-  var head='<div class="avfield"><label>Mensagem da cobrança <span class="muted">(campos automáticos: {sacado} {titulos} {total} {empresa} {pix} {data})</span></label>'+
+  var isCed=(COB.alvo==='cedente');
+  var head='<div class="avfield"><label>Mensagem da '+(isCed?'relação ao cedente':'cobrança')+' <span class="muted">(campos automáticos: '+(isCed?'{cedente}':'{sacado}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
     '<textarea id="cvModelo" rows="7" oninput="COB.modelo=this.value;cvPrev()">'+esc(COB.modelo||'')+'</textarea>'+
     (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="cvSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
   var corpo=sacs.map(function(sac,i){
@@ -2271,7 +2285,7 @@ function cvRender(){
     var badge=c?'<span class="avbadge ok">última cobrança '+cvData(c.ultimo)+'</span>':'<span class="avbadge">nunca cobrado</span>';
     var contato=[(sac.email?'✉ '+esc(sac.email):''),(sac.celular||sac.telefone?'📱 '+esc(sac.celular||sac.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
     var nSel=cvSelTit(sac).length,nTot=(sac.titulos||[]).length;
-    var tl=(sac.titulos||[]).map(function(t){var ck=COB.sel[t.id]?'checked':'';return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="cvToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+cvData(t.dt_vencimento)+' · R$ '+cvMoeda(t.valor_titulo)+' · '+(t.dias_atraso||0)+'d atraso · '+esc(t.tipo_doc||'')+(t.sit_cobranca?' <span class="cvtag">'+esc(t.sit_cobranca)+'</span>':'')+(t.cedente?' <span class="muted">· ced: '+esc(t.cedente)+'</span>':'')+'</span></label></li>';}).join('');
+    var tl=(sac.titulos||[]).map(function(t){var ck=COB.sel[t.id]?'checked':'';var outro=isCed?(t.sacado?' <span class="muted">· sac: '+esc(t.sacado)+'</span>':''):(t.cedente?' <span class="muted">· ced: '+esc(t.cedente)+'</span>':'');return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="cvToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+cvData(t.dt_vencimento)+' · R$ '+cvMoeda(t.valor_titulo)+' · '+(t.dias_atraso||0)+'d atraso · '+esc(t.tipo_doc||'')+(t.empresa?' <span class="cvtag">'+esc(t.empresa)+'</span>':'')+(t.sit_cobranca?' <span class="cvtag">'+esc(t.sit_cobranca)+'</span>':'')+outro+'</span></label></li>';}).join('');
     var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcado(s)</span> · total marcado R$ '+cvMoeda(cvSelTit(sac).reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0))+' <button class="avlink" onclick="cvTodos('+i+',true)">marcar todos</button> · <button class="avlink" onclick="cvTodos('+i+',false)">nenhum</button></div>';
     var semSel=(nSel===0);
     var prev=semSel?'<div class="avprev vazio">Nenhum título marcado — este sacado não receberá cobrança.</div>':'<div class="avprev" id="cvPrev'+i+'">'+esc(cvMensagem(sac)).replace(/\n/g,'<br>')+'</div>';
@@ -2290,18 +2304,18 @@ function cvRender(){
 }
 function cvPrev(){(COB.sacados||[]).forEach(function(sac,i){var p=document.getElementById('cvPrev'+i);if(p)p.innerHTML=esc(cvMensagem(sac)).replace(/\n/g,'<br>');});}
 function cvSalvarModelo(){var m=document.getElementById('cvModelo').value;
-  apiPatch('/api/cobranca/modelo',{modelo:m},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
+  apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function cvEnviar(i,canal){
   var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(sac);
   if(canal==='whatsapp'){var f=cvFone(sac);if(!f){toast('Sacado sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
-  else{if(!sac.email){toast('Sacado sem e-mail');return;}window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent('Cobrança de títulos em aberto')+'&body='+encodeURIComponent(msg),'_blank');}
+  else{if(!sac.email){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem e-mail');return;}var assunto=(COB.alvo==='cedente')?'Relação de títulos vencidos':'Cobrança de títulos em aberto';window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(msg),'_blank');}
   cvMarcar(i,canal,true);
 }
 function cvCopiar(i){if(!cvSelTit(COB.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(COB.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
 function cvMarcar(i,canal,silencioso){
   var sac=COB.sacados[i];var sel=cvSelTit(sac);if(!sel.length){toast('Marque ao menos um título');return;}
-  var body={sacado_id:sac.sacado_id,titulo_ids:sel.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:cvMensagem(sac)};
+  var body={sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:cvMensagem(sac)};
   apiPatch('/api/cobranca/envios',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     sac.contato={ultimo:new Date().toISOString(),canais:body.canal};cvRender();
@@ -2360,22 +2374,31 @@ function blCepPendentes(){
     if(n>0){bar.style.display='';document.getElementById('blCepTxt').innerHTML='<b style="color:#e8a047">'+n+'</b> sacado(s) sem CEP com título a emitir. Posso buscar o CEP, cidade e UF pela Receita automaticamente.';}
     else{bar.style.display='none';}
   }).catch(function(){});
+  // escopo TODOS os sacados PJ sem CEP
+  fetch('/api/cobranca/boletos/cep-lote/pendentes?escopo=todos').then(function(r){return r.json();}).then(function(d){
+    var bar=document.getElementById('blCepTodosBar');var n=d.restantes||0;
+    if(n>0){bar.style.display='';document.getElementById('blCepTodosTxt').innerHTML='<b style="color:#8bd0e0">'+n.toLocaleString('pt-BR')+'</b> sacado(s) PJ sem CEP no total. Preenche CEP/cidade/UF de todos pela Receita (roda em blocos; pode levar um tempo).';}
+    else{bar.style.display='none';}
+  }).catch(function(){});
 }
-function blCepLote(){
-  var btn=document.getElementById('blCepBtn');if(BL.cepRodando)return;BL.cepRodando=true;
-  btn.disabled=true;var tot={at:0,fa:0};
-  var txt=document.getElementById('blCepTxt');
+function blCepLote(escopo){
+  escopo=(escopo==='todos')?'todos':'carteira';var isTodos=(escopo==='todos');
+  var btn=document.getElementById(isTodos?'blCepTodosBtn':'blCepBtn');
+  var txt=document.getElementById(isTodos?'blCepTodosTxt':'blCepTxt');
+  if(BL.cepRodando)return;BL.cepRodando=true;
+  document.getElementById('blCepBtn').disabled=true;document.getElementById('blCepTodosBtn').disabled=true;
+  var tot={at:0,fa:0};
   function passo(){
-    apiPatch('/api/cobranca/boletos/cep-lote/processar',{escopo:'carteira',limite:20},'POST').then(function(r){
-      if(r.error){toast('Erro: '+r.error);BL.cepRodando=false;btn.disabled=false;return;}
+    apiPatch('/api/cobranca/boletos/cep-lote/processar',{escopo:escopo,limite:20},'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;return;}
       tot.at+=r.atualizados;tot.fa+=r.falhas;
-      txt.innerHTML='Buscando na Receita… <b>'+tot.at+'</b> preenchido(s), '+tot.fa+' sem retorno · <b>'+r.restantes+'</b> restante(s)';
+      txt.innerHTML='Buscando na Receita… <b>'+tot.at.toLocaleString('pt-BR')+'</b> preenchido(s), '+tot.fa+' sem retorno · <b>'+(r.restantes||0).toLocaleString('pt-BR')+'</b> restante(s)';
       if(r.rate_limited){txt.innerHTML+=' <span style="color:#e8a047">(Receita limitou, aguardando…)</span>';setTimeout(passo,8000);return;}
       if(r.restantes>0&&r.processados>0){setTimeout(passo,400);return;}
-      BL.cepRodando=false;btn.disabled=false;
+      BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;
       toast('CEP em lote: '+tot.at+' preenchido(s)');
       blCepPendentes();blRemPrevia();
-    }).catch(function(e){toast('Falha: '+e.message);BL.cepRodando=false;btn.disabled=false;});
+    }).catch(function(e){toast('Falha: '+e.message);BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;});
   }
   passo();
 }
