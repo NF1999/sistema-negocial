@@ -653,6 +653,30 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /pendencias/:id/comprovante -> dados do comprovante de baixa de uma pendência resolvida
+router.get('/pendencias/:id/comprovante', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const r = (await query(
+      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.status,
+              pe.dt_criacao::text as dt_criacao, pe.dt_resolucao::text as dt_resolucao, pe.obs_resolucao,
+              e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
+              c.nome as cedente, c.cpf_cnpj as cedente_doc,
+              s.nome as sacado, b.numero as bordero_numero,
+              ba.numero as bordero_abatimento
+         from pendencia pe
+         left join empresa e on e.id=pe.empresa_id
+         left join pessoa c on c.id=pe.cedente_id
+         left join pessoa s on s.id=pe.sacado_id
+         left join bordero b on b.id=pe.bordero_id
+         left join bordero ba on ba.id=pe.bordero_abatimento_id
+        where pe.id=$1`, [id])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Pendência não encontrada' });
+    if (r.status !== 'R') return res.status(409).json({ error: 'A pendência ainda não foi baixada/resolvida' });
+    res.json({ comprovante: r });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // PATCH /titulos/:id -> altera QUALQUER campo digitado (sacado, tipo, valor, vencimento,
 // float, nº doc) e recalcula com as taxas do borderô (como a Cuper ao editar)
 router.patch('/titulos/:id', async (req, res) => {

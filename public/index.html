@@ -596,6 +596,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </div>
         <div class="muted" style="font-size:11px;margin-top:4px">Importa as duplicatas da NF-e (XML) ou de PDFs de duplicata (um ou vários). Casa o cedente pelo emitente/CNPJ e cria o sacado se ainda não existir. Confira sempre os dados do PDF antes de gravar.</div>
 
+        <div id="nbAviso" style="display:none;margin-top:14px;border:1px solid #e8a047;background:rgba(232,160,71,.08);border-radius:10px;padding:11px 14px;font-size:13px;color:#e8c07a"></div>
+
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
           <button class="mini" id="nbRecBtn" onclick="nbToggle('nbRecompra')">↻ Recompra de vencidos <span id="nbRecCnt" class="muted"></span></button>
           <button class="mini" id="nbPendBtn" onclick="nbToggle('nbPendencias')">⚖ Pendências do cliente <span id="nbPendCnt" class="muted"></span></button>
@@ -683,6 +685,36 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <span class="muted" id="pnCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th data-sort="date">Criada<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Empresa</th><th>Borderô</th><th>Sentido</th><th data-sort="text">Motivo<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th>Status</th><th></th></tr></thead><tbody id="pnRows"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- RELATÓRIOS: PENDÊNCIAS POR CLIENTE -->
+    <div class="screen" id="relpend">
+      <style>
+      #relpend .wrapsc{max-height:calc(100vh - 410px);min-height:200px;margin-bottom:18px;overflow:auto}
+      #relpend table{width:100%;border-collapse:collapse}#relpend th,#relpend td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+      #relpend th{color:#9a9aa5;font-weight:600}#relpend .num{text-align:right}#relpend .muted{color:#9a9aa5}
+      #relpend .sen{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+      #relpend .sen.C{color:#e8c07a}#relpend .sen.F{color:#8bd0e0}
+      #relpend .st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px}
+      #relpend .st.A{color:#e8a0a0;border:1px solid #6a3a3a}#relpend .st.R{color:#8fd08f;border:1px solid #3a5a3a}
+      #relpend .acbar{position:relative}
+      #relpend .acdd{position:absolute;z-index:30;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:260px;overflow:auto;min-width:320px;display:none}
+      #relpend .acdd.open{display:block}#relpend .acdd button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--soft);padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+      #relpend .acdd button:hover{background:rgba(245,197,24,.12)}
+      </style>
+      <div class="panel">
+        <div class="big">Pendências por cliente</div>
+        <div class="muted" style="margin:4px 0 10px">Relação de pendências de um cliente (cedente) para enviar quando ele pedir. Cruza Negocial e NF.</div>
+        <div class="opbar acbar">
+          <input id="rpCedInput" placeholder="cliente — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" autocomplete="off">
+          <div class="acdd" id="rpCedList"></div>
+          <select id="rpStatus"><option value="A">Abertas</option><option value="R">Resolvidas</option><option value="todas">Todas</option></select>
+          <button class="mini on" id="rpGerarBtn" onclick="rpGerarPDF()" disabled>Gerar relação (PDF)</button>
+          <span class="muted" id="rpCount"></span>
+        </div>
+        <div class="tot" style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 12px"><div class="b" style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px">Cliente deve: <b id="rpTotC">—</b></div><div class="b" style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px">Factoring deve: <b id="rpTotF">—</b></div></div>
+        <div class="wrapsc"><table><thead><tr><th>Criada</th><th>Empresa</th><th>Borderô</th><th>Sentido</th><th>Motivo</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody id="rpRows"><tr><td colspan="7" class="muted" style="padding:16px">Escolha um cliente.</td></tr></tbody></table></div>
       </div>
     </div>
 
@@ -1261,7 +1293,7 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 var MENUS={
  "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
- "RELATÓRIOS":["Operações / borderôs","Títulos","Cedentes","Sacados","Risco","Agentes e comissões","Financeiro / caixa","Documentos e cartas"],
+ "RELATÓRIOS":["Operações / borderôs","Títulos","Cedentes","Sacados","Pendências por cliente","Risco","Agentes e comissões","Financeiro / caixa","Documentos e cartas"],
  "GRÁFICO":["Liquidez da operação","Em aberto × pagos","Carteira por cedente","Por sacado","Por portador","Por tipo de documento"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
  "UTILITÁRIOS":["Cadastro de cedentes e sacados","Situação do título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
@@ -1275,12 +1307,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -1625,7 +1657,7 @@ function pendBuscar(){
       var senL=p.sentido==='F'?'Factoring deve':'Cedente deve';
       var acao=p.status==='A'
         ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'
-        : '<button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
+        : '<button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante de baixa">⧉ Comprovante</button> <button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
       tr.innerHTML='<td>'+fmtD(p.criacao)+'</td>'+
         '<td>'+esc(p.cedente||'—')+'</td>'+
         '<td>'+esc(p.empresa||'—')+'</td>'+
@@ -1645,6 +1677,123 @@ function pendResolver(id){var obs=prompt('Observação da resolução (opcional)
 function pendReabrir(id){
   apiPatch('/api/operacoes/pendencias/'+id+'/reabrir',{},'PATCH').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Pendência reaberta');pendBuscar();});}
+function pendComprovante(id){
+  fetch('/api/operacoes/pendencias/'+id+'/comprovante').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var c=d.comprovante;var w=window.open('','_blank');
+    if(!w){toast('Libere pop-ups para ver o comprovante');return;}
+    function m(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+    function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+    var senL=c.sentido==='F'?'Valor devido pela factoring ao cliente':'Valor devido pelo cliente à factoring';
+    var pix=c.oficial?('PIX (CNPJ): '+(c.cnpj||'')):'';
+    var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante de baixa de pendência</title>'+
+      '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:16mm}'+
+      '.doc{border:3px solid #111;border-radius:10px;overflow:hidden;max-width:720px;margin:0 auto}'+
+      '.hd{background:#111;color:#F5C518;padding:16px 22px}.hd .nm{font-size:22px;font-weight:800;letter-spacing:.5px}.hd .sub{color:#fff;font-size:12px}'+
+      '.ttl{background:#F5C518;color:#111;font-weight:800;text-align:center;padding:8px;font-size:16px;letter-spacing:1px}'+
+      '.bd{padding:22px}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;font-size:14px}'+
+      '.row .k{color:#555}.row .v{font-weight:700;text-align:right}'+
+      '.tot{margin-top:14px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;font-size:18px;font-weight:800}'+
+      '.ft{padding:0 22px 22px;font-size:12px;color:#555}.sign{margin-top:48px;text-align:center}.sign .ln{border-top:1px solid #111;width:300px;margin:0 auto;padding-top:6px}'+
+      '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
+      '@media print{.btn{display:none}}</style></head><body>'+
+      '<div class="doc"><div class="hd"><div class="nm">'+esc(c.nome_fantasia||c.razao_social||'')+'</div><div class="sub">'+esc(c.razao_social||'')+(c.cnpj?' · CNPJ '+esc(c.cnpj):'')+'</div></div>'+
+      '<div class="ttl">COMPROVANTE DE BAIXA DE PENDÊNCIA</div><div class="bd">'+
+      '<div class="row"><span class="k">Cliente (cedente)</span><span class="v">'+esc(c.cedente||'—')+(c.cedente_doc?' · '+esc(c.cedente_doc):'')+'</span></div>'+
+      '<div class="row"><span class="k">Natureza</span><span class="v">'+senL+'</span></div>'+
+      '<div class="row"><span class="k">Motivo</span><span class="v">'+esc(c.motivo||'—')+'</span></div>'+
+      (c.sacado?'<div class="row"><span class="k">Sacado</span><span class="v">'+esc(c.sacado)+'</span></div>':'')+
+      (c.bordero_numero?'<div class="row"><span class="k">Borderô de origem</span><span class="v">'+esc(c.bordero_numero)+'</span></div>':'')+
+      (c.bordero_abatimento?'<div class="row"><span class="k">Baixada no borderô</span><span class="v">'+esc(c.bordero_abatimento)+'</span></div>':'')+
+      '<div class="row"><span class="k">Aberta em</span><span class="v">'+dt(c.dt_criacao)+'</span></div>'+
+      '<div class="row"><span class="k">Baixada em</span><span class="v">'+dt(c.dt_resolucao)+'</span></div>'+
+      (c.obs_resolucao?'<div class="row"><span class="k">Observação</span><span class="v">'+esc(c.obs_resolucao)+'</span></div>':'')+
+      '<div class="tot"><span>Valor da pendência</span><span>'+m(c.valor)+'</span></div>'+
+      (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
+      '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social||'')+'</div></div>'+
+      '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'. Confirma a baixa da pendência acima.</div></div>'+
+      '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
+      '</body></html>';
+    w.document.write(html);w.document.close();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+
+// ===== RELATÓRIOS: Pendências por cliente =====
+var rpSel=null, rpData=[], rpStatusAtual='A';
+function openRelPend(){
+  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pagamento','pror','docbx','novobord','pendencias','relpend'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.getElementById('relpend').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  rpSel=null;rpData=[];document.getElementById('rpCedInput').value='';document.getElementById('rpCedList').classList.remove('open');
+  document.getElementById('rpGerarBtn').disabled=true;document.getElementById('rpCount').textContent='';
+  document.getElementById('rpTotC').textContent='—';document.getElementById('rpTotF').textContent='—';
+  document.getElementById('rpRows').innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Escolha um cliente.</td></tr>';
+}
+(function(){var tm=null,inp=document.getElementById('rpCedInput');if(!inp)return;
+  inp.addEventListener('input',function(){rpSel=null;document.getElementById('rpGerarBtn').disabled=true;clearTimeout(tm);
+    var q=inp.value.trim();var list=document.getElementById('rpCedList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo=cedente&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+        b.onclick=function(){inp.value=c.nome;rpSel={id:c.id,nome:c.nome,doc:c.cpf_cnpj||''};list.classList.remove('open');rpLoad();};list.appendChild(b);});
+      list.classList.add('open');}).catch(function(){});},250);
+  });
+  var selSt=document.getElementById('rpStatus');if(selSt)selSt.addEventListener('change',function(){if(rpSel)rpLoad();});
+})();
+function rpLoad(){
+  if(!rpSel)return;
+  rpStatusAtual=document.getElementById('rpStatus').value;
+  var url='/api/operacoes/pendencias?cedente_id='+rpSel.id+(rpStatusAtual==='todas'?'&status=todas':'&status='+rpStatusAtual);
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    rpData=d.pendencias||[];var tb=document.getElementById('rpRows');tb.innerHTML='';
+    var tc=0,tf=0;
+    rpData.forEach(function(p){if(p.sentido==='F')tf+=Number(p.valor)||0;else tc+=Number(p.valor)||0;
+      var senL=p.sentido==='F'?'Factoring deve':'Cliente deve';var tr=document.createElement('tr');
+      tr.innerHTML='<td>'+fmtD(p.criacao)+'</td><td>'+esc(p.empresa||'—')+'</td>'+
+        '<td>'+(p.bordero_numero?esc(p.bordero_numero):'<span class="muted">manual</span>')+'</td>'+
+        '<td><span class="sen '+esc(p.sentido)+'">'+senL+'</span></td>'+
+        '<td>'+esc(p.motivo||'—')+(p.sacado?' <span class="muted">· '+esc(p.sacado)+'</span>':'')+'</td>'+
+        '<td class="num">'+fmtM(p.valor)+'</td>'+
+        '<td><span class="st '+esc(p.status)+'">'+(p.status==='A'?'Aberta':'Resolvida')+'</span></td>';
+      tb.appendChild(tr);});
+    if(!rpData.length)tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhuma pendência '+(rpStatusAtual==='A'?'aberta':(rpStatusAtual==='R'?'resolvida':''))+' para este cliente.</td></tr>';
+    document.getElementById('rpTotC').textContent='R$ '+fmtM(tc);
+    document.getElementById('rpTotF').textContent='R$ '+fmtM(tf);
+    document.getElementById('rpCount').textContent=rpData.length+' pendência(s)';
+    document.getElementById('rpGerarBtn').disabled=!rpData.length;
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function rpGerarPDF(){
+  if(!rpSel||!rpData.length)return;
+  var w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver o relatório');return;}
+  function m(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+  var stTxt=rpStatusAtual==='A'?'Pendências em aberto':(rpStatusAtual==='R'?'Pendências resolvidas':'Todas as pendências');
+  var tc=0,tf=0;var linhas=rpData.map(function(p){
+    if(p.sentido==='F')tf+=Number(p.valor)||0;else tc+=Number(p.valor)||0;
+    var senL=p.sentido==='F'?'Factoring deve':'Cliente deve';
+    return '<tr><td>'+fmtD(p.criacao)+'</td><td>'+esc(p.empresa||'—')+'</td><td>'+(p.bordero_numero?esc(p.bordero_numero):'manual')+'</td><td>'+senL+'</td><td>'+esc(p.motivo||'—')+(p.sacado?' · '+esc(p.sacado):'')+'</td><td style="text-align:right">'+m(p.valor)+'</td><td>'+(p.status==='A'?'Aberta':'Resolvida')+(p.status==='R'&&p.resolucao?' '+fmtD(p.resolucao):'')+'</td></tr>';
+  }).join('');
+  var saldo=tc-tf;
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relação de pendências — '+esc(rpSel.nome)+'</title>'+
+    '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:14mm}'+
+    '.doc{border:3px solid #111;border-radius:10px;overflow:hidden;max-width:900px;margin:0 auto}'+
+    '.hd{background:#111;color:#F5C518;padding:16px 22px}.hd .nm{font-size:22px;font-weight:800;letter-spacing:.5px}.hd .sub{color:#fff;font-size:12px}'+
+    '.ttl{background:#F5C518;color:#111;font-weight:800;text-align:center;padding:8px;font-size:15px;letter-spacing:1px}'+
+    '.meta{padding:14px 22px;font-size:13px;border-bottom:1px solid #eee}.meta b{color:#111}'+
+    'table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:7px 10px;border-bottom:1px solid #eee;text-align:left}th{background:#f6f6f6;color:#333}'+
+    '.tots{display:flex;gap:12px;flex-wrap:wrap;padding:16px 22px}.tb{flex:1;min-width:180px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:10px 14px;font-size:14px}.tb b{display:block;font-size:18px;margin-top:2px}'+
+    '.ft{padding:0 22px 20px;font-size:11px;color:#555}'+
+    '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>'+
+    '<div class="doc"><div class="hd"><div class="nm">Negocial Fomento Mercantil</div><div class="sub">Relação de pendências — documento interno para envio ao cliente</div></div>'+
+    '<div class="ttl">RELAÇÃO DE PENDÊNCIAS DO CLIENTE</div>'+
+    '<div class="meta"><div><b>Cliente:</b> '+esc(rpSel.nome)+(rpSel.doc?' · '+esc(rpSel.doc):'')+'</div>'+
+    '<div><b>Situação:</b> '+stTxt+' · <b>'+rpData.length+'</b> pendência(s) · emitido em '+new Date().toLocaleString('pt-BR')+'</div></div>'+
+    '<table><thead><tr><th>Criada</th><th>Empresa</th><th>Borderô</th><th>Natureza</th><th>Motivo / sacado</th><th style="text-align:right">Valor</th><th>Status</th></tr></thead><tbody>'+linhas+'</tbody></table>'+
+    '<div class="tots"><div class="tb">Cliente deve<b>'+m(tc)+'</b></div><div class="tb">Factoring deve<b>'+m(tf)+'</b></div><div class="tb">Saldo a favor da '+(saldo>=0?'factoring':'cliente')+'<b>'+m(Math.abs(saldo))+'</b></div></div>'+
+    '<div class="ft">Cedente vs. factoring. Pendências em aberto são valores ainda a acertar; a maioria vem da prorrogação de títulos. Documento gerado pelo sistema Negocial.</div></div>'+
+    '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
+  w.document.write(html);w.document.close();
+}
 var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
   document.getElementById('pmEmp').value=currentEmp;
@@ -2743,6 +2892,16 @@ function simRecSum(){
 
 // ===== LANÇAR BORDERÔ NOVO =====
 var nbCedId=null, nbRecTotal=0, nbRecJuros=0, nbRecTaxaJuros=0, nbPendNet=0, nbCedFloat=0, nbTipos=null;
+var nbRecDisp={count:0,total:0}, nbPendDisp={count:0,total:0};
+function nbAvisoUpd(){
+  var el=document.getElementById('nbAviso');if(!el)return;
+  var partes=[];
+  if(nbRecDisp.count>0)partes.push('<b>'+nbRecDisp.count+'</b> título(s) vencido(s) para recompra (R$ '+fmtM(nbRecDisp.total)+')');
+  if(nbPendDisp.count>0)partes.push('<b>'+nbPendDisp.count+'</b> pendência(s) a descontar (R$ '+fmtM(nbPendDisp.total)+')');
+  if(!partes.length){el.style.display='none';el.innerHTML='';return;}
+  el.style.display='';
+  el.innerHTML='⚠ Atenção: este cedente tem '+partes.join(' e ')+'. Revise nos botões abaixo antes de gravar o borderô.';
+}
 var nbModo='bordero';
 function openNovoBordero(modo){
   nbModo=(modo==='simulacao')?'simulacao':'bordero';
@@ -2899,10 +3058,11 @@ function nbRecalc(){
 function nbToggle(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==='none'||!el.style.display)?'':'none';}
 function nbCarregaRecompra(cedenteId){
   nbRecTotal=0;nbRecJuros=0;var rows=document.getElementById('nbRecRows'),btn=document.getElementById('nbRecCnt');
-  if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbRecompra').style.display='none';nbRecalc();return;}
+  if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbRecompra').style.display='none';nbRecDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
   fetch('/api/operacoes/cedentes/'+cedenteId+'/recompra').then(function(r){return r.json();}).then(function(d){
     var arr=d.titulos||[];var jt=document.getElementById('nbRecJurosTaxa');if(jt&&(!jt.value||jt.value==='0'))jt.value=(+d.taxa_juros||nbRecTaxaJuros||0);
     btn.textContent='('+arr.length+')';
+    nbRecDisp={count:arr.length,total:arr.reduce(function(a,t){return a+(+t.valor_titulo||0);},0)};nbAvisoUpd();
     if(!arr.length){rows.innerHTML='<tr><td colspan="9" class="muted">Sem vencidos em aberto.</td></tr>';nbRecSum();return;}
     rows.innerHTML=arr.map(function(t){return '<tr><td style="width:28px"><input type="checkbox" class="nbRecChk" data-id="'+t.id+'" data-v="'+(+t.valor_titulo)+'" data-atraso="'+(+t.dias_atraso||0)+'" onchange="nbRecSum()"></td>'+
       '<td><span class="emp e'+t.empresa_id+'" style="font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid var(--line)">'+esc(t.empresa)+'</span></td>'+
@@ -2923,9 +3083,10 @@ function nbRecSum(){var face=0,juros=0;var taxa=+document.getElementById('nbRecJ
   document.getElementById('nbRecMsg').textContent=marc+' de '+tot+' marcados · recompra '+fmtM(face+nbRecJuros)+(juros>0?' (juros '+fmtM(nbRecJuros)+')':'');nbRecalc();}
 function nbCarregaPendencias(cedenteId){
   nbPendNet=0;var rows=document.getElementById('nbPendRows'),btn=document.getElementById('nbPendCnt');
-  if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbPendencias').style.display='none';nbRecalc();return;}
+  if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbPendencias').style.display='none';nbPendDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
   fetch('/api/operacoes/pendencias?status=A&cedente_id='+cedenteId).then(function(r){return r.json();}).then(function(d){
     var arr=d.pendencias||[];btn.textContent='('+arr.length+')';
+    nbPendDisp={count:arr.length,total:arr.reduce(function(a,p){return a+(+p.valor||0);},0)};nbAvisoUpd();
     if(!arr.length){rows.innerHTML='<tr><td colspan="5" class="muted">Sem pendências abertas.</td></tr>';nbPendSum();return;}
     rows.innerHTML=arr.map(function(p){var senL=p.sentido==='F'?'Factoring deve':'Cedente deve';
       return '<tr><td style="width:28px"><input type="checkbox" class="nbPendChk" data-v="'+(+p.valor)+'" data-s="'+esc(p.sentido)+'" onchange="nbPendSum()"></td>'+
@@ -2944,6 +3105,7 @@ function nbLimpar(){document.getElementById('nbRows').innerHTML='';document.getE
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
   document.getElementById('nbRecCnt').textContent='';document.getElementById('nbPendCnt').textContent='';
+  nbRecDisp={count:0,total:0};nbPendDisp={count:0,total:0};nbAvisoUpd();
   var jt=document.getElementById('nbRecJurosTaxa');if(jt)jt.value='0';
   nbAddRow();nbAddRow();nbRecalc();}
 function nbGravar(){
