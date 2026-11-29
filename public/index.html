@@ -44,6 +44,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .empresa{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
 .empresa button{border:0;background:transparent;color:var(--muted);padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600}
 .empresa button.on{background:var(--accent);color:var(--ink)}
+.empresa button[data-emp="NF"]{color:#8bd0e0}
+.empresa button[data-emp="NF"].on{background:rgba(139,208,224,.16);color:#8bd0e0;box-shadow:inset 0 0 0 1px #3a6b78}
 .who{text-align:right;line-height:1.2}
 .who .n{font-size:13px;font-weight:600}
 .who .r{font-size:11px;color:var(--muted)}

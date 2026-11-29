@@ -19,7 +19,7 @@
 
   <!-- monograma NF (mesmo traçado do app), centralizado -->
   <svg x="96" y="96" width="320" height="320" viewBox="0 0 32 32">
-    <g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" transform="translate(0.5,0)">
+    <g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter">
       <path d="M7 25 V8 L19 23 V8"/>
       <path d="M23 8 h4 M23 16 h4"/>
     </g>
