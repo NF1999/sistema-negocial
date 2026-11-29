@@ -565,4 +565,101 @@ router.get('/envios', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// ---- Avisos de pendências do cliente (COBRANÇA) ----
+const MODELO_PEND = 'pendencias_aviso_modelo';
+
+// GET /pendencias-aviso?empresa=&sentido=C|F|ambos&q= -> pendências abertas agrupadas por cedente
+router.get('/pendencias-aviso', exigeLogin, async (req, res) => {
+  try {
+    const empresa = req.query.empresa ? Number(req.query.empresa) : null;
+    const sentido = (req.query.sentido === 'F' || req.query.sentido === 'ambos') ? req.query.sentido : 'C';
+    const q = String(req.query.q || '').trim();
+    const cond = [`pe.status='A'`];
+    const params = [];
+    if (empresa) { params.push(empresa); cond.push(`pe.empresa_id=$${params.length}`); }
+    if (sentido !== 'ambos') { params.push(sentido); cond.push(`pe.sentido=$${params.length}`); }
+    if (q) {
+      const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
+      params.push(like); let c = `c.nome ilike $${params.length}`;
+      if (digits) { params.push('%' + digits + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'[^0-9]','','g') like $${params.length}`; }
+      cond.push('(' + c + ')');
+    }
+    const rows = (await query(
+      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.dt_criacao::text as criacao,
+              pe.cedente_id, c.nome as cedente, c.email, c.celular, c.telefone, c.cpf_cnpj as cedente_doc,
+              s.nome as sacado, b.numero as bordero_numero, e.nome_fantasia as empresa, e.oficial, e.cnpj as empresa_cnpj
+         from pendencia pe
+         join pessoa c on c.id=pe.cedente_id
+         left join pessoa s on s.id=pe.sacado_id
+         left join bordero b on b.id=pe.bordero_id
+         left join empresa e on e.id=pe.empresa_id
+        where ${cond.join(' and ')}
+        order by c.nome nulls last, pe.dt_criacao
+        limit 3000`, params)).rows;
+
+    const contatos = (await query(
+      `select cedente_id, max(dt_envio) as ultimo, string_agg(distinct canal, ',') as canais
+         from pendencia_aviso_envio group by cedente_id`)).rows;
+    const cMap = {}; contatos.forEach(c => { cMap[c.cedente_id] = { ultimo: c.ultimo, canais: c.canais }; });
+
+    const grupos = {};
+    let pixEmpresa = '';
+    for (const p of rows) {
+      if (p.oficial && p.empresa_cnpj) pixEmpresa = p.empresa_cnpj;
+      const k = p.cedente_id;
+      if (!grupos[k]) grupos[k] = {
+        cedente_id: k, nome: p.cedente || '(sem nome)', email: p.email || '',
+        celular: p.celular || '', telefone: p.telefone || '', cedente_doc: p.cedente_doc || '',
+        contato: cMap[k] || null, total_c: 0, total_f: 0, pendencias: []
+      };
+      const v = Number(p.valor) || 0;
+      if (p.sentido === 'C') grupos[k].total_c += v; else grupos[k].total_f += v;
+      grupos[k].pendencias.push({
+        id: p.id, sentido: p.sentido, motivo: p.motivo, valor: v,
+        criacao: p.criacao, bordero_numero: p.bordero_numero, sacado: p.sacado
+      });
+    }
+    const clientes = Object.values(grupos).sort((a, b) => (b.total_c + b.total_f) - (a.total_c + a.total_f));
+    const modelo = ((await query(`select valor from app_config where chave=$1`, [MODELO_PEND])).rows[0] || {}).valor || '';
+    const totalC = clientes.reduce((s, x) => s + x.total_c, 0);
+    const totalF = clientes.reduce((s, x) => s + x.total_f, 0);
+    res.json({
+      empresa: { nome: empresa === 2 ? 'NF' : 'Negocial', pix: pixEmpresa },
+      modelo, clientes,
+      resumo: { clientes: clientes.length, pendencias: rows.length, total_c: totalC, total_f: totalF, truncado: rows.length >= 3000 }
+    });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// modelo do aviso de pendências
+router.get('/pendencias-aviso/modelo', exigeLogin, async (req, res) => {
+  try {
+    const r = (await query(`select valor from app_config where chave=$1`, [MODELO_PEND])).rows[0];
+    res.json({ modelo: (r && r.valor) || '' });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+router.post('/pendencias-aviso/modelo', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    await query(`insert into app_config(chave,valor) values ($1,$2)
+                 on conflict (chave) do update set valor=excluded.valor`, [MODELO_PEND, String(req.body.modelo || '')]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /pendencias-aviso/envio -> registra um aviso enviado (log)
+router.post('/pendencias-aviso/envio', exigeLogin, async (req, res) => {
+  try {
+    const cedenteId = Number(req.body.cedente_id);
+    if (!cedenteId) return res.status(400).json({ error: 'Cliente inválido' });
+    const ids = Array.isArray(req.body.pendencia_ids) ? req.body.pendencia_ids.map(Number).filter(Boolean) : [];
+    const canal = ['email', 'whatsapp', 'ambos'].includes(req.body.canal) ? req.body.canal : 'ambos';
+    const texto = String(req.body.texto || '').slice(0, 4000);
+    await query(
+      `insert into pendencia_aviso_envio (cedente_id, pendencia_ids, canal, texto, criado_por)
+       values ($1,$2,$3,$4,$5)`,
+      [cedenteId, ids, canal, texto, (req.user && req.user.nome) || null]);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 module.exports = router;

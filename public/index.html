@@ -807,6 +807,35 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div id="cvBody"></div>
     </div>
 
+    <!-- AVISOS DE PENDÊNCIAS -->
+    <div class="screen" id="pendav">
+      <style>
+      #pendav .cvtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+      #pendav h2{font-size:20px;margin:0 0 2px}
+      #pendav .cvsub{color:var(--muted);font-size:12.5px}
+      #pendav .cvfilters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+      #pendav .cvf{display:flex;flex-direction:column;gap:4px}
+      #pendav .cvf label{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+      #pendav .cvf input,#pendav .cvf select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:8px 10px;font:inherit;font-size:12.5px}
+      #pendav .cvbtn{background:var(--accent);color:#0f0f0f;border:0;border-radius:9px;padding:9px 16px;font-weight:700;font-size:13px;cursor:pointer}
+      #pendav .cvresumo{background:var(--panel-3);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:9px 13px;font-size:12.5px;margin-bottom:14px}
+      #pendav .cvresumo b{color:var(--accent)}
+      #pendav .cvtag{display:inline-block;font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:6px}
+      #pendav .sentF{color:#5ec98b}
+      </style>
+      <div class="cvtop">
+        <div><h2>Avisos de pendências</h2><div class="cvsub">Pendências em aberto do cliente (cedente). Marque as pendências e dispare o aviso por e-mail ou WhatsApp — um aviso por cliente.</div></div>
+      </div>
+      <div class="cvfilters">
+        <div class="cvf"><label>Empresa</label><select id="pvEmp"><option value="">Ambas</option><option value="1">Negocial</option><option value="2">NF</option></select></div>
+        <div class="cvf"><label>Sentido</label><select id="pvSent"><option value="C">Cliente deve</option><option value="F">Factoring deve</option><option value="ambos">Ambos</option></select></div>
+        <div class="cvf"><label>Busca (cliente/CNPJ)</label><input type="text" id="pvQ" placeholder="nome ou CNPJ" style="min-width:200px"></div>
+        <button class="cvbtn" onclick="pvBuscar()">Buscar</button>
+      </div>
+      <div class="cvresumo" id="pvResumo" style="display:none"></div>
+      <div id="pvBody"></div>
+    </div>
+
     <!-- EMISSÃO DE BOLETOS (Bradesco) -->
     <div class="screen" id="boletos">
       <style>
@@ -1260,7 +1289,7 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 // ===== MENUS =====
 var MENUS={
  "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
- "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
+ "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos","Avisos de pendências"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Cedentes","Sacados","Risco","Agentes e comissões","Financeiro / caixa","Documentos e cartas"],
  "GRÁFICO":["Liquidez da operação","Em aberto × pagos","Carteira por cedente","Por sacado","Por portador","Por tipo de documento"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
@@ -1275,7 +1304,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Avisos de pendências'){openPendAviso();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -2151,6 +2180,98 @@ function cvMarcar(i,canal,silencioso){
     if(r.error){toast('Erro: '+r.error);return;}
     sac.contato={ultimo:new Date().toISOString(),canais:body.canal};cvRender();
     if(!silencioso)toast('Cobrança registrada');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+
+// ===== AVISOS DE PENDÊNCIAS =====
+var PV={clientes:[],sel:{},modelo:'',empresa:{}};
+function openPendAviso(){
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
+  document.getElementById('pendav').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var e=document.getElementById('pvEmp');if(e&&currentEmp)e.value=String(currentEmp);
+  if(!document.getElementById('pvBody').children.length)pvBuscar();
+}
+function pvBuscar(){
+  var p=new URLSearchParams();
+  var emp=document.getElementById('pvEmp').value;if(emp)p.set('empresa',emp);
+  p.set('sentido',document.getElementById('pvSent').value||'C');
+  var q=document.getElementById('pvQ').value.trim();if(q)p.set('q',q);
+  var body=document.getElementById('pvBody');body.innerHTML='<div class="muted" style="padding:22px;text-align:center">Buscando…</div>';
+  fetch('/api/cobranca/pendencias-aviso?'+p.toString()).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);body.innerHTML='';return;}
+    PV=d;pvSelInit();pvRender();
+  }).catch(function(e){toast('Falha: '+e.message);body.innerHTML='';});
+}
+function pvSelInit(){PV.sel={};(PV.clientes||[]).forEach(function(c){(c.pendencias||[]).forEach(function(pe){PV.sel[pe.id]=true;});});}
+function pvSelPend(cli){return (cli.pendencias||[]).filter(function(pe){return PV.sel[pe.id];});}
+function pvToggle(id){PV.sel[id]=!PV.sel[id];pvRender();}
+function pvTodos(i,val){(PV.clientes[i].pendencias||[]).forEach(function(pe){PV.sel[pe.id]=val;});pvRender();}
+function pvFone(cli){var f=(cli.celular||cli.telefone||'').replace(/\D/g,'');if(!f)return '';if(f.length<=11&&f.indexOf('55')!==0)f='55'+f;return f;}
+function pvMensagem(cli){
+  var modelo=document.getElementById('pvModelo')?document.getElementById('pvModelo').value:(PV.modelo||'');
+  var sel=pvSelPend(cli);
+  var total=sel.reduce(function(a,pe){return a+(Number(pe.valor)||0);},0);
+  var lista=sel.map(function(pe){return (pe.sentido==='C'?'A pagar':'A receber')+' · '+(pe.motivo||'pendência')+(pe.bordero_numero?' · borderô '+pe.bordero_numero:'')+(pe.sacado?' · sacado '+pe.sacado:'')+' · R$ '+cvMoeda(pe.valor)+' · desde '+cvData(pe.criacao);}).join('\n');
+  return modelo
+    .replace(/{data}/g,cvDataExtenso())
+    .replace(/{cedente}/g,cli.nome||'').replace(/{cliente}/g,cli.nome||'')
+    .replace(/{pendencias}/g,lista)
+    .replace(/{total}/g,cvMoeda(total))
+    .replace(/{empresa}/g,PV.empresa.nome||'')
+    .replace(/{pix}/g,PV.empresa.pix?('PIX (CNPJ): '+PV.empresa.pix):'');
+}
+function pvRender(){
+  var el=document.getElementById('pvBody');var cls=PV.clientes||[];
+  var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  var res=document.getElementById('pvResumo');
+  var totSel=0,nSelCli=0,valSel=0;
+  cls.forEach(function(c){var sel=pvSelPend(c);totSel+=sel.length;if(sel.length)nSelCli++;valSel+=sel.reduce(function(a,pe){return a+(Number(pe.valor)||0);},0);});
+  res.style.display='';
+  res.innerHTML='Encontradas <b>'+(PV.resumo.pendencias)+'</b> pendência(s) de <b>'+PV.resumo.clientes+'</b> cliente(s) · cliente deve R$ '+cvMoeda(PV.resumo.total_c)+' · factoring deve R$ '+cvMoeda(PV.resumo.total_f)+(PV.resumo.truncado?' <span class="cvtag">lista grande — refine a busca</span>':'')+'<br>Marcadas: <b>'+totSel+'</b> pendência(s) · <b>'+nSelCli+'</b> cliente(s) receberá(ão) aviso · R$ '+cvMoeda(valSel);
+  if(!cls.length){el.innerHTML='<div class="empty" style="padding:24px;text-align:center;color:var(--muted)">Nenhuma pendência aberta com esses filtros.</div>';return;}
+  var head='<div class="avfield"><label>Mensagem do aviso <span class="muted">(campos automáticos: {cliente} {pendencias} {total} {empresa} {pix} {data})</span></label>'+
+    '<textarea id="pvModelo" rows="7" oninput="PV.modelo=this.value;pvPrev()">'+esc(PV.modelo||'')+'</textarea>'+
+    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="pvSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
+  var corpo=cls.map(function(cli,i){
+    var c=cli.contato;
+    var badge=c?'<span class="avbadge ok">último aviso '+cvData(c.ultimo)+'</span>':'<span class="avbadge">nunca avisado</span>';
+    var contato=[(cli.email?'✉ '+esc(cli.email):''),(cli.celular||cli.telefone?'📱 '+esc(cli.celular||cli.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
+    var nSel=pvSelPend(cli).length,nTot=(cli.pendencias||[]).length;
+    var tl=(cli.pendencias||[]).map(function(pe){var ck=PV.sel[pe.id]?'checked':'';return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="pvToggle('+pe.id+')"> <span>'+(pe.sentido==='F'?'<span class="sentF">a pagar ao cliente</span>':'a cobrar')+' · '+esc(pe.motivo||'—')+' · R$ '+cvMoeda(pe.valor)+(pe.bordero_numero?' <span class="cvtag">borderô '+esc(pe.bordero_numero)+'</span>':'')+(pe.sacado?' <span class="muted">· sacado: '+esc(pe.sacado)+'</span>':'')+' <span class="muted">· desde '+cvData(pe.criacao)+'</span></span></label></li>';}).join('');
+    var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcada(s)</span> · total marcado R$ '+cvMoeda(pvSelPend(cli).reduce(function(a,pe){return a+(Number(pe.valor)||0);},0))+' <button class="avlink" onclick="pvTodos('+i+',true)">marcar todas</button> · <button class="avlink" onclick="pvTodos('+i+',false)">nenhuma</button></div>';
+    var semSel=(nSel===0);
+    var prev=semSel?'<div class="avprev vazio">Nenhuma pendência marcada — este cliente não receberá aviso.</div>':'<div class="avprev" id="pvPrev'+i+'">'+esc(pvMensagem(cli)).replace(/\n/g,'<br>')+'</div>';
+    var dis=semSel?'disabled':'';
+    return '<div class="avsac'+(semSel?' off':'')+'" data-i="'+i+'">'+
+      '<div class="avsach"><div><b>'+esc(cli.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+(cli.cedente_doc?' · <b>'+esc(cli.cedente_doc)+'</b>':'')+'</div></div></div>'+
+      selCtl+'<ul class="avtl">'+tl+'</ul>'+prev+
+      '<div class="avacts">'+
+        ((cli.email&&!semSel)?'<button class="btnghost" onclick="pvEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos uma pendência':'sem e-mail cadastrado')+'">✉ E-mail</button>')+
+        ((pvFone(cli)&&!semSel)?'<button class="btnghost" onclick="pvEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos uma pendência':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
+        '<button class="btnghost" onclick="pvCopiar('+i+')" '+dis+'>⧉ Copiar</button>'+
+        '<button class="btnmini-ok" onclick="pvMarcar('+i+',\'manual\')" '+dis+'>✓ Registrar aviso</button>'+
+      '</div></div>';
+  }).join('');
+  el.innerHTML=head+corpo;
+}
+function pvPrev(){(PV.clientes||[]).forEach(function(cli,i){var p=document.getElementById('pvPrev'+i);if(p)p.innerHTML=esc(pvMensagem(cli)).replace(/\n/g,'<br>');});}
+function pvSalvarModelo(){var m=document.getElementById('pvModelo').value;
+  apiPatch('/api/cobranca/pendencias-aviso/modelo',{modelo:m},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}PV.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
+function pvEnviar(i,canal){
+  var cli=PV.clientes[i];if(!pvSelPend(cli).length){toast('Marque ao menos uma pendência');return;}var msg=pvMensagem(cli);
+  if(canal==='whatsapp'){var f=pvFone(cli);if(!f){toast('Cliente sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
+  else{if(!cli.email){toast('Cliente sem e-mail');return;}window.open('mailto:'+encodeURIComponent(cli.email)+'?subject='+encodeURIComponent('Pendências em aberto')+'&body='+encodeURIComponent(msg),'_blank');}
+  pvMarcar(i,canal,true);
+}
+function pvCopiar(i){if(!pvSelPend(PV.clientes[i]).length){toast('Marque ao menos uma pendência');return;}var msg=pvMensagem(PV.clientes[i]);
+  if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
+function pvMarcar(i,canal,silencioso){
+  var cli=PV.clientes[i];var sel=pvSelPend(cli);if(!sel.length){toast('Marque ao menos uma pendência');return;}
+  var body={cedente_id:cli.cedente_id,pendencia_ids:sel.map(function(pe){return pe.id;}),canal:(canal==='manual'?'ambos':canal),texto:pvMensagem(cli)};
+  apiPatch('/api/cobranca/pendencias-aviso/envio',body,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    cli.contato={ultimo:new Date().toISOString(),canais:body.canal};pvRender();
+    if(!silencioso)toast('Aviso registrado');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 
