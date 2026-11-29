@@ -8,6 +8,16 @@ const router = express.Router();
 // status da integração com o Drive (para a tela mostrar o botão de upload)
 router.get('/drive-status', exigeLogin, (req, res) => res.json({ configurado: drive.configurado() }));
 
+// TEMP self-test do Drive (token aleatório, removido após validação)
+router.get('/_dt-c920f22b6ca0cb48ca38b59e92be7addad64', async (req, res) => {
+  try {
+    if (!drive.configurado()) return res.json({ configurado: false });
+    const buf = Buffer.from('Teste de upload Negocial — ' + new Date().toISOString(), 'utf8');
+    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', 'Teste');
+    res.json({ ok: true, link: r.link, id: r.id, nome: r.nome });
+  } catch (e) { res.json({ ok: false, error: String((e && e.message) || e) }); }
+});
+
 // upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
 router.post('/anexo', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
   try {
