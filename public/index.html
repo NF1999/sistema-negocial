@@ -250,6 +250,28 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .item.done .tx .tt{text-decoration:line-through;color:var(--muted)}
 .item .tx .mt{font-size:11px;color:var(--muted)}
 .empty{color:var(--muted);font-size:13px;text-align:center;padding:16px 0}
+/* agenda: pontos coloridos no dia + itens + formulário */
+.day .dots{position:absolute;bottom:3px;left:0;right:0;display:flex;gap:2px;justify-content:center}
+.day .dots i{width:4px;height:4px;border-radius:50%;display:inline-block}
+.day.has::after{display:none}
+.chk.pay{border-radius:50%;cursor:pointer}
+.chk.pay.done::after{content:"✓";color:var(--ink);font-size:12px;font-weight:800}
+.item .tx{flex:1}
+.item .metarow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.agtag{font-size:10px;border:1px solid;border-radius:999px;padding:1px 7px;vertical-align:middle}
+.agrec{font-size:10px;color:var(--muted)}
+.aglink{font-size:10px;color:var(--accent)}
+.agact{display:flex;gap:4px;margin-left:auto}
+.agx{background:var(--panel-2);border:1px solid var(--line);color:var(--soft);width:24px;height:24px;border-radius:7px;font-size:12px;cursor:pointer}
+.agx:active{background:var(--accent);color:var(--ink)}
+.agfield{margin-bottom:11px}.agfield label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
+.agfield input,.agfield select{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:9px 11px;font-family:inherit;font-size:13px}
+.agrow{display:flex;gap:10px}.agrow .agfield{flex:1}
+.agrow0{display:flex;gap:8px}.agrow0 select{flex:1}
+.agseg{display:flex;gap:8px}
+.agseg button{flex:1;background:var(--panel-2);border:1px solid var(--line);color:var(--soft);border-radius:9px;padding:9px;font-weight:600;font-size:13px;cursor:pointer}
+.agseg button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.aghint{font-size:10.5px;color:var(--muted);margin-top:5px}
 /* editar colaborador */
 .field{margin-bottom:14px}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
 .field input{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px}
@@ -2366,29 +2388,116 @@ function renderHomeKpis(){
   ],function(o){renderVenc(o.k);},2);}
 })();
 
-// ===== calendário + agenda popup =====
+// ===== AGENDA real (calendário navegável + Pagamento/Evento, recorrência, tags) =====
 document.getElementById('dows').innerHTML=['D','S','T','Q','Q','S','S'].map(function(d){return '<div class="dow">'+d+'</div>'}).join('');
-var firstDow=0,ndays=30,today=27;
-var AGENDA={
- 25:{items:[{t:'e',tt:'Vencimento lote Saniprag',mt:'08:00'}]},
- 26:{items:[{t:'t',tt:'Renovar cadastro Larco',done:false},{t:'e',tt:'Assinatura de contrato — novo cliente',mt:'10:30'}]},
- 27:{items:[{t:'t',tt:'Ligar p/ Master Papel (título vencido)',done:false},{t:'e',tt:'Reunião com Ricardo',mt:'15:00'},{t:'t',tt:'Conferir retorno do Bradesco',done:true}]},
- 30:{items:[{t:'e',tt:'Fechamento de caixa do mês',mt:'09:00'}]}
-};
-var daysEl=document.getElementById('days');
-function renderDays(){var html='';for(var i=0;i<firstDow;i++)html+='<div class="day muted"></div>';
-  for(var d=1;d<=ndays;d++){var cls='day';if(d===today)cls+=' today';if(AGENDA[d])cls+=' has';html+='<button class="'+cls+'" data-d="'+d+'">'+d+'</button>';}daysEl.innerHTML=html;}
+var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var DOWN=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
-function openDay(d){var a=AGENDA[d];var dow=DOWN[(firstDow+d-1)%7];
-  document.getElementById('dTitle').textContent=dow+', '+d+' de novembro';
-  var el=document.getElementById('dBody');
-  if(!a){el.innerHTML='<div class="empty">Nada agendado neste dia.</div>';}
-  else{el.innerHTML=a.items.map(function(it,i){
-    if(it.t==='t')return '<div class="item'+(it.done?' done':'')+'" data-i="'+i+'"><span class="chk'+(it.done?' done':'')+'"></span><div class="tx"><div class="tt">'+it.tt+'</div></div></div>';
-    return '<div class="item ev"><span class="chk"></span><div class="tx"><div class="tt">'+it.tt+'</div><div class="mt">'+(it.mt||'')+'</div></div></div>';}).join('');}
-  el._day=d;openModal('dayModal');}
-daysEl.addEventListener('click',function(e){var b=e.target.closest('.day');if(!b||!b.dataset.d)return;openDay(+b.dataset.d);});
-document.getElementById('dBody').addEventListener('click',function(e){var it=e.target.closest('.item');if(!it||it.dataset.i===undefined)return;
-  var a=AGENDA[this._day];var obj=a.items[+it.dataset.i];if(obj.t!=='t')return;obj.done=!obj.done;openDay(this._day);});
-renderDays();
+var RECLBL={N:'Uma vez',D:'Diário',S:'Semanal',DEC:'Decendial',M:'Mensal',A:'Anual'};
+var daysEl=document.getElementById('days');
+var agNow=new Date();var calY=agNow.getFullYear(),calM=agNow.getMonth();
+var AG_TAGS=[];var agByDay={};var agDay=null;
+function p2(n){return (n<10?'0':'')+n;}
+function ymd(y,m,d){return y+'-'+p2(m+1)+'-'+p2(d);}
+function hojeYmd(){var t=new Date();return ymd(t.getFullYear(),t.getMonth(),t.getDate());}
+function agTagsLoad(cb){fetch('/api/agenda/tags').then(function(r){return r.json();}).then(function(d){AG_TAGS=d.tags||[];if(cb)cb();}).catch(function(){if(cb)cb();});}
+function calLoad(){
+  document.querySelector('.cal-h .m').textContent=MESES[calM]+' '+calY;
+  var de=ymd(calY,calM,1),ndays=new Date(calY,calM+1,0).getDate(),ate=ymd(calY,calM,ndays);
+  fetch('/api/agenda?de='+de+'&ate='+ate).then(function(r){return r.json();}).then(function(d){
+    agByDay={};(d.ocorrencias||[]).forEach(function(o){(agByDay[o.dt]=agByDay[o.dt]||[]).push(o);});
+    renderDays();
+  }).catch(function(){agByDay={};renderDays();});
+}
+function renderDays(){
+  var firstDow=new Date(calY,calM,1).getDay(),ndays=new Date(calY,calM+1,0).getDate(),hj=hojeYmd();
+  var html='';for(var i=0;i<firstDow;i++)html+='<div class="day muted"></div>';
+  for(var d=1;d<=ndays;d++){var ds=ymd(calY,calM,d);var cls='day';if(ds===hj)cls+=' today';
+    var items=agByDay[ds]||[];var dots='';
+    if(items.length){cls+=' has';var cores=[];items.forEach(function(o){if(cores.length<3&&cores.indexOf(o.tag_cor)<0)cores.push(o.tag_cor);});
+      dots='<span class="dots">'+cores.map(function(c){return '<i style="background:'+c+'"></i>';}).join('')+'</span>';}
+    html+='<button class="'+cls+'" data-d="'+ds+'">'+d+dots+'</button>';}
+  daysEl.innerHTML=html;
+}
+function openDay(ds){agDay=ds;var parts=ds.split('-');var dt=new Date(+parts[0],+parts[1]-1,+parts[2]);
+  document.getElementById('dTitle').textContent=DOWN[dt.getDay()]+', '+(+parts[2])+' de '+MESES[+parts[1]-1].toLowerCase();
+  renderDayBody();openModal('dayModal');}
+function renderDayBody(){
+  var el=document.getElementById('dBody');var items=agByDay[agDay]||[];
+  var head='<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btnghost" onclick="agForm()">+ Novo lançamento</button></div>';
+  if(!items.length){el.innerHTML=head+'<div class="empty">Nada agendado neste dia.</div>';return;}
+  el.innerHTML=head+items.map(function(o,i){
+    var cor=o.tag_cor||'#F5C518';
+    var tag=o.tag_nome?'<span class="agtag" style="border-color:'+cor+';color:'+cor+'">'+esc(o.tag_nome)+'</span>':'';
+    var rec=o.recorrencia&&o.recorrencia!=='N'?'<span class="agrec">↻ '+RECLBL[o.recorrencia]+'</span>':'';
+    var meta=(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+rec+(o.anexo?' <a class="aglink" href="'+esc(o.anexo)+'" target="_blank" rel="noopener">anexo</a>':'');
+    if(o.tipo==='P'){
+      var done=o.concluido===true;
+      return '<div class="item'+(done?' done':'')+'" data-i="'+i+'"><span class="chk pay'+(done?' done':'')+'" style="border-color:'+cor+(done?';background:'+cor:'')+'" data-tic="'+i+'"></span>'+
+        '<div class="tx"><div class="tt">'+esc(o.assunto)+' '+tag+'</div><div class="metarow">'+meta+'</div></div>'+
+        '<span class="agact"><button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';}
+    return '<div class="item ev" data-i="'+i+'"><span class="chk" style="border-radius:4px;border-color:'+cor+'"></span>'+
+      '<div class="tx"><div class="tt">'+esc(o.assunto)+' '+tag+'</div><div class="metarow">'+meta+'</div></div>'+
+      '<span class="agact"><button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';
+  }).join('');
+}
+// formulário de novo/editar lançamento dentro do mesmo modal
+function agForm(idx){
+  var el=document.getElementById('dBody');var o=(idx!=null)?(agByDay[agDay]||[])[idx]:null;
+  var topts=AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(o&&o.tag_id==t.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');
+  function sel(v,val){return v===val?' selected':'';}
+  var tipo=o?o.tipo:'P',rec=o?o.recorrencia:'N',fds=o?(o.fim_semana||''):'';
+  el.innerHTML=
+   '<div class="agfield"><label>Tipo</label><div class="agseg">'+
+     '<button type="button" id="agTP" class="'+(tipo==='P'?'on':'')+'" onclick="agSetTipo(\'P\')">Pagamento ⬤</button>'+
+     '<button type="button" id="agTE" class="'+(tipo==='E'?'on':'')+'" onclick="agSetTipo(\'E\')">Evento ▢</button></div>'+
+     '<div class="aghint" id="agTipoHint"></div></div>'+
+   '<div class="agfield"><label>Assunto</label><input id="agAssunto" value="'+(o?esc(o.assunto):'')+'" placeholder="ex.: Vencimento lote Saniprag"></div>'+
+   '<div class="agrow"><div class="agfield"><label>Data</label><input type="date" id="agData" value="'+(o?o.dt_nominal:agDay)+'"></div>'+
+     '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+(o&&o.hora?o.hora:'')+'"></div></div>'+
+   '<div class="agrow"><div class="agfield"><label>Repetir</label><select id="agRec">'+
+     Object.keys(RECLBL).map(function(k){return '<option value="'+k+'"'+sel(rec,k)+'>'+RECLBL[k]+'</option>';}).join('')+'</select></div>'+
+     '<div class="agfield"><label>Se cair no fim de semana</label><select id="agFds">'+
+     '<option value=""'+sel(fds,'')+'>Manter no dia</option><option value="A"'+sel(fds,'A')+'>Antecipar (sexta)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (segunda)</option></select></div></div>'+
+   '<div class="agfield"><label>Tag / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem tag —</option>'+topts+'</select>'+
+     '<button type="button" class="btnghost" onclick="agNovaTag()">+ tag</button></div></div>'+
+   '<div class="agfield"><label>Anexo (link do Google Drive)</label><input id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'" placeholder="cole o link do arquivo no Drive"></div>'+
+   '<div style="display:flex;gap:8px;margin-top:4px"><button class="btnghost" onclick="renderDayBody()">Cancelar</button>'+
+     '<button class="btnmain" style="flex:1" onclick="agSalvar('+(o?o.id:'null')+')">'+(o?'Salvar alterações':'Lançar na agenda')+'</button></div>';
+  agSetTipo(tipo);
+}
+function agSetTipo(t){window._agTipo=t;document.getElementById('agTP').classList.toggle('on',t==='P');document.getElementById('agTE').classList.toggle('on',t==='E');
+  document.getElementById('agTipoHint').textContent=t==='P'?'Pagamento aparece como círculo e pode ser ticado quando pago.':'Evento aparece como quadrado, com o assunto.';}
+function agNovaTag(){var nome=prompt('Nome da nova tag:');if(!nome)return;var cor=prompt('Cor em hexadecimal (ex.: #4f9dde):','#4f9dde')||'#4f9dde';
+  var escopo=confirm('É uma tag da EMPRESA?\n\nOK = empresa · Cancelar = pessoal')?'E':'P';
+  apiPatch('/api/agenda/tags',{nome:nome,cor:cor,escopo:escopo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+    agTagsLoad(function(){var cur=document.getElementById('agTag');if(cur){var html='<option value="">— sem tag —</option>'+AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(t.id==r.tag.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');cur.innerHTML=html;}toast('Tag criada');});
+  }).catch(function(e){toast('Falha: '+e.message);});}
+function agSalvar(id){
+  var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return;}
+  var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:document.getElementById('agData').value,
+    hora:document.getElementById('agHora').value||null,recorrencia:document.getElementById('agRec').value,
+    fim_semana:document.getElementById('agFds').value||null,tag_id:document.getElementById('agTag').value||null,
+    anexo:document.getElementById('agAnexo').value.trim()||null,empresa_id:(window._agTipo==='P'?currentEmp:null)};
+  var isEdit=id&&id!=='null';
+  toast(isEdit?'Salvando…':'Lançando…');
+  apiPatch(isEdit?'/api/agenda/'+id:'/api/agenda',body,isEdit?'PATCH':'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast(isEdit?'Lançamento atualizado':'Lançado na agenda');
+    var voltar=body.dt_base;calLoad();setTimeout(function(){openDay(voltar);},250);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function agTicar(idx){var o=(agByDay[agDay]||[])[idx];if(!o||o.tipo!=='P')return;var novo=!(o.concluido===true);
+  o.concluido=novo;renderDayBody();
+  apiPatch('/api/agenda/'+o.id+'/ticar',{dt:o.dt,concluido:novo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);o.concluido=!novo;renderDayBody();}else{calLoad();}}).catch(function(){o.concluido=!novo;renderDayBody();});}
+function agExcluir(idx){var o=(agByDay[agDay]||[])[idx];if(!o)return;
+  if(!confirm('Excluir "'+o.assunto+'"'+(o.recorrencia!=='N'?' e todas as suas repetições?':'?')))return;
+  apiPatch('/api/agenda/'+o.id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Excluído');var v=agDay;calLoad();setTimeout(function(){openDay(v);},250);}).catch(function(e){toast('Falha: '+e.message);});}
+daysEl.addEventListener('click',function(e){var b=e.target.closest('.day');if(!b||!b.dataset.d)return;openDay(b.dataset.d);});
+document.getElementById('dBody').addEventListener('click',function(e){
+  var tic=e.target.closest('[data-tic]');if(tic){agTicar(+tic.dataset.tic);return;}
+  var ed=e.target.closest('[data-ed]');if(ed){agForm(+ed.dataset.ed);return;}
+  var del=e.target.closest('[data-del]');if(del){agExcluir(+del.dataset.del);return;}});
+(function(){var btns=document.querySelectorAll('.cal-h button');if(btns.length>=2){
+  btns[0].onclick=function(){calM--;if(calM<0){calM=11;calY--;}calLoad();};
+  btns[btns.length-1].onclick=function(){calM++;if(calM>11){calM=0;calY++;}calLoad();};}})();
+agTagsLoad(function(){calLoad();});
 </script>
