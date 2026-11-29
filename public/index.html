@@ -441,7 +441,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
           <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
@@ -1660,6 +1660,94 @@ function comprovante(id){
       (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
       '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social)+'</div></div>'+
       '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'. Quitação do título acima nas condições descritas.</div></div>'+
+      '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
+      '</body></html>';
+    w.document.write(html);w.document.close();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+
+// ===== PDF do borderô (recompra + pendências na mesma página, moderno) =====
+function borderoPDF(id){
+  id=id||(curBordero&&curBordero.id);if(!id){toast('Abra um borderô');return;}
+  fetch('/api/operacoes/borderos/'+id+'/dados-pdf').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var b=d.bordero,ts=d.titulos||[],rec=d.recompra||[],pen=d.pendencias||[];
+    var w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver o PDF');return;}
+    function m(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+    function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+    var sim=!!b.simulacao;
+    var recTotal=0;rec.forEach(function(x){recTotal+=Number(x.valor_titulo)||0;});
+    var recJuros=Number(b.valor_recompra_juros)||0;
+    var recComJuros=Number(b.valor_recompra)||(recTotal+recJuros);
+    var pendNet=Number(b.valor_pendencias)||0;
+    var liquidoOper=Number(b.valor_liquido)||0;
+    var aPagar=Math.round((liquidoOper-recComJuros-pendNet)*100)/100;
+    var pix=b.oficial?('PIX (CNPJ): '+(b.cnpj||'')):'';
+    var titRows=ts.map(function(t){return '<tr><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="c">'+dt(t.dt_vencimento)+'</td><td class="r">'+(t.qtd_dias!=null?t.qtd_dias:'—')+'</td><td class="r">'+m(t.valor_titulo)+'</td><td class="r">'+m(t.valor_liquido)+'</td></tr>';}).join('');
+    var recRows=rec.map(function(x){return '<tr><td>'+esc(x.empresa||'')+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+(x.dias_atraso||0)+'d</td><td class="r">'+m(x.valor_titulo)+'</td></tr>';}).join('');
+    var penRows=pen.map(function(x){return '<tr><td>'+esc(x.empresa||'')+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
+    var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
+    var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
+      '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#141414;margin:0;font-size:12px}'+
+      '.doc{max-width:900px;margin:0 auto}'+
+      '.hd{background:#0f0f0f;color:#F5C518;border-radius:12px 12px 0 0;padding:16px 22px;display:flex;justify-content:space-between;align-items:center}'+
+      '.hd .nm{font-size:22px;font-weight:800;letter-spacing:.3px}.hd .sub{color:#d8d8d8;font-size:11px;margin-top:2px}'+
+      '.hd .bx{text-align:right}.hd .bx .n{font-size:20px;font-weight:800}.hd .bx .d{color:#fff;font-size:11px}'+
+      '.band{background:#F5C518;color:#0f0f0f;font-weight:800;letter-spacing:1px;text-align:center;padding:7px;font-size:13px}'+
+      '.wrap{border:2px solid #0f0f0f;border-top:0;border-radius:0 0 12px 12px;padding:16px 20px}'+
+      '.ced{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:12px}'+
+      '.ced b{font-size:13px}'+
+      'h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:#0f0f0f;border-bottom:2px solid #F5C518;padding-bottom:4px;margin:16px 0 8px}'+
+      'table{width:100%;border-collapse:collapse;font-size:11.5px}'+
+      'th{background:#1b1b1b;color:#fff;text-align:left;padding:6px 8px;font-weight:600}'+
+      'td{padding:5px 8px;border-bottom:1px solid #eaeaea}'+
+      'td.r,th.r{text-align:right}td.c,th.c{text-align:center}'+
+      'tfoot td{font-weight:800;border-top:2px solid #0f0f0f;background:#faf6e2}'+
+      '.cols{display:flex;gap:16px;margin-top:14px;align-items:flex-start}'+
+      '.cols .left{flex:1}.cols .right{width:300px}'+
+      '.totbox{border:2px solid #0f0f0f;border-radius:10px;overflow:hidden}'+
+      '.totbox .tl{display:flex;justify-content:space-between;padding:7px 12px;font-size:12px;border-bottom:1px solid #eee}'+
+      '.totbox .tl span:last-child{font-weight:700}'+
+      '.totbox .tl.sub{background:#f6f6f6;color:#555}'+
+      '.totbox .tl.big{background:#0f0f0f;color:#F5C518;font-size:15px;font-weight:800;border:0}'+
+      '.totbox .tl.ded span:last-child{color:#b23b3b}'+
+      '.pay{margin-top:14px;background:#faf6e2;border:2px solid #F5C518;border-radius:10px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:800}'+
+      '.pix{font-size:11px;color:#555;margin-top:6px}'+
+      '.ft{font-size:10.5px;color:#777;margin-top:16px;text-align:center}'+
+      '.simtag{display:inline-block;background:#F5C518;color:#0f0f0f;border-radius:6px;padding:1px 7px;font-size:11px;margin-left:8px}'+
+      '.btn{display:block;width:280px;margin:18px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
+      '@media print{.btn{display:none}}</style></head><body>'+
+      '<div class="doc">'+
+      '<div class="hd"><div><div class="nm">'+esc(b.nome_fantasia||b.razao_social)+'</div><div class="sub">'+esc(b.razao_social||'')+(b.cnpj?' · CNPJ '+esc(b.cnpj):'')+'</div></div>'+
+        '<div class="bx"><div class="n">'+(sim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+'</div><div class="d">'+esc(b.nome_fantasia||'')+' · '+dt(b.dt_movimentacao)+'</div></div></div>'+
+      '<div class="band">DEMONSTRATIVO DA OPERAÇÃO'+(sim?' — SIMULAÇÃO':'')+'</div>'+
+      '<div class="wrap">'+
+      '<div class="ced"><div>Cedente<br><b>'+esc(b.cedente||'—')+'</b>'+(b.cedente_doc?' · '+esc(b.cedente_doc):'')+'</div>'+
+        '<div style="text-align:right">Data da operação<br><b>'+dt(b.dt_movimentacao)+'</b></div></div>'+
+      '<h3>Títulos ('+ts.length+')</h3>'+
+      '<table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="c">Vencimento</th><th class="r">Dias</th><th class="r">Valor</th><th class="r">Líquido</th></tr></thead>'+
+        '<tbody>'+(titRows||'<tr><td colspan="7" style="text-align:center;color:#999">sem títulos</td></tr>')+'</tbody>'+
+        '<tfoot><tr><td colspan="5">Totais</td><td class="r">'+m(b.valor_titulos)+'</td><td class="r">'+m(b.valor_liquido)+'</td></tr></tfoot></table>'+
+      '<div class="cols"><div class="left">'+
+        (rec.length?('<h3>Recompra de vencidos</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Atraso</th><th class="r">Valor</th></tr></thead><tbody>'+recRows+'</tbody>'+
+          '<tfoot><tr><td colspan="5">Subtotal recompra</td><td class="r">'+m(recTotal)+'</td></tr>'+(recJuros?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJuros)+'</td></tr>':'')+'</tfoot></table>'):'')+
+        (pen.length?('<h3>Pendências do cliente abatidas</h3><table><thead><tr><th>Empresa</th><th>Sentido</th><th>Motivo</th><th class="r">Valor</th></tr></thead><tbody>'+penRows+'</tbody></table>'):'')+
+      '</div><div class="right"><div class="totbox">'+
+        linhaTot('Valor dos títulos','R$ '+m(b.valor_titulos))+
+        linhaTot('Fator de compra','R$ '+m(b.valor_f_compra),'sub')+
+        linhaTot('Ad valorem ('+m(b.perc_comissao)+'%)','R$ '+m(b.valor_comissao),'sub')+
+        linhaTot('IOF (c/ adicional)','R$ '+m(b.valor_iof),'sub')+
+        linhaTot('Despesas','R$ '+m(b.valor_despesa),'sub')+
+        linhaTot('Deságio','='+m(b.perc_desagio)+'% a.m.','sub')+
+        linhaTot('Líquido da operação','R$ '+m(liquidoOper),'')+
+        (recComJuros?linhaTot('(-) Recompra (c/ juros)','R$ '+m(recComJuros),'ded'):'')+
+        (pendNet?linhaTot('(-) Pendências','R$ '+m(pendNet),'ded'):'')+
+        linhaTot('LÍQUIDO A PAGAR','R$ '+m(aPagar),'big')+
+      '</div></div></div>'+
+      '<div class="pay"><span>Líquido a pagar ao cedente</span><span>R$ '+m(aPagar)+'</span></div>'+
+      (pix?'<div class="pix">'+esc(pix)+'</div>':'')+
+      '<div class="ft">Documento gerado pelo sistema em '+new Date().toLocaleString('pt-BR')+(sim?' · simulação, sem valor fiscal':'')+'.</div>'+
+      '</div></div>'+
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
       '</body></html>';
     w.document.write(html);w.document.close();

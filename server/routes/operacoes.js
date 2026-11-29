@@ -109,6 +109,41 @@ router.get('/borderos/:id', async (req, res) => {
   }
 });
 
+// GET /borderos/:id/dados-pdf -> tudo que o PDF do borderô precisa (títulos + recompra + pendências)
+router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(
+      `select b.*, e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
+              p.nome as cedente, p.cpf_cnpj as cedente_doc
+         from bordero b join empresa e on e.id=b.empresa_id
+         left join pessoa p on p.id=b.cedente_id where b.id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const titulos = (await query(
+      `select t.numero_doc, s.nome as sacado, td.descricao as tipo_doc,
+              t.valor_titulo, t.valor_liquido, coalesce(t.float_dias,0) as float_dias,
+              t.qtd_dias, t.dt_vencimento::text as dt_vencimento, t.situacao
+         from titulo t left join pessoa s on s.id=t.sacado_id
+         left join tipo_documento td on td.id=t.tipo_doc_id
+        where t.bordero_id=$1 and t.situacao<>'C'
+        order by t.dt_vencimento nulls last, t.id`, [id])).rows;
+    const recompra = (await query(
+      `select t.numero_doc, s.nome as sacado, e.nome_fantasia as empresa,
+              t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+              greatest(current_date - t.dt_vencimento, 0) as dias_atraso
+         from titulo t join bordero bo on bo.id=t.bordero_id
+         join empresa e on e.id=bo.empresa_id
+         left join pessoa s on s.id=t.sacado_id
+        where t.recompra_bordero_id=$1
+        order by t.dt_vencimento nulls last, t.id`, [id])).rows;
+    const pendencias = (await query(
+      `select pe.sentido, pe.motivo, pe.valor, e.nome_fantasia as empresa
+         from pendencia pe left join empresa e on e.id=pe.empresa_id
+        where pe.bordero_abatimento_id=$1 order by pe.id`, [id])).rows;
+    res.json({ bordero: b, titulos, recompra, pendencias });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /api/operacoes/resumo -> números para o topo do módulo
 router.get('/resumo', async (req, res) => {
   try {
