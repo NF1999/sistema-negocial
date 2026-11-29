@@ -6,12 +6,36 @@ const drive = require('../drive');
 const router = express.Router();
 
 // status da integração com o Drive (para a tela mostrar o botão de upload)
-router.get('/drive-status', exigeLogin, (req, res) => res.json({ configurado: drive.configurado() }));
+router.get('/drive-status', exigeLogin, async (req, res) => {
+  try { res.json({ configurado: await drive.configurado(), precisaAutorizar: drive.temClient() && !(await drive.configurado()) }); }
+  catch (e) { res.json({ configurado: false, erro: String(e.message || e) }); }
+});
+
+// início da autorização OAuth (abrir no navegador, uma vez) — sem login do app
+router.get('/drive-oauth/start', (req, res) => {
+  if (!drive.temClient()) return res.status(503).send('Faltam GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET no servidor.');
+  res.redirect(drive.authUrl());
+});
+// retorno do Google: troca o código pelo refresh token e guarda no banco
+router.get('/drive-oauth/callback', async (req, res) => {
+  const page = function (titulo, cor, msg) {
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + titulo + '</title></head>' +
+      '<body style="font-family:Arial,Helvetica,sans-serif;background:#0f0f0f;color:#e8e8e8;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center">' +
+      '<div style="max-width:440px;padding:28px"><h2 style="color:' + cor + ';margin:0 0 10px">' + titulo + '</h2><p style="line-height:1.6;color:#cfcfcf">' + msg + '</p></div></body></html>';
+  };
+  try {
+    if (req.query.error) return res.send(page('Autorização cancelada', '#e0a', 'Você cancelou a autorização. Pode fechar esta aba e tentar de novo quando quiser.'));
+    if (!req.query.code) return res.status(400).send(page('Faltou o código', '#e0a', 'O Google não enviou o código de autorização. Abra o link de novo.'));
+    const ok = await drive.trocarCodigo(String(req.query.code));
+    if (ok) return res.send(page('✓ Google Drive conectado!', '#F5C518', 'Pronto. Pode fechar esta aba — os anexos da agenda já sobem direto pro seu Drive.'));
+    return res.send(page('Quase lá', '#F5C518', 'Autorizei, mas o Google não devolveu o token de atualização. Abra o link mais uma vez e, na tela do Google, confirme a conta e clique em Permitir.'));
+  } catch (e) { res.status(500).send(page('Erro ao conectar', '#e0a', String(e.message || e))); }
+});
 
 // upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
 router.post('/anexo', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
   try {
-    if (!drive.configurado()) return res.status(503).json({ error: 'O Google Drive ainda não foi configurado no servidor.' });
+    if (!(await drive.configurado())) return res.status(503).json({ error: 'O Google Drive ainda não foi configurado no servidor.' });
     if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio' });
     const nome = String(req.query.nome || 'anexo').slice(0, 200);
     const pasta = req.query.pasta ? String(req.query.pasta).slice(0, 120) : 'Agenda';
