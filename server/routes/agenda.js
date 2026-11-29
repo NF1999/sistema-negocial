@@ -10,12 +10,18 @@ router.get('/drive-status', exigeLogin, (req, res) => res.json({ configurado: dr
 
 // TEMP self-test do Drive (token aleatório, removido após validação)
 router.get('/_dt-c920f22b6ca0cb48ca38b59e92be7addad64', async (req, res) => {
+  const diag = {};
   try {
-    if (!drive.configurado()) return res.json({ configurado: false });
+    diag.configurado = drive.configurado();
+    const raw = process.env.GDRIVE_FOLDER_ID || '';
+    diag.folderId = raw; diag.folderLen = raw.length;
+    try { diag.saEmail = JSON.parse(process.env.GOOGLE_SA_JSON || '{}').client_email || null; } catch (e) { diag.saEmail = 'JSON inválido'; }
+    if (!diag.configurado) return res.json(diag);
     const buf = Buffer.from('Teste de upload Negocial — ' + new Date().toISOString(), 'utf8');
-    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', 'Teste');
-    res.json({ ok: true, link: r.link, id: r.id, nome: r.nome });
-  } catch (e) { res.json({ ok: false, error: String((e && e.message) || e) }); }
+    // sobe direto na pasta raiz (sem criar subpasta) para isolar o problema
+    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', null);
+    res.json(Object.assign(diag, { ok: true, link: r.link, id: r.id, nome: r.nome }));
+  } catch (e) { res.json(Object.assign(diag, { ok: false, error: String((e && e.message) || e) })); }
 });
 
 // upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
