@@ -790,6 +790,42 @@ router.get('/tipos-documento', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /cedentes/by-doc?doc=  -> acha um cedente pelo CNPJ/CPF (p/ casar o emitente da NF-e)
+router.get('/cedentes/by-doc', async (req, res) => {
+  try {
+    const digits = String(req.query.doc || '').replace(/\D/g, '');
+    if (!digits) return res.json({});
+    const r = (await query(
+      `select id, nome, cpf_cnpj, coalesce(taxa_fator,0) as taxa_desagio, coalesce(taxa_comissao,0) as taxa_advalorem,
+              coalesce(taxa_despesa,0) as taxa_despesa, coalesce(taxa_juros,0) as taxa_juros, coalesce(float_padrao,0) as float_padrao
+         from pessoa where eh_cedente and regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [digits])).rows[0];
+    res.json(r || {});
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /sacados/ensure {cpf_cnpj, nome} -> acha pelo doc ou cria um sacado mínimo (p/ importar NF-e)
+router.post('/sacados/ensure', exigeLogin, async (req, res) => {
+  try {
+    const digits = String(req.body.cpf_cnpj || '').replace(/\D/g, '');
+    const nome = String(req.body.nome || '').trim();
+    if (digits) {
+      const ex = (await query(
+        `select id, nome from pessoa where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [digits])).rows[0];
+      if (ex) {
+        await query(`update pessoa set eh_sacado=true where id=$1 and eh_sacado is not true`, [ex.id]);
+        return res.json({ id: ex.id, nome: ex.nome, novo: false });
+      }
+    }
+    if (!nome) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
+    const pf = digits.length === 11;
+    const r = (await query(
+      `insert into pessoa (nome, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro)
+       values ($1,$2,$3,true,false,'N',current_date) returning id, nome`,
+      [nome, digits || null, pf])).rows[0];
+    res.json({ id: r.id, nome: r.nome, novo: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // ===== PENDÊNCIAS DO CLIENTE (cedente) =====
 // Exceção de empresa: cruzam as duas empresas (como a Consulta de títulos).
 // Só de cedente ATIVO (ao vivo): inativo nem aparece no filtro.
