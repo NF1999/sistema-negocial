@@ -32,17 +32,6 @@ router.get('/drive-oauth/callback', async (req, res) => {
   } catch (e) { res.status(500).send(page('Erro ao conectar', '#e0a', String(e.message || e))); }
 });
 
-// TEMP self-test do upload (token aleatório, removido após validação)
-router.get('/_dt-c97d33773bae1974a8ca0dc74c78dce63a34', async (req, res) => {
-  try {
-    const cfg = await drive.configurado();
-    if (!cfg) return res.json({ configurado: false, temClient: drive.temClient() });
-    const buf = Buffer.from('Teste de upload Negocial — ' + new Date().toISOString(), 'utf8');
-    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', 'Teste');
-    res.json({ ok: true, link: r.link, id: r.id, nome: r.nome });
-  } catch (e) { res.json({ ok: false, error: String((e && e.message) || e) }); }
-});
-
 // upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
 router.post('/anexo', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
   try {

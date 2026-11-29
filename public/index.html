@@ -1669,7 +1669,7 @@ function comprovante(id){
     function m(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante '+esc(c.numero_doc||c.id)+'</title>'+
-      '<style>@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}'+
+      '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:16mm}'+
       '.doc{border:3px solid #111;border-radius:10px;overflow:hidden;max-width:720px;margin:0 auto}'+
       '.hd{background:#111;color:#F5C518;padding:16px 22px;display:flex;justify-content:space-between;align-items:center}'+
       '.hd .nm{font-size:22px;font-weight:800;letter-spacing:.5px}.hd .sub{color:#fff;font-size:12px}'+
@@ -1730,8 +1730,8 @@ function borderoPDF(id){
     var penRows=pen.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
     var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
-      '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#141414;margin:0;font-size:12px}'+
-      '.doc{max-width:900px;margin:0 auto}'+
+      '@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#141414;margin:0;font-size:12px}'+
+      '.doc{max-width:750px;margin:0 auto;padding:14mm 0}'+
       '.hd{background:#0f0f0f;color:#F5C518;border-radius:12px 12px 0 0;padding:16px 22px;display:flex;justify-content:space-between;align-items:center}'+
       '.hd .nm{font-size:22px;font-weight:800;letter-spacing:.3px}.hd .sub{color:#d8d8d8;font-size:11px;margin-top:2px}'+
       '.hd .bx{text-align:right}.hd .bx .n{font-size:20px;font-weight:800}.hd .bx .d{color:#fff;font-size:11px}'+
@@ -1888,9 +1888,9 @@ function avCarta(i){
   var pix=AVISO.empresa.pix?('PIX '+esc(AVISO.empresa.pix)):'';
   var rodape=[emp,pix].filter(Boolean).join('   ·   ');
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Aviso de cessão — '+esc(sac.nome||'')+'</title>'+
-    '<style>@page{size:A4;margin:14mm}'+
-    '*{box-sizing:border-box}'+
-    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.65;margin:0;background:#fff}'+
+    '<style>@page{size:A4;margin:0}'+
+    '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}'+
+    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.65;margin:0;background:#fff;padding:14mm}'+
     // moldura externa amarela com traço preto interno
     '.frame{border:3px solid #F5C518;padding:6px}'+
     '.inner{border:1px solid #0f0f0f;padding:30px 34px 26px}'+
