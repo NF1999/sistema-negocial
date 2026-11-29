@@ -2,7 +2,24 @@
 const express = require('express');
 const { query } = require('../db');
 const { exigeLogin } = require('../auth');
+const drive = require('../drive');
 const router = express.Router();
+
+// status da integração com o Drive (para a tela mostrar o botão de upload)
+router.get('/drive-status', exigeLogin, (req, res) => res.json({ configurado: drive.configurado() }));
+
+// upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
+router.post('/anexo', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
+  try {
+    if (!drive.configurado()) return res.status(503).json({ error: 'O Google Drive ainda não foi configurado no servidor.' });
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio' });
+    const nome = String(req.query.nome || 'anexo').slice(0, 200);
+    const pasta = req.query.pasta ? String(req.query.pasta).slice(0, 120) : 'Agenda';
+    const mime = req.headers['content-type'] || 'application/octet-stream';
+    const r = await drive.uploadArquivo(req.body, nome, mime, pasta);
+    res.json({ ok: true, link: r.link, nome: r.nome });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
 
 // ---- datas (UTC, strings YYYY-MM-DD) ----
 function ymd(d) { return d.toISOString().slice(0, 10); }

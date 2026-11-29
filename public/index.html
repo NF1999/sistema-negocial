@@ -1749,7 +1749,7 @@ function borderoPDF(id){
       '.btn{display:block;width:280px;margin:18px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
       '@media print{.btn{display:none}}</style></head><body>'+
       '<div class="doc">'+
-      '<div class="hd"><div style="display:flex;align-items:center">'+logo+'<div><div class="nm" style="color:'+corNome+'">'+esc(nomeEmp)+'</div>'+(isNF?'':('<div class="sub">'+esc(b.razao_social||'')+(b.cnpj?' · CNPJ '+esc(b.cnpj):'')+'</div>'))+'</div></div>'+
+      '<div class="hd"><div style="display:flex;align-items:center">'+(isNF?'':logo)+'<div><div class="nm" style="color:'+corNome+'">'+esc(nomeEmp)+'</div>'+(isNF?'':('<div class="sub">'+esc(b.razao_social||'')+(b.cnpj?' · CNPJ '+esc(b.cnpj):'')+'</div>'))+'</div></div>'+
         '<div class="bx"><div class="n">'+(sim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+'</div><div class="d">'+esc(nomeEmp)+' · '+dt(b.dt_movimentacao)+'</div></div></div>'+
       '<div class="band">DEMONSTRATIVO DA OPERAÇÃO'+(sim?' — SIMULAÇÃO':'')+'</div>'+
       '<div class="wrap">'+
@@ -2673,7 +2673,8 @@ function agForm(idx){
      '<option value=""'+sel(fds,'')+'>Manter no dia</option><option value="A"'+sel(fds,'A')+'>Antecipar (sexta)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (segunda)</option></select></div></div>'+
    '<div class="agfield"><label>Tag / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem tag —</option>'+topts+'</select>'+
      '<button type="button" class="btnghost" onclick="agNovaTag()">+ tag</button></div></div>'+
-   '<div class="agfield"><label>Anexo (link do Google Drive)</label><input id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'" placeholder="cole o link do arquivo no Drive"></div>'+
+   '<div class="agfield"><label>Anexo</label><div class="agrow0"><input id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'" placeholder="link do arquivo no Drive"><button type="button" class="btnghost" onclick="document.getElementById(\'agArq\').click()">⇪ Enviar pro Drive</button></div>'+
+     '<input type="file" id="agArq" style="display:none" onchange="agUploadAnexo(this.files[0]);this.value=\'\'"><div class="aghint" id="agArqMsg"></div></div>'+
    '<div style="display:flex;gap:8px;margin-top:4px"><button class="btnghost" onclick="renderDayBody()">Cancelar</button>'+
      '<button class="btnmain" style="flex:1" onclick="agSalvar('+(o?o.id:'null')+')">'+(o?'Salvar alterações':'Lançar na agenda')+'</button></div>';
   agSetTipo(tipo);
@@ -2685,6 +2686,18 @@ function agNovaTag(){var nome=prompt('Nome da nova tag:');if(!nome)return;var co
   apiPatch('/api/agenda/tags',{nome:nome,cor:cor,escopo:escopo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
     agTagsLoad(function(){var cur=document.getElementById('agTag');if(cur){var html='<option value="">— sem tag —</option>'+AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(t.id==r.tag.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');cur.innerHTML=html;}toast('Tag criada');});
   }).catch(function(e){toast('Falha: '+e.message);});}
+// envia o arquivo escolhido direto para a pasta do Google Drive e preenche o link
+function agUploadAnexo(file){
+  if(!file)return;var msg=document.getElementById('agArqMsg');msg.textContent='Enviando "'+file.name+'" para o Drive…';
+  var pasta=(AG_TAGS&&document.getElementById('agTag')&&document.getElementById('agTag').selectedOptions[0]?document.getElementById('agTag').selectedOptions[0].textContent:'')||'Agenda';
+  fetch('/api/agenda/anexo?nome='+encodeURIComponent(file.name)+'&pasta='+encodeURIComponent('Agenda'),
+    {method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file})
+    .then(function(r){return r.json().then(function(d){return {ok:r.ok,status:r.status,d:d};});})
+    .then(function(x){
+      if(!x.ok){msg.textContent=(x.status===503?'O Google Drive ainda não foi ligado no servidor — cole o link manualmente por enquanto.':('Erro: '+(x.d.error||x.status)));return;}
+      document.getElementById('agAnexo').value=x.d.link;msg.textContent='✓ Enviado ao Drive: '+(x.d.nome||file.name);toast('Arquivo no Drive');
+    }).catch(function(e){msg.textContent='Falha: '+e.message;});
+}
 function agSalvar(id){
   var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return;}
   var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:document.getElementById('agData').value,
