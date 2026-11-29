@@ -859,6 +859,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
 
       <div id="blRemPanel" style="display:none">
+        <div class="blbar" id="blCepBar" style="display:none;border-left-color:#e8a047">
+          <div id="blCepTxt">—</div>
+          <button class="cvbtn2" id="blCepBtn" onclick="blCepLote()" style="border-color:#e8a047;color:#e8a047">Preencher CEP em lote (Receita)</button>
+        </div>
         <div class="blbar"><div id="blRemResumo">—</div><button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
           <table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th></tr></thead><tbody id="blRemRows"><tr><td colspan="6" class="muted" style="padding:16px">Carregando…</td></tr></tbody></table>
@@ -2185,6 +2189,7 @@ function blRemPrevia(){
         '<td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';
     }).join('');}
     var sc=(d.sem_cep||[]);
+    blCepPendentes();
     var aviso=sc.length?' &nbsp;·&nbsp; <span style="color:#e8a047">⚠ '+sc.length+' sem CEP (não entram na remessa)</span>':'';
     document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) pronto(s) · R$ '+blMoeda(d.total)+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
     var tbl=document.getElementById('blRemRows');
@@ -2193,6 +2198,31 @@ function blRemPrevia(){
         sc.map(function(t){return '<tr style="opacity:.7"><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';}).join('');
     }
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+function blCepPendentes(){
+  fetch('/api/cobranca/boletos/cep-lote/pendentes?escopo=carteira').then(function(r){return r.json();}).then(function(d){
+    var bar=document.getElementById('blCepBar');var n=d.restantes||0;
+    if(n>0){bar.style.display='';document.getElementById('blCepTxt').innerHTML='<b style="color:#e8a047">'+n+'</b> sacado(s) sem CEP com título a emitir. Posso buscar o CEP, cidade e UF pela Receita automaticamente.';}
+    else{bar.style.display='none';}
+  }).catch(function(){});
+}
+function blCepLote(){
+  var btn=document.getElementById('blCepBtn');if(BL.cepRodando)return;BL.cepRodando=true;
+  btn.disabled=true;var tot={at:0,fa:0};
+  var txt=document.getElementById('blCepTxt');
+  function passo(){
+    apiPatch('/api/cobranca/boletos/cep-lote/processar',{escopo:'carteira',limite:20},'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);BL.cepRodando=false;btn.disabled=false;return;}
+      tot.at+=r.atualizados;tot.fa+=r.falhas;
+      txt.innerHTML='Buscando na Receita… <b>'+tot.at+'</b> preenchido(s), '+tot.fa+' sem retorno · <b>'+r.restantes+'</b> restante(s)';
+      if(r.rate_limited){txt.innerHTML+=' <span style="color:#e8a047">(Receita limitou, aguardando…)</span>';setTimeout(passo,8000);return;}
+      if(r.restantes>0&&r.processados>0){setTimeout(passo,400);return;}
+      BL.cepRodando=false;btn.disabled=false;
+      toast('CEP em lote: '+tot.at+' preenchido(s)');
+      blCepPendentes();blRemPrevia();
+    }).catch(function(e){toast('Falha: '+e.message);BL.cepRodando=false;btn.disabled=false;});
+  }
+  passo();
 }
 function blRemGerar(){
   if(!BL.rem||!BL.rem.length){toast('Nenhum boleto pendente de remessa');return;}

@@ -358,6 +358,69 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
   finally { client.release(); }
 });
 
+// ---- Preenchimento de CEP/cidade/UF em lote pela Receita (BrasilAPI) ----
+// Envia só o CNPJ (identificador público da empresa) ao serviço.
+async function buscaEndereco(cnpj) {
+  const digits = String(cnpj || '').replace(/\D/g, '');
+  if (digits.length !== 14) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + digits, {
+      signal: ctrl.signal, headers: { 'User-Agent': 'sistema-negocial/1.0', 'Accept': 'application/json' }
+    });
+    if (r.status === 429) return { rateLimited: true };
+    if (!r.ok) return null;
+    const d = await r.json();
+    const cep = String(d.cep || '').replace(/\D/g, '').slice(0, 8);
+    return { cep, cidade: d.municipio || '', uf: d.uf || '' };
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+function sqlPendentesCep(escopo) {
+  // sacados PJ (CNPJ 14 díg) sem CEP; escopo 'carteira' = só os com duplicata ativa (prioridade p/ boletos)
+  if (escopo === 'todos') {
+    return { sql: `select id, cpf_cnpj from pessoa s where eh_sacado and (cep is null or cep='')
+                     and length(regexp_replace(coalesce(cpf_cnpj,''),'[^0-9]','','g'))=14`, cnt: `select count(*) as n from pessoa s where eh_sacado and (cep is null or cep='') and length(regexp_replace(coalesce(cpf_cnpj,''),'[^0-9]','','g'))=14` };
+  }
+  const base = `from pessoa s where (s.cep is null or s.cep='')
+                  and length(regexp_replace(coalesce(s.cpf_cnpj,''),'[^0-9]','','g'))=14
+                  and exists (select 1 from titulo t where t.sacado_id=s.id and t.tipo_doc_id=2
+                              and t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1)=1)`;
+  return { sql: `select s.id, s.cpf_cnpj ${base}`, cnt: `select count(*) as n ${base}` };
+}
+
+// GET /boletos/cep-lote/pendentes?escopo=carteira|todos -> quantos faltam
+router.get('/boletos/cep-lote/pendentes', exigeLogin, async (req, res) => {
+  try {
+    const q = sqlPendentesCep(req.query.escopo === 'todos' ? 'todos' : 'carteira');
+    const n = (await query(q.cnt)).rows[0].n;
+    res.json({ restantes: Number(n) });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/cep-lote/processar {escopo, limite} -> preenche um lote e devolve o progresso
+router.post('/boletos/cep-lote/processar', exigeLogin, async (req, res) => {
+  try {
+    const escopo = req.body.escopo === 'todos' ? 'todos' : 'carteira';
+    const limite = Math.min(Math.max(Number(req.body.limite) || 20, 1), 40);
+    const q = sqlPendentesCep(escopo);
+    const alvos = (await query(q.sql + ` order by s.id limit $1`, [limite])).rows;
+    let atualizados = 0, falhas = 0, rate = false;
+    for (const s of alvos) {
+      const e = await buscaEndereco(s.cpf_cnpj);
+      if (e && e.rateLimited) { rate = true; break; }
+      if (e && e.cep && e.cep.length === 8) {
+        await query(`update pessoa set cep=$1, cidade=coalesce(nullif($2,''),cidade), uf=coalesce(nullif($3,''),uf) where id=$4`,
+          [e.cep, e.cidade, e.uf, s.id]);
+        atualizados++;
+      } else { falhas++; }
+      await new Promise(r => setTimeout(r, 250)); // respeita o limite da BrasilAPI
+    }
+    const restantes = Number((await query(q.cnt)).rows[0].n);
+    res.json({ processados: alvos.length, atualizados, falhas, restantes, rate_limited: rate });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 // GET /boletos/retorno/historico
 router.get('/boletos/retorno/historico', exigeLogin, async (req, res) => {
   try {
