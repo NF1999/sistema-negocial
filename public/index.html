@@ -952,11 +952,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="cadgrid">
       <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome"></div>
       <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant"></div>
-      <div class="field"><label>CPF / CNPJ</label><input id="caDoc"></div>
+      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
       <div class="field"><label>Tipo de pessoa</label><select id="caPF"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
       <div class="field"><label>Telefone</label><input id="caTel"></div>
       <div class="field"><label>Celular</label><input id="caCel"></div>
+      <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
@@ -1672,7 +1673,7 @@ function cadEditar(id){
     document.getElementById('caOpInfo').innerHTML='Borderôs como cedente: <b>'+(o.borderos_cedente||0)+'</b> · Títulos como sacado: <b>'+(o.titulos_sacado||0)+'</b> · Último desconto: <b>'+(o.ultimo_desconto?fmtD(o.ultimo_desconto):'—')+'</b> · Em aberto (cedente): <b>R$ '+fmtM(o.em_aberto_cedente)+'</b> · '+(p.ativo?'ATIVO':'INATIVO');
     cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
-    cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);
+    cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caEndereco',p.endereco);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
     document.getElementById('caInativo').checked=!!p.inativo;
@@ -1717,7 +1718,8 @@ function portalToggle(){
 function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){document.getElementById(i).value='';});
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caEndereco','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
+  var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;
   renderCaPortal(null);
@@ -1729,6 +1731,7 @@ function cadSalvar(){
   var body={nome:document.getElementById('caNome').value,nome_fantasia:document.getElementById('caFant').value,
     cpf_cnpj:document.getElementById('caDoc').value,pessoa_fisica:document.getElementById('caPF').value==='true',
     email:document.getElementById('caEmail').value,telefone:document.getElementById('caTel').value,celular:document.getElementById('caCel').value,
+    endereco:document.getElementById('caEndereco').value,
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
@@ -1738,6 +1741,20 @@ function cadSalvar(){
   if(!body.nome.trim()){toast('Informe o nome');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
+}
+function caBuscarCnpj(){
+  var doc=(document.getElementById('caDoc').value||'').replace(/\D/g,'');
+  var msg=document.getElementById('caCnpjMsg');
+  if(doc.length!==14){msg.style.color='#e8a0a0';msg.textContent='Para buscar na Receita, informe um CNPJ de 14 dígitos.';return;}
+  msg.style.color='';msg.textContent='Consultando a Receita…';
+  fetch('/api/cadastro/cnpj/'+doc).then(function(r){return r.json();}).then(function(d){
+    if(d.error){msg.style.color='#e8a0a0';msg.textContent='Receita: '+d.error;return;}
+    document.getElementById('caPF').value='false';
+    var set=function(id,v){var el=document.getElementById(id);if(el&&v)el.value=v;};
+    set('caDoc',d.cnpj);set('caNome',d.nome);set('caFant',d.nome_fantasia);set('caEmail',d.email);set('caTel',d.telefone);set('caEndereco',d.endereco);
+    msg.style.color='';msg.textContent='Preenchido pela Receita'+(d.situacao?(' · situação: '+d.situacao):'')+'. Confira antes de salvar.';
+    toast('Dados puxados da Receita');
+  }).catch(function(e){msg.style.color='#e8a0a0';msg.textContent='Falha ao consultar: '+e.message;});
 }
 
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
@@ -2054,7 +2071,7 @@ var SHORTCUTS=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadas
 var railL=document.getElementById('railL');
 SHORTCUTS.forEach(function(s){var b=document.createElement('button');b.className='railbtn';
   b.innerHTML='<span class="circ">'+ic[s[1]]+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
-  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openBorderos();return;}if(s[1]==='simula'){openSimulador();return;}if(s[1]==='cadastro'){openCadastro();return;}toast(s[0]);};
+  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openNovoBordero();return;}if(s[1]==='simula'){openSimulador();return;}if(s[1]==='cadastro'){openCadastro();return;}toast(s[0]);};
   railL.appendChild(b);});
 var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
 var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=function(){toast('Personalizar atalhos');};railL.appendChild(addS);
