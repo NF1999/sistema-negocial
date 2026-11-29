@@ -472,11 +472,10 @@ td.r,th.r{text-align:right}
       #baixa .muted{color:#9a9aa5}#baixa .atraso{color:#e8a0a0}
       </style>
       <div class="panel">
-        <div class="big">Baixa / liquidação</div>
-        <div class="muted" style="margin:4px 0 12px">Liquide o título quando o sacado pagar. Em atraso, informe juros e multa. Dá para estornar.</div>
+        <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
+        <div class="muted" style="margin:4px 0 12px">Liquide o título quando o sacado pagar. Em atraso, informe juros e multa. Dá para estornar. Mostra só a empresa selecionada no topo.</div>
         <div class="opbar">
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
-          <select id="bxEmp"><option value="1" selected>Negocial</option><option value="2">NF</option></select>
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="bxSit"><option value="aberto" selected>em aberto (carteira + prorrogados)</option><option value="N">em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option></select>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
@@ -497,11 +496,10 @@ td.r,th.r{text-align:right}
       #pror .muted{color:#9a9aa5}#pror .atraso{color:#e8a0a0}
       </style>
       <div class="panel">
-        <div class="big">Prorrogação de título</div>
-        <div class="muted" style="margin:4px 0 12px">Só títulos em aberto (em carteira + prorrogados) da empresa selecionada. A prorrogação vale dentro dela.</div>
+        <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
+        <div class="muted" style="margin:4px 0 12px">Só títulos em aberto (em carteira + prorrogados) da empresa selecionada no topo. A prorrogação vale dentro dela.</div>
         <div class="opbar">
           <input id="prQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
-          <select id="prEmp"><option value="1" selected>Negocial</option><option value="2">NF</option></select>
           <select id="prPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
           <span class="muted" id="prCount"></span>
@@ -518,11 +516,10 @@ td.r,th.r{text-align:right}
       #docbx th{color:#9a9aa5;font-weight:600}#docbx .num{text-align:right}#docbx .muted{color:#9a9aa5}
       </style>
       <div class="panel">
-        <div class="big">Comprovantes de liquidação</div>
-        <div class="muted" style="margin:4px 0 12px">Títulos já baixados. Reimprima o comprovante em PDF quando o cliente pedir.</div>
+        <div class="big">Comprovantes de liquidação <span id="dbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
+        <div class="muted" style="margin:4px 0 12px">Títulos já baixados da empresa selecionada no topo. Reimprima o comprovante em PDF quando o cliente pedir.</div>
         <div class="opbar">
           <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
-          <select id="dbEmp"><option value="1" selected>Negocial</option><option value="2">NF</option></select>
           <select id="dbPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <button class="mini" onclick="docBaixaBuscar()">Buscar</button>
           <span class="muted" id="dbCount"></span>
@@ -549,11 +546,10 @@ td.r,th.r{text-align:right}
       #pagamento .muted{color:#9a9aa5}
       </style>
       <div class="panel">
-        <div class="big">Pagamento ao cedente</div>
+        <div class="big">Pagamento ao cedente <span id="pgEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="muted" style="margin:4px 0 12px">Registre o pagamento do líquido do borderô ao cedente (PIX, transferência…). Dá para estornar.</div>
         <div class="opbar">
           <input id="pgQ" placeholder="cedente — nome ou CNPJ…" style="min-width:280px;flex:1" onkeydown="if(event.key==='Enter')pagBuscar()">
-          <select id="pgEmp"><option value="">Negocial + NF</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <select id="pgPago"><option value="0" selected>a pagar</option><option value="1">pagos</option><option value="">todos</option></select>
           <button class="mini" onclick="pagBuscar()">Buscar</button>
           <span class="muted" id="pgCount"></span>
@@ -1230,8 +1226,9 @@ function openPror(){
   prorScreenBuscar();
 }
 function prorScreenBuscar(){
-  var q=document.getElementById('prQ').value.trim(),por=document.getElementById('prPor').value,emp=document.getElementById('prEmp').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=aberto&empresa='+emp+(q?'&q='+encodeURIComponent(q):'');
+  var q=document.getElementById('prQ').value.trim(),por=document.getElementById('prPor').value;
+  var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=aberto&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
@@ -1264,8 +1261,9 @@ function openBaixa(){
 }
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
-  var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value,emp=document.getElementById('bxEmp').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+emp+(q?'&q='+encodeURIComponent(q):'');
+  var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
+  var lbl=document.getElementById('bxEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
@@ -1314,8 +1312,9 @@ function openDocBaixa(){
   docBaixaBuscar();
 }
 function docBaixaBuscar(){
-  var q=document.getElementById('dbQ').value.trim(),por=document.getElementById('dbPor').value,emp=document.getElementById('dbEmp').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&empresa='+emp+(q?'&q='+encodeURIComponent(q):'');
+  var q=document.getElementById('dbQ').value.trim(),por=document.getElementById('dbPor').value;
+  var lbl=document.getElementById('dbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('dbRows');tb.innerHTML='';var arr=d.titulos||[];
@@ -1380,8 +1379,9 @@ function openPagamento(){
   if(!document.getElementById('pgRows').children.length)pagBuscar();
 }
 function pagBuscar(){
-  var q=document.getElementById('pgQ').value.trim(),emp=document.getElementById('pgEmp').value,pago=document.getElementById('pgPago').value;
-  var url='/api/operacoes/pagamentos?pago='+pago+(emp?'&empresa='+emp:'')+(q?'&q='+encodeURIComponent(q):'');
+  var q=document.getElementById('pgQ').value.trim(),pago=document.getElementById('pgPago').value;
+  var lbl=document.getElementById('pgEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
+  var url='/api/operacoes/pagamentos?pago='+pago+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('pgRows');tb.innerHTML='';var arr=d.borderos||[];
@@ -1726,8 +1726,16 @@ document.getElementById('empresa').addEventListener('click',function(e){var b=e.
   document.getElementById('empr').textContent=b.dataset.emp+' · 27 nov 2026';
   syncOpEmp();
   if(typeof renderHomeKpis==='function')renderHomeKpis();
-  var op=document.getElementById('oper');if(op&&op.classList.contains('on')&&document.getElementById('operListView').style.display!=='none'){loadBorderos(true);}
+  refreshEmpContext();
   toast('Empresa: '+b.dataset.emp);});
+// quando troca a empresa no cabeçalho, recarrega a tela de OPERAÇÕES que estiver aberta (menos Consulta/Pendências, que cruzam)
+function refreshEmpContext(){
+  var op=document.getElementById('oper');if(op&&op.classList.contains('on')&&document.getElementById('operListView').style.display!=='none'){loadBorderos(true);}
+  if(document.getElementById('baixa').classList.contains('on'))baixaBuscar();
+  if(document.getElementById('pror').classList.contains('on'))prorScreenBuscar();
+  if(document.getElementById('pagamento').classList.contains('on'))pagBuscar();
+  if(document.getElementById('docbx').classList.contains('on'))docBaixaBuscar();
+}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){toast('Cobrança preparada p/ '+b.dataset.avisar+': e-mail enviado e WhatsApp Web aberto com o texto pronto (exemplo)');}});
 
 // ===== charts =====
