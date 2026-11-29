@@ -568,6 +568,36 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
     </div>
 
+    <!-- OPERAÇÕES: PENDÊNCIAS DO CLIENTE -->
+    <div class="screen" id="pendencias">
+      <style>
+      #pendencias .wrapsc{max-height:calc(100vh - 410px);min-height:200px;margin-bottom:18px;overflow:auto}
+      #pendencias table{width:100%;border-collapse:collapse}#pendencias th,#pendencias td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+      #pendencias th{color:#9a9aa5;font-weight:600}#pendencias .num{text-align:right}#pendencias .muted{color:#9a9aa5}
+      #pendencias .sen{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;white-space:nowrap}
+      #pendencias .sen.C{color:#e8c07a}#pendencias .sen.F{color:#8bd0e0}
+      #pendencias .st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px}
+      #pendencias .st.A{color:#e8a0a0;border:1px solid #6a3a3a}#pendencias .st.R{color:#8fd08f;border:1px solid #3a5a3a}
+      #pendencias .tot{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 12px}
+      #pendencias .tot .b{background:var(--panel2,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px}
+      </style>
+      <div class="panel">
+        <div class="big">Pendências do cliente</div>
+        <div class="muted" style="margin:4px 0 10px">Pendências do cedente, nos dois sentidos e por qualquer motivo. Mostra só cedentes ativos. Cruza as duas empresas (Negocial e NF).</div>
+        <div class="tot"><div class="b">Cedente deve: <b id="pnTotC" class="num">—</b></div><div class="b">Factoring deve: <b id="pnTotF" class="num">—</b></div></div>
+        <div class="opbar">
+          <input id="pnQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')pendBuscar()">
+          <select id="pnStatus"><option value="A">Abertas</option><option value="R">Resolvidas</option><option value="todas">Todas</option></select>
+          <select id="pnSentido"><option value="">Ambos os sentidos</option><option value="C">Cedente deve</option><option value="F">Factoring deve</option></select>
+          <select id="pnEmp"><option value="">Negocial + NF</option><option value="1">Negocial</option><option value="2">NF</option></select>
+          <button class="mini" onclick="pendBuscar()">Buscar</button>
+          <button class="mini on" onclick="pendNovaAbrir()">+ Nova pendência</button>
+          <span class="muted" id="pnCount"></span>
+        </div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="date">Criada<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Empresa</th><th>Borderô</th><th>Sentido</th><th data-sort="text">Motivo<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th>Status</th><th></th></tr></thead><tbody id="pnRows"></tbody></table></div>
+      </div>
+    </div>
+
     <!-- DOCUMENTOS: COMPROVANTES DE LIQUIDAÇÃO -->
     <div class="screen" id="docbx">
       <style>
@@ -837,7 +867,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mh"><div><div class="nm2">Prorrogar título</div><div class="rl" id="prorMsg">novo vencimento</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
     <div class="field"><label>Novo vencimento</label><input id="prorVenc" type="date"></div>
+    <div class="field"><label>Taxa de juros da prorrogação (% a.m.)</label><input id="prorJuros" type="number" step="0.01" min="0" placeholder="taxa do borderô"><div class="rl" style="margin-top:4px">Vem com a taxa do borderô — mude só para esta prorrogação. Gera pendência do cedente com o custo extra.</div></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="prorSalvar()">Prorrogar</button></div>
+  </div>
+</div></div>
+
+<!-- MODAL: nova pendência do cliente -->
+<div class="modal" id="pendModal"><div class="sheet" style="max-width:460px">
+  <div class="mh"><div><div class="nm2">Nova pendência do cliente</div><div class="rl">registro manual</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Empresa</label><select id="pmEmp"><option value="1">Negocial</option><option value="2">NF</option></select></div>
+    <div class="field" style="position:relative"><label>Cedente</label><input id="pmCedInput" placeholder="nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="pmCedList"></div></div>
+    <div class="field"><label>Sentido</label><select id="pmSentido"><option value="C">Cedente deve à factoring</option><option value="F">Factoring deve ao cedente</option></select></div>
+    <div class="field"><label>Motivo</label><input id="pmMotivo" placeholder="descreva a pendência…"></div>
+    <div class="field"><label>Valor (R$)</label><input id="pmValor" type="number" step="0.01" min="0" placeholder="0,00"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="pendSalvar()">Registrar</button></div>
   </div>
 </div></div>
 
@@ -1016,7 +1060,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Lançar borderô novo'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Lançar borderô novo'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -1076,7 +1120,7 @@ function openBorderoDetail(id){
   fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var b=d.bordero;curBordero=b;curTitulos=d.titulos||[];
-    ['home','ph','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+    ['home','ph','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
     document.getElementById('oper').classList.add('on');
     document.getElementById('operListView').style.display='none';
     document.getElementById('operDetailView').style.display='';
@@ -1244,7 +1288,7 @@ function preencheCtSit(){
   sel.innerHTML=h;sel.value=atual;
 }
 function openConsulta(){
-  ['home','ph','oper','simula','cadastro','baixa','pagamento','sitcad','pror','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','cadastro','baixa','pagamento','sitcad','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
   if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
@@ -1267,7 +1311,7 @@ function consultaBuscar(){
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
-        '<td style="white-space:nowrap">'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button> ':'')+sitCobSelect(t)+'</td>';
+        '<td style="white-space:nowrap">'+(pode?'<button class="mini" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\','+(t.perc_desagio!=null?t.perc_desagio:'null')+')">Prorrogar</button> ':'')+sitCobSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
@@ -1311,10 +1355,70 @@ function sitCadEsconde(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{e
 function sitCadAtivo(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{ativo:v},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);}sitCadRender();});}
 // ===== PRORROGAÇÃO (tela própria, só da empresa selecionada) =====
 function openPror(){
-  ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('pror').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   prorScreenBuscar();
 }
+// ===== PENDÊNCIAS DO CLIENTE =====
+function openPendencias(){
+  ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.getElementById('pendencias').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  pendBuscar();
+}
+function pendBuscar(){
+  var q=document.getElementById('pnQ').value.trim();
+  var st=document.getElementById('pnStatus').value,sen=document.getElementById('pnSentido').value,emp=document.getElementById('pnEmp').value;
+  var url='/api/operacoes/pendencias?status='+st+(sen?'&sentido='+sen:'')+(emp?'&empresa='+emp:'')+(q?'&q='+encodeURIComponent(q):'');
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var tb=document.getElementById('pnRows');tb.innerHTML='';var arr=d.pendencias||[];
+    document.getElementById('pnTotC').textContent='R$ '+fmtM((d.totais||{}).cedente_deve||0);
+    document.getElementById('pnTotF').textContent='R$ '+fmtM((d.totais||{}).factoring_deve||0);
+    arr.forEach(function(p){var tr=document.createElement('tr');
+      var senL=p.sentido==='F'?'Factoring deve':'Cedente deve';
+      var acao=p.status==='A'
+        ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'
+        : '<button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
+      tr.innerHTML='<td>'+fmtD(p.criacao)+'</td>'+
+        '<td>'+esc(p.cedente||'—')+'</td>'+
+        '<td>'+esc(p.empresa||'—')+'</td>'+
+        '<td>'+(p.bordero_numero?esc(p.bordero_numero):'<span class="muted">manual</span>')+'</td>'+
+        '<td><span class="sen '+esc(p.sentido)+'">'+senL+'</span></td>'+
+        '<td>'+esc(p.motivo||'—')+(p.obs_resolucao?' <span class="muted">('+esc(p.obs_resolucao)+')</span>':'')+'</td>'+
+        '<td class="num">'+fmtM(p.valor)+'</td>'+
+        '<td><span class="st '+esc(p.status)+'">'+(p.status==='A'?'Aberta':'Resolvida')+'</span></td>'+
+        '<td>'+acao+'</td>';
+      tb.appendChild(tr);});
+    document.getElementById('pnCount').textContent=arr.length+' pendência(s)';
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function pendResolver(id){var obs=prompt('Observação da resolução (opcional):');if(obs===null)return;
+  apiPatch('/api/operacoes/pendencias/'+id+'/resolver',{obs:obs},'PATCH').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Pendência resolvida');pendBuscar();});}
+function pendReabrir(id){
+  apiPatch('/api/operacoes/pendencias/'+id+'/reabrir',{},'PATCH').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Pendência reaberta');pendBuscar();});}
+var pmCedId=null;
+function pendNovaAbrir(){pmCedId=null;
+  document.getElementById('pmEmp').value=currentEmp;
+  document.getElementById('pmCedInput').value='';document.getElementById('pmCedList').innerHTML='';document.getElementById('pmCedList').classList.remove('open');
+  document.getElementById('pmSentido').value='C';document.getElementById('pmMotivo').value='';document.getElementById('pmValor').value='';
+  openModal('pendModal');}
+(function(){var tm=null,inp=document.getElementById('pmCedInput');if(!inp)return;
+  inp.addEventListener('input',function(){pmCedId=null;clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('pmCedList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo=cedente&ativos=1&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+        b.onclick=function(){inp.value=c.nome;pmCedId=c.id;list.classList.remove('open');};list.appendChild(b);});
+      list.classList.add('open');});},250);});
+})();
+function pendSalvar(){
+  if(!pmCedId){toast('Escolha o cedente na lista');return;}
+  var motivo=document.getElementById('pmMotivo').value.trim();if(!motivo){toast('Informe o motivo');return;}
+  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,
+    sentido:document.getElementById('pmSentido').value,motivo:motivo,valor:Number(document.getElementById('pmValor').value)||0};
+  apiPatch('/api/operacoes/pendencias',body,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pendência registrada');pendBuscar();});}
 function prorScreenBuscar(){
   var q=document.getElementById('prQ').value.trim(),por=document.getElementById('prPor').value;
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
@@ -1329,23 +1433,29 @@ function prorScreenBuscar(){
         '<td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td class="'+(atraso?'atraso':'')+'">'+fmtD(t.dt_vencimento)+(atraso?' ⚠':'')+'</td>'+
         '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
-        '<td><button class="mini on" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\')">Prorrogar</button></td>';
+        '<td><button class="mini on" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\','+(t.perc_desagio!=null?t.perc_desagio:'null')+')">Prorrogar</button></td>';
       tb.appendChild(tr);});
     document.getElementById('prCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 var prorTitId=null,prorOnSalvo=null;
-function prorAbrir(id,emp,venc){prorTitId=id;
+function prorAbrir(id,emp,venc,juros){prorTitId=id;
   prorOnSalvo=document.getElementById('pror').classList.contains('on')?prorScreenBuscar:consultaBuscar;
   document.getElementById('prorMsg').textContent='Empresa '+emp+' — a prorrogação vale só dentro dela';
-  var pv=document.getElementById('prorVenc');pv.value=venc||'';pv.min=venc||'';openModal('prorModal');}
+  var pv=document.getElementById('prorVenc');pv.value=venc||'';pv.min=venc||'';
+  var pj=document.getElementById('prorJuros');if(pj)pj.value=(juros!==undefined&&juros!==null&&juros!=='')?juros:'';
+  openModal('prorModal');}
 function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){toast('Informe o novo vencimento');return;}
-  apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',{dt_vencimento:nv},'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título prorrogado e recalculado');(prorOnSalvo||consultaBuscar)();});}
+  var pj=document.getElementById('prorJuros'),body={dt_vencimento:nv};
+  if(pj&&pj.value!=='')body.perc_desagio=pj.value;
+  apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',body,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();
+    toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado e recalculado');
+    (prorOnSalvo||consultaBuscar)();});}
 
 // ===== BAIXA / LIQUIDAÇÃO =====
 function openBaixa(){
-  ['home','ph','oper','simula','consulta','cadastro','pagamento','pror','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','cadastro','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('baixa').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('bxRows').children.length)baixaBuscar();
 }
@@ -1464,7 +1574,7 @@ function comprovante(id){
 
 // ===== PAGAMENTO AO CEDENTE =====
 function openPagamento(){
-  ['home','ph','oper','simula','consulta','cadastro','baixa','pror','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','cadastro','baixa','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('pagamento').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('pgRows').children.length)pagBuscar();
 }
@@ -1497,7 +1607,7 @@ function pagEstornar(id){apiPatch('/api/operacoes/borderos/'+id+'/estornar-pagam
 // ===== CADASTRO DE CEDENTES E SACADOS =====
 var cadState={offset:0,total:0}, CAD_RESTR=null, caId=null;
 function openCadastro(){
-  ['home','ph','oper','simula','consulta','baixa','pagamento','pror','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','baixa','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('cadastro').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('cadRows').children.length)cadBuscar(true);
 }
@@ -1737,7 +1847,7 @@ function simRecSum(){
 // ===== LANÇAR BORDERÔ NOVO =====
 var nbCedId=null, nbRecTotal=0, nbTipos=null;
 function openNovoBordero(){
-  ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('novobord').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var dt=document.getElementById('nbData');if(!dt.value)dt.value=new Date().toISOString().slice(0,10);

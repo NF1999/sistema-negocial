@@ -530,6 +530,7 @@ router.get('/titulos/consulta', async (req, res) => {
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              b.perc_desagio,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
          from titulo t
          join bordero b on b.id = t.bordero_id
@@ -547,26 +548,46 @@ router.get('/titulos/consulta', async (req, res) => {
 });
 
 // POST /titulos/:id/prorrogar {dt_vencimento} -> novo vencimento, recalcula (dentro da empresa do título)
-router.post('/titulos/:id/prorrogar', async (req, res) => {
+router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const novo = req.body.dt_vencimento;
     if (!novo) return res.status(400).json({ error: 'Informe o novo vencimento' });
     const t = (await query(
       `select t.*, t.dt_vencimento::text as venc_atual, b.dt_movimentacao::text as base_mov,
-              b.perc_desagio, b.perc_comissao, b.perc_iof, coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional
+              b.empresa_id, b.cedente_id, b.perc_desagio, b.perc_comissao, b.perc_iof,
+              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    // taxa de juros da prorrogação: usa a do borderô, mas pode ser alterada só para esta prorrogação
+    let juros = Number(t.perc_desagio) || 0;
+    if (req.body.perc_desagio !== undefined && req.body.perc_desagio !== null && req.body.perc_desagio !== '') {
+      const j = Number(req.body.perc_desagio);
+      if (!isFinite(j) || j < 0) return res.status(400).json({ error: 'Taxa de juros inválida' });
+      juros = j;
+    }
     const floatD = Number(t.float_dias) || 0;
     let dias = Number(t.qtd_dias) || 0;
     if (t.base_mov) dias = diasEntre(t.base_mov, vencEfetivo(novo, floatD));
-    const c = calcTitulo(Number(t.valor_titulo), dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    const liqAntigo = Number(t.valor_liquido) || 0;
+    const c = calcTitulo(Number(t.valor_titulo), dias, juros, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
       [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
     await recalcBordero(t.bordero_id);
-    res.json({ ok: true });
+    // Pendência do cedente: custo extra da prorrogação (juros/despesas a mais que o cedente deve)
+    const diff = Math.round((liqAntigo - c.liquido) * 100) / 100;
+    let pendencia = null;
+    if (diff > 0.005) {
+      const motivo = `Prorrogação do título ${t.numero || id} (venc. ${String(t.venc_atual).slice(0,10)} → ${String(novo).slice(0,10)}, ${dias} dias, taxa ${juros}%)`;
+      const pr = (await query(
+        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, motivo, valor, criado_por)
+         values ($1,$2,$3,$4,$5,'C',$6,$7,$8) returning id`,
+        [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, diff, req.user.id])).rows[0];
+      pendencia = { id: pr.id, valor: diff };
+    }
+    res.json({ ok: true, taxa: juros, dias, liquido: c.liquido, pendencia });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -741,6 +762,89 @@ router.get('/tipos-documento', async (req, res) => {
   try {
     const rows = (await query(`select id, descricao from tipo_documento order by id`)).rows;
     res.json({ tipos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== PENDÊNCIAS DO CLIENTE (cedente) =====
+// Exceção de empresa: cruzam as duas empresas (como a Consulta de títulos).
+// Só de cedente ATIVO (ao vivo): inativo nem aparece no filtro.
+const PEND_ATIVO = `(not c.inativo and (
+    not c.eh_cedente
+    or exists(select 1 from bordero bb join titulo tt on tt.bordero_id=bb.id where bb.cedente_id=c.id and tt.situacao in ('N','P'))
+    or exists(select 1 from bordero bb where bb.cedente_id=c.id and bb.dt_movimentacao >= current_date - interval '1 year')
+  ))`;
+
+// GET /pendencias?status=A|R|todas&empresa=1|2&q=&sentido=C|F
+router.get('/pendencias', async (req, res) => {
+  try {
+    const status = req.query.status === 'R' ? 'R' : (req.query.status === 'todas' ? null : 'A');
+    const empresa = req.query.empresa ? Number(req.query.empresa) : null;
+    const sentido = (req.query.sentido === 'C' || req.query.sentido === 'F') ? req.query.sentido : null;
+    const q = String(req.query.q || '').trim();
+    const where = [PEND_ATIVO];
+    const p = [];
+    if (status) { p.push(status); where.push(`pe.status = $${p.length}`); }
+    if (empresa) { p.push(empresa); where.push(`pe.empresa_id = $${p.length}`); }
+    if (sentido) { p.push(sentido); where.push(`pe.sentido = $${p.length}`); }
+    if (q) {
+      const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
+      p.push(like); let cond = `c.nome ilike $${p.length}`;
+      if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
+      where.push('(' + cond + ')');
+    }
+    const rows = (await query(
+      `select pe.*, pe.dt_criacao::text as criacao, pe.dt_resolucao::text as resolucao,
+              c.nome as cedente, s.nome as sacado, e.nome_fantasia as empresa, b.numero as bordero_numero
+         from pendencia pe
+         join pessoa c on c.id = pe.cedente_id
+         left join pessoa s on s.id = pe.sacado_id
+         left join empresa e on e.id = pe.empresa_id
+         left join bordero b on b.id = pe.bordero_id
+        where ${where.join(' and ')}
+        order by pe.status asc, pe.dt_criacao desc
+        limit 500`, p)).rows;
+    const tot = rows.filter(r => r.status === 'A')
+      .reduce((a, r) => { const v = Number(r.valor) || 0; a[r.sentido] = (a[r.sentido] || 0) + v; return a; }, {});
+    res.json({ pendencias: rows, totais: { cedente_deve: tot.C || 0, factoring_deve: tot.F || 0 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /pendencias  (manual) {empresa_id, cedente_id, sacado_id?, sentido, motivo, valor}
+router.post('/pendencias', exigeLogin, async (req, res) => {
+  try {
+    const empresa_id = Number(req.body.empresa_id);
+    const cedente_id = Number(req.body.cedente_id);
+    const sentido = (req.body.sentido === 'F') ? 'F' : 'C';
+    const motivo = String(req.body.motivo || '').trim();
+    const valor = Number(req.body.valor) || 0;
+    if (![1, 2].includes(empresa_id)) return res.status(400).json({ error: 'Escolha a empresa (Negocial ou NF)' });
+    if (!cedente_id) return res.status(400).json({ error: 'Escolha o cedente' });
+    if (!motivo) return res.status(400).json({ error: 'Informe o motivo' });
+    const r = (await query(
+      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, motivo, valor, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, motivo, valor, req.user.id])).rows[0];
+    res.json({ ok: true, id: r.id });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PATCH /pendencias/:id/resolver {obs?}  |  /reabrir
+router.patch('/pendencias/:id/resolver', exigeLogin, async (req, res) => {
+  try {
+    const r = (await query(
+      `update pendencia set status='R', dt_resolucao=now(), obs_resolucao=$1 where id=$2 and status='A' returning id`,
+      [String(req.body.obs || '').trim() || null, Number(req.params.id)])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Pendência não encontrada ou já resolvida' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.patch('/pendencias/:id/reabrir', exigeLogin, async (req, res) => {
+  try {
+    const r = (await query(
+      `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null where id=$1 and status='R' returning id`,
+      [Number(req.params.id)])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Pendência não encontrada ou já aberta' });
+    res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
