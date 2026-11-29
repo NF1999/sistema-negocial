@@ -176,6 +176,10 @@ td.r,th.r{text-align:right}
 .opdetbar .rtlb{display:inline-flex;flex-direction:column;gap:3px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
 .opdetbar .rtlb input{width:92px}
 /* dropdown de busca de pessoa (global: modais, barra de alterar, simulador) */
+th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}
+th[data-sort]:hover{color:var(--accent)}
+th[data-sort] .arr{opacity:.35;font-size:10px;margin-left:3px}
+th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .ced-wrap{position:relative}
 .ced-list{position:absolute;z-index:80;left:0;right:0;top:100%;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:240px;overflow:auto;display:none}
 .ced-list.open{display:block}
@@ -409,7 +413,7 @@ td.r,th.r{text-align:right}
             <button class="mini" onclick="opClear()">Limpar</button>
             <span class="opcount" id="opCount"></span>
           </div>
-          <div class="wrapsc"><table><thead><tr><th>Nº</th><th>Data</th><th>Cedente</th><th class="num">Valor dos títulos</th><th class="num">Líquido</th><th class="num">Títulos</th><th>Situação</th></tr></thead><tbody id="opRows"></tbody></table></div>
+          <div class="wrapsc"><table><thead><tr><th data-sort="num">Nº<span class="arr">↕</span></th><th data-sort="date">Data<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th class="num" data-sort="num">Valor dos títulos<span class="arr">↕</span></th><th class="num" data-sort="num">Líquido<span class="arr">↕</span></th><th class="num" data-sort="num">Títulos<span class="arr">↕</span></th><th>Situação</th></tr></thead><tbody id="opRows"></tbody></table></div>
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
@@ -450,7 +454,7 @@ td.r,th.r{text-align:right}
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <span class="muted" id="ctCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
       </div>
     </div>
 
@@ -481,7 +485,7 @@ td.r,th.r{text-align:right}
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
           <span class="muted" id="bxCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody id="bxRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="bxRows"></tbody></table></div>
       </div>
     </div>
 
@@ -560,7 +564,7 @@ td.r,th.r{text-align:right}
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
           <span class="muted" id="prCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
       </div>
     </div>
 
@@ -580,7 +584,7 @@ td.r,th.r{text-align:right}
           <button class="mini" onclick="docBaixaBuscar()">Buscar</button>
           <span class="muted" id="dbCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th class="num">Valor</th><th>Baixa</th><th></th></tr></thead><tbody id="dbRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Baixa<span class="arr">↕</span></th><th></th></tr></thead><tbody id="dbRows"></tbody></table></div>
       </div>
     </div>
 
@@ -610,7 +614,7 @@ td.r,th.r{text-align:right}
           <button class="mini" onclick="pagBuscar()">Buscar</button>
           <span class="muted" id="pgCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Cedente</th><th>Movimento</th><th class="num">Líquido</th><th>Pagamento</th><th></th></tr></thead><tbody id="pgRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="date">Movimento<span class="arr">↕</span></th><th class="num" data-sort="num">Líquido<span class="arr">↕</span></th><th>Pagamento</th><th></th></tr></thead><tbody id="pgRows"></tbody></table></div>
       </div>
     </div>
 
@@ -1031,6 +1035,25 @@ function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+// ===== ordenação de tabelas por coluna (setas no cabeçalho) =====
+function sortVal(td,tipo){
+  var s=(td?td.textContent:'').trim();
+  if(tipo==='num')return parseFloat(s.replace(/[^\d,-]/g,'').replace(/\./g,'').replace(',','.'))||0;
+  if(tipo==='date'){var m=s.match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?(m[3]+m[2]+m[1]):'';}
+  return s.toLowerCase();
+}
+function ordenarTabela(th){
+  var table=th.closest('table'),tb=table.querySelector('tbody');if(!tb)return;
+  var ths=Array.prototype.slice.call(th.parentNode.children),col=ths.indexOf(th),tipo=th.getAttribute('data-sort')||'text';
+  var asc=!th.classList.contains('asc');
+  ths.forEach(function(h){h.classList.remove('asc','desc');var a=h.querySelector('.arr');if(a)a.textContent='↕';});
+  th.classList.add(asc?'asc':'desc');var ar=th.querySelector('.arr');if(ar)ar.textContent=asc?'↑':'↓';
+  var rows=Array.prototype.slice.call(tb.querySelectorAll('tr'));
+  rows.sort(function(a,b){var va=sortVal(a.children[col],tipo),vb=sortVal(b.children[col],tipo);
+    if(va<vb)return asc?-1:1;if(va>vb)return asc?1:-1;return 0;});
+  rows.forEach(function(r){tb.appendChild(r);});
+}
+document.addEventListener('click',function(e){var th=e.target.closest('th[data-sort]');if(th)ordenarTabela(th);});
 function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');var _bx=document.getElementById('baixa');if(_bx)_bx.classList.remove('on');var _pg=document.getElementById('pagamento');if(_pg)_pg.classList.remove('on');var _pr=document.getElementById('pror');if(_pr)_pr.classList.remove('on');var _db=document.getElementById('docbx');if(_db)_db.classList.remove('on');var _nb=document.getElementById('novobord');if(_nb)_nb.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
