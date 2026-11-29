@@ -834,10 +834,11 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
     }
     if (!nome) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
     const pf = digits.length === 11;
+    const nid = Number((await query(`select coalesce(max(id),0)+1 as n from pessoa`)).rows[0].n);
     const r = (await query(
-      `insert into pessoa (nome, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro)
-       values ($1,$2,$3,true,false,'N',current_date) returning id, nome`,
-      [nome, digits || null, pf])).rows[0];
+      `insert into pessoa (id, nome, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro)
+       values ($1,$2,$3,$4,true,false,'N',current_date) returning id, nome`,
+      [nid, nome, digits || null, pf])).rows[0];
     res.json({ id: r.id, nome: r.nome, novo: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

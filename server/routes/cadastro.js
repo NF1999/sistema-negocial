@@ -199,9 +199,12 @@ router.post('/pessoas', async (req, res) => {
     if (b.eh_cedente === true) b.eh_sacado = true; // cadastro único
     const { sets, vals } = montaUpdate(b);
     const cols = sets.map(s => s.split('=')[0]);
+    // pessoa.id não tem sequence (ids preservam os códigos da Cuper): gera max+1
+    const nid = Number((await query(`select coalesce(max(id),0)+1 as n from pessoa`)).rows[0].n);
+    vals.push(nid);
     const ph = vals.map((_, i) => '$' + (i + 1));
     const r = (await query(
-      `insert into pessoa (${cols.join(',')}, dt_cadastro) values (${ph.join(',')}, current_date) returning id`, vals)).rows[0];
+      `insert into pessoa (${cols.join(',')}, id, dt_cadastro) values (${ph.join(',')}, current_date) returning id`, vals)).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
