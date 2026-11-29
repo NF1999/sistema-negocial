@@ -3,7 +3,23 @@ const express = require('express');
 const { query, pool } = require('../db');
 const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
+const { parseDuplicataText } = require('../duplicata');
 const router = express.Router();
+
+// POST /importar-duplicata  (corpo = bytes do PDF) -> extrai texto e devolve as duplicatas
+router.post('/importar-duplicata', exigeLogin,
+  express.raw({ type: ['application/pdf', 'application/octet-stream'], limit: '25mb' }),
+  async (req, res) => {
+    try {
+      const buf = req.body;
+      if (!buf || !buf.length) return res.status(400).json({ error: 'Arquivo vazio' });
+      const pdf = require('pdf-parse');
+      const data = await pdf(buf);
+      const parsed = parseDuplicataText(data.text || '');
+      if (!parsed.titulos.length) return res.status(422).json(Object.assign({ error: 'Não reconheci as duplicatas neste PDF (layout diferente) — lance os títulos à mão ou me mande este modelo.' }, parsed));
+      res.json(parsed);
+    } catch (err) { res.status(500).json({ error: 'Falha ao ler o PDF: ' + String(err.message || err) }); }
+  });
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
 const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrogado', I: 'Irrecuperável' };

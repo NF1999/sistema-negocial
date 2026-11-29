@@ -538,11 +538,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </table>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center">
           <button class="mini" onclick="nbAddRow()">+ Adicionar título</button>
-          <button class="mini" onclick="document.getElementById('nbXmlFile').click()">⇪ Importar NF-e (XML)</button>
-          <input type="file" id="nbXmlFile" accept=".xml,text/xml,application/xml" multiple style="display:none" onchange="nbImportXML(this.files);this.value=''">
+          <button class="mini" onclick="document.getElementById('nbXmlFile').click()">⇪ Importar NF-e / duplicata (XML ou PDF)</button>
+          <input type="file" id="nbXmlFile" accept=".xml,.pdf,text/xml,application/xml,application/pdf" multiple style="display:none" onchange="nbImportFiles(this.files);this.value=''">
           <span class="muted" id="nbImpMsg" style="font-size:12px"></span>
         </div>
-        <div class="muted" style="font-size:11px;margin-top:4px">Importa as duplicatas da NF-e (um ou vários arquivos). Casa o cedente pelo emitente e cria o sacado pelo CNPJ se ainda não existir. PDF/outros formatos: me mande um exemplo para eu ajustar a leitura.</div>
+        <div class="muted" style="font-size:11px;margin-top:4px">Importa as duplicatas da NF-e (XML) ou de PDFs de duplicata (um ou vários). Casa o cedente pelo emitente/CNPJ e cria o sacado se ainda não existir. Confira sempre os dados do PDF antes de gravar.</div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
           <button class="mini" id="nbRecBtn" onclick="nbToggle('nbRecompra')">↻ Recompra de vencidos <span id="nbRecCnt" class="muted"></span></button>
@@ -1941,60 +1941,69 @@ function nbAddRowData(d){
   return tr;
 }
 function nbXmlText(node,tag){var e=node.getElementsByTagName(tag)[0];return e?(e.textContent||'').trim():'';}
-async function nbImportXML(files){
+// ---- parsers (retornam {cedente_doc, sacado_doc, sacado_nome, titulos:[{numero,valor,venc}]}) ----
+function nbParseXML(txt){
+  var doc=new DOMParser().parseFromString(txt,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw new Error('XML inválido');
+  var inf=doc.getElementsByTagName('infNFe')[0]||doc;
+  var emit=inf.getElementsByTagName('emit')[0],dest=inf.getElementsByTagName('dest')[0],ide=inf.getElementsByTagName('ide')[0];
+  if(!emit||!dest)throw new Error('não parece uma NF-e');
+  var nNF=ide?nbXmlText(ide,'nNF'):'';
+  var out={cedente_doc:(nbXmlText(emit,'CNPJ')||nbXmlText(emit,'CPF')).replace(/\D/g,''),
+    sacado_doc:(nbXmlText(dest,'CNPJ')||nbXmlText(dest,'CPF')).replace(/\D/g,''),
+    sacado_nome:nbXmlText(dest,'xNome'),titulos:[]};
+  var dups=inf.getElementsByTagName('dup');
+  if(dups.length){for(var di=0;di<dups.length;di++){var du=dups[di];var nDup=nbXmlText(du,'nDup');
+    out.titulos.push({numero:(nDup?(nNF?nNF+'-'+nDup:nDup):nNF),valor:parseFloat(nbXmlText(du,'vDup'))||0,venc:(nbXmlText(du,'dVenc')||'').slice(0,10)});}}
+  else{out.titulos.push({numero:nNF,valor:parseFloat(nbXmlText(inf.getElementsByTagName('ICMSTot')[0]||inf,'vNF'))||0,venc:''});}
+  return out;
+}
+// PDF: o servidor extrai o texto e devolve as duplicatas (POST /importar-duplicata)
+async function nbParsePDF(file){
+  var r=await fetch('/api/operacoes/importar-duplicata',{method:'POST',headers:{'Content-Type':'application/pdf'},body:file});
+  var d=await r.json();
+  if(!r.ok)throw new Error(d.error||('erro '+r.status));
+  return d;
+}
+// aplica um resultado de parse: casa cedente, garante sacado, adiciona linhas
+async function nbApplyParsed(parsed,ctx){
+  if(parsed.cedente_doc&&!ctx.cedDoc)ctx.cedDoc=parsed.cedente_doc;
+  var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome})}).then(function(r){return r.json();});
+  if(sac.error)throw new Error(sac.error);
+  if(sac.novo)ctx.novosSac++;
+  (parsed.titulos||[]).forEach(function(tt){
+    nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:tt.numero,valor:tt.valor||'',venc:tt.venc||'',float:+nbCedFloat||0});
+    ctx.totDup++;
+  });
+  ctx.arqOk++;
+}
+async function nbImportFiles(files){
   if(!files||!files.length)return;
   var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
-  var totDup=0,novosSac=0,arqOk=0,erros=[],cedDoc=null,cedNome=null;
-  // remove linhas totalmente vazias antes de importar
+  var ctx={totDup:0,novosSac:0,arqOk:0,cedDoc:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
   });
-  for(var fi=0;fi<files.length;fi++){
-    var f=files[fi];
+  for(var fi=0;fi<files.length;fi++){var f=files[fi];var ext=(f.name.split('.').pop()||'').toLowerCase();
     try{
-      var txt=await f.text();
-      var doc=new DOMParser().parseFromString(txt,'application/xml');
-      if(doc.getElementsByTagName('parsererror').length){erros.push(f.name+': XML inválido');continue;}
-      var inf=doc.getElementsByTagName('infNFe')[0]||doc;
-      var emit=inf.getElementsByTagName('emit')[0],dest=inf.getElementsByTagName('dest')[0],ide=inf.getElementsByTagName('ide')[0];
-      if(!emit||!dest){erros.push(f.name+': não parece uma NF-e');continue;}
-      var emitDoc=nbXmlText(emit,'CNPJ')||nbXmlText(emit,'CPF');
-      cedDoc=cedDoc||emitDoc;cedNome=cedNome||nbXmlText(emit,'xNome');
-      var destDoc=nbXmlText(dest,'CNPJ')||nbXmlText(dest,'CPF'),destNome=nbXmlText(dest,'xNome');
-      var nNF=ide?nbXmlText(ide,'nNF'):'';
-      // garante o sacado (acha pelo doc ou cria)
-      var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cpf_cnpj:destDoc,nome:destNome})}).then(function(r){return r.json();});
-      if(sac.error){erros.push(f.name+': '+sac.error);continue;}
-      if(sac.novo)novosSac++;
-      // duplicatas
-      var dups=inf.getElementsByTagName('dup');
-      if(dups.length){
-        for(var di=0;di<dups.length;di++){var du=dups[di];
-          var nDup=nbXmlText(du,'nDup'),dVenc=nbXmlText(du,'dVenc'),vDup=nbXmlText(du,'vDup');
-          nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:(nDup?(nNF?nNF+'-'+nDup:nDup):nNF),valor:vDup||'',venc:(dVenc||'').slice(0,10),float:+nbCedFloat||0});
-          totDup++;
-        }
-      }else{
-        var vNF=nbXmlText(inf.getElementsByTagName('ICMSTot')[0]||inf,'vNF');
-        nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:nNF,valor:vNF||'',venc:'',float:+nbCedFloat||0});
-        totDup++;
-      }
-      arqOk++;
+      var parsed;
+      if(ext==='pdf'||f.type==='application/pdf'){parsed=await nbParsePDF(f);}
+      else{parsed=nbParseXML(await f.text());}
+      await nbApplyParsed(parsed,ctx);
     }catch(e){erros.push((f?f.name:'arquivo')+': '+e.message);}
   }
-  // casa o cedente pelo emitente, se ainda não escolhido
-  if(!nbCedId&&cedDoc){
-    try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(cedDoc)).then(function(r){return r.json();});
+  if(!nbCedId&&ctx.cedDoc){
+    try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
       if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
         document.getElementById('nbDes').value=(+ced.taxa_desagio||0);document.getElementById('nbAdv').value=(+ced.taxa_advalorem||0);
         if(+ced.taxa_despesa)document.getElementById('nbDesp').value=(+ced.taxa_despesa||0);
-        nbCedFloat=+ced.float_padrao||0;nbRecTaxaJuros=+ced.taxa_juros||0;
-        nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);
-      }else{erros.push('Cedente da nota ('+(cedNome||cedDoc)+') não está cadastrado — selecione ou cadastre.');}
+        nbCedFloat=+ced.float_padrao||0;nbRecTaxaJuros=+ced.taxa_juros||0;nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);
+      }else erros.push('Cedente do arquivo (CNPJ '+ctx.cedDoc+') não está cadastrado — selecione ou cadastre.');
     }catch(e){}
   }
   nbRecalc();
-  var resumo=arqOk+' nota(s) · '+totDup+' título(s)'+(novosSac?' · '+novosSac+' sacado(s) novo(s)':'');
+  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s)':'');
   if(erros.length){msg.style.color='#e8a0a0';msg.textContent=resumo+' · '+erros.length+' aviso(s): '+erros.slice(0,2).join(' | ');}
   else{msg.style.color='';msg.textContent=resumo+'. Confira os títulos e grave.';}
   toast('Importação: '+resumo);
