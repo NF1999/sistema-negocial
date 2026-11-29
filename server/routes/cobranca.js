@@ -64,7 +64,9 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
   try {
     const empresa = 1; // boletos só na Negocial (conta Bradesco); só duplicata gera boleto
     const cfg = await contaBancaria(empresa);
-    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`, `t.tipo_doc_id = 2`];
+    // só títulos ativos na carteira: em aberto (N) ou prorrogado (P) e situação de cobrança "Em carteira"
+    // (1) ou sem situação; exclui acordo, cheque devolvido, protesto, jurídico, negativado etc.
+    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`, `t.tipo_doc_id = 2`, `coalesce(t.situacao_cobranca_id,1) = 1`];
     const params = [empresa];
     const add = (sql, val) => { params.push(val); cond.push(sql.replace('$$', '$' + params.length)); };
     if (req.query.de) add(`t.dt_vencimento >= $$::date`, String(req.query.de).slice(0, 10));
@@ -153,11 +155,13 @@ router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
 // ---- Remessa CNAB 400 (Bradesco) ----
 const cnab = require('../cnab_bradesco');
 
-// separa um CEP (texto livre) em prefixo(5)+sufixo(3)
-function cepPartes(endereco) {
-  const m = String(endereco || '').match(/(\d{5})-?(\d{3})/);
-  return m ? { pref: m[1], suf: m[2] } : { pref: '', suf: '' };
+// CEP do sacado: usa o campo estruturado; se vazio, tenta extrair do texto livre de endereço.
+function cepDoSacado(t) {
+  let c = String(t.sacado_cep || '').replace(/\D/g, '');
+  if (c.length !== 8) { const m = String(t.sacado_endereco || '').match(/(\d{5})-?(\d{3})/); if (m) c = m[1] + m[2]; }
+  return c.length === 8 ? c : '';
 }
+function cepPartes(t) { const c = cepDoSacado(t); return c ? { pref: c.slice(0, 5), suf: c.slice(5) } : { pref: '', suf: '' }; }
 
 // GET /boletos/remessa/previa -> títulos com boleto emitido, ainda não enviados em remessa
 router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
@@ -167,16 +171,20 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
     const rows = (await query(
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
-              s.nome as sacado, s.cpf_cnpj as sacado_doc, b.numero as bordero_numero
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco,
+              b.numero as bordero_numero
          from titulo t join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''
-          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1
         order by b.numero nulls last, b.id, t.dt_vencimento, t.id
         limit 2000`, [cfg.banco])).rows;
-    const total = rows.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
-    res.json({ titulos: rows, total, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
+    // o Bradesco rejeita registro sem CEP válido do pagador -> separa os pendentes
+    const prontos = [], semCep = [];
+    rows.forEach(t => { const o = { ...t, cep: cepDoSacado(t) }; delete o.sacado_endereco; (o.cep ? prontos : semCep).push(o); });
+    const total = prontos.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
+    res.json({ titulos: prontos, sem_cep: semCep, total, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
@@ -191,23 +199,31 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
     const params = [cfg.banco];
     let filtroIds = '';
     if (ids && ids.length) { params.push(ids); filtroIds = ` and t.id = any($${params.length}::bigint[])`; }
-    const rows = (await client.query(
+    const todos = (await client.query(
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               t.dt_digitacao::text as dt_emissao,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
-              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco
          from titulo t join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''
-          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false${filtroIds}
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1${filtroIds}
         order by b.numero nulls last, b.id, t.dt_vencimento, t.id`, params)).rows;
-    if (!rows.length) { await client.query('rollback'); return res.status(400).json({ error: 'Nenhum título de boleto pendente de remessa.' }); }
+    // só entram na remessa os títulos com CEP válido do pagador (exigência do banco)
+    const rows = todos.filter(t => cepDoSacado(t));
+    const semCep = todos.length - rows.length;
+    if (!rows.length) {
+      await client.query('rollback');
+      return res.status(400).json({ error: semCep
+        ? ('Nenhum título com CEP do pagador. ' + semCep + ' título(s) sem CEP — preencha o CEP no cadastro do sacado (botão Receita) antes de gerar a remessa.')
+        : 'Nenhum título de boleto pendente de remessa.' });
+    }
 
     const seq = Number(cfg.remessa_seq) + 1;
     const hoje = new Date();
     const titulos = rows.map(t => {
-      const cep = cepPartes(t.sacado_endereco);
+      const cep = cepPartes(t);
       return { ...t, sacado_cep_pref: cep.pref, sacado_cep_suf: cep.suf };
     });
     const conteudo = cnab.gerarRemessa(cfg, titulos, hoje, seq);
@@ -225,7 +241,7 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
       [cfg.id, seq, nomeArq, titIds.length, total, titIds, (req.user && req.user.nome) || null]);
     await client.query('commit');
 
-    res.json({ ok: true, arquivo_nome: nomeArq, sequencia: seq, qtd: titIds.length, total, conteudo });
+    res.json({ ok: true, arquivo_nome: nomeArq, sequencia: seq, qtd: titIds.length, total, sem_cep: semCep, conteudo });
   } catch (e) { await client.query('rollback'); res.status(500).json({ error: String(e.message || e) }); }
   finally { client.release(); }
 });

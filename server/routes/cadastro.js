@@ -128,7 +128,7 @@ router.patch('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (re
 });
 
 const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', 'telefone', 'celular',
-  'endereco', 'status', 'restricao_id', 'eh_cedente', 'eh_sacado', 'limite', 'limite_sacado',
+  'endereco', 'cep', 'cidade', 'uf', 'status', 'restricao_id', 'eh_cedente', 'eh_sacado', 'limite', 'limite_sacado',
   'taxa_fator', 'taxa_comissao', 'taxa_juros', 'taxa_prorroga', 'prazo_maximo', 'prazo_minimo',
   'float_padrao', 'taxa_despesa', 'inativo', 'obs', 'mostra_taxas_pdf'];
 
@@ -160,6 +160,9 @@ router.get('/cnpj/:cnpj', exigeLogin, async (req, res) => {
       email: (d.email || '').toLowerCase(),
       telefone: tel,
       endereco: end,
+      cep: String(d.cep || '').replace(/\D/g, '').slice(0, 8),
+      cidade: d.municipio || '',
+      uf: d.uf || '',
       situacao: d.descricao_situacao_cadastral || d.situacao_cadastral || ''
     });
   } catch (err) {

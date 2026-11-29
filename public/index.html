@@ -1118,6 +1118,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Telefone</label><input id="caTel"></div>
       <div class="field"><label>Celular</label><input id="caCel"></div>
       <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
+      <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" maxlength="9" placeholder="00000-000"></div>
+      <div class="field"><label>Cidade</label><input id="caCidade"></div>
+      <div class="field"><label>UF</label><input id="caUf" maxlength="2" style="text-transform:uppercase"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
@@ -2160,7 +2163,14 @@ function blRemPrevia(){
       return '<tr><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
         '<td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';
     }).join('');}
-    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) pendente(s) · R$ '+blMoeda(d.total)+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>';
+    var sc=(d.sem_cep||[]);
+    var aviso=sc.length?' &nbsp;·&nbsp; <span style="color:#e8a047">⚠ '+sc.length+' sem CEP (não entram na remessa)</span>':'';
+    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) pronto(s) · R$ '+blMoeda(d.total)+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
+    var tbl=document.getElementById('blRemRows');
+    if(sc.length){
+      tbl.innerHTML+='<tr class="grp"><td colspan="6"><b style="color:#e8a047">Sem CEP — preencha no cadastro do sacado (botão Receita) para enviar ao banco</b></td></tr>'+
+        sc.map(function(t){return '<tr style="opacity:.7"><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';}).join('');
+    }
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function blRemGerar(){
@@ -2403,6 +2413,7 @@ function cadEditar(id){
     cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
     cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caEndereco',p.endereco);
+    cadSet('caCep',p.cep);cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
     document.getElementById('caInativo').checked=!!p.inativo;
@@ -2462,6 +2473,8 @@ function cadSalvar(){
     cpf_cnpj:document.getElementById('caDoc').value,pessoa_fisica:document.getElementById('caPF').value==='true',
     email:document.getElementById('caEmail').value,telefone:document.getElementById('caTel').value,celular:document.getElementById('caCel').value,
     endereco:document.getElementById('caEndereco').value,
+    cep:(document.getElementById('caCep').value||'').replace(/\D/g,'').slice(0,8),
+    cidade:document.getElementById('caCidade').value,uf:(document.getElementById('caUf').value||'').toUpperCase().slice(0,2),
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
@@ -2482,6 +2495,7 @@ function caBuscarCnpj(){
     document.getElementById('caPF').value='false';
     var set=function(id,v){var el=document.getElementById(id);if(el&&v)el.value=v;};
     set('caDoc',d.cnpj);set('caNome',d.nome);set('caFant',d.nome_fantasia);set('caEmail',d.email);set('caTel',d.telefone);set('caEndereco',d.endereco);
+    set('caCep',d.cep);set('caCidade',d.cidade);set('caUf',d.uf);
     msg.style.color='';msg.textContent='Preenchido pela Receita'+(d.situacao?(' · situação: '+d.situacao):'')+'. Confira antes de salvar.';
     toast('Dados puxados da Receita');
   }).catch(function(e){msg.style.color='#e8a0a0';msg.textContent='Falha ao consultar: '+e.message;});
