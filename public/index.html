@@ -825,6 +825,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #boletos th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:7px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.3px}
       #boletos td{padding:7px 8px;border-bottom:1px solid var(--line)}
       #boletos tr.has td{opacity:.85}
+      #boletos tr.grp td{background:var(--panel-3);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+      #boletos tr.grp b{color:var(--accent)}
+      #boletos .blgrp,#boletos .blck{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
       #boletos .bltag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted)}
       #boletos .bltag.ok{border-color:#5ec98b;color:#5ec98b}
       #boletos .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:4px 9px;font-size:11px;cursor:pointer}
@@ -833,16 +836,15 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div><h2>Emissão de boletos <span class="muted" style="font-size:13px;font-weight:400">— Bradesco</span></h2><div class="cvsub">Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras. A 2ª via reimprime um boleto já emitido.</div></div>
       </div>
       <div class="cvfilters">
-        <div class="cvf"><label>Empresa</label><select id="blEmp"><option value="1">Negocial</option></select></div>
         <div class="cvf"><label>Vencimento de</label><input type="date" id="blDe"></div>
         <div class="cvf"><label>até</label><input type="date" id="blAte"></div>
         <div class="cvf"><label>Mostrar</label><select id="blQual"><option value="1">Só sem boleto</option><option value="0">Todos</option></select></div>
-        <div class="cvf"><label>Busca (sacado/cedente/nº)</label><input type="text" id="blQ" placeholder="nome ou número" style="min-width:190px"></div>
+        <div class="cvf"><label>Busca (borderô/sacado/cedente/nº)</label><input type="text" id="blQ" placeholder="nº borderô, nome ou título" style="min-width:210px"></div>
         <button class="cvbtn" onclick="blBuscar()">Buscar</button>
       </div>
       <div class="blbar"><div id="blResumo">—</div><button class="cvbtn2" onclick="blEmitir()">Emitir boletos selecionados</button></div>
       <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px">
-        <table><thead><tr><th style="width:28px"><input type="checkbox" id="blAll" onclick="blMarcarTodos(this.checked)"></th><th>Nº doc</th><th>Sacado</th><th>Cedente</th><th>Vencimento</th><th style="text-align:right">Valor</th><th>Boleto</th><th></th></tr></thead><tbody id="blRows"><tr><td colspan="8" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table>
+        <table><thead><tr><th style="width:28px"><input type="checkbox" id="blAll" onclick="blMarcarTodos(this.checked)"></th><th>Nº doc</th><th>Sacado</th><th>Vencimento</th><th style="text-align:right">Valor</th><th>Boleto</th><th></th></tr></thead><tbody id="blRows"><tr><td colspan="7" class="muted" style="padding:16px">Use os filtros e clique em Buscar. Só duplicatas da Negocial geram boleto.</td></tr></tbody></table>
       </div>
     </div>
 
@@ -1508,7 +1510,7 @@ function consultaBuscar(){
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var pode=t.situacao==='N'||t.situacao==='P';
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
-        '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
+        '<td>'+esc(t.bordero_numero)+'</td><td style="white-space:nowrap">'+esc(t.numero_doc||'—')+(t.avisado?' <span title="Aviso de cessão enviado a este título" style="opacity:.65;font-size:12px;cursor:help">📣</span>':'')+(t.nosso_numero?' <span title="Boleto emitido — nº '+esc(t.nosso_numero)+'" style="opacity:.55;font-size:11px;cursor:help">🧾</span>':'')+'</td>'+
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
@@ -2120,46 +2122,69 @@ function openBoletos(modo){
 function blMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function blData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function blBuscar(){
-  var p=new URLSearchParams();p.set('empresa',document.getElementById('blEmp').value||'1');
+  var p=new URLSearchParams();
   var de=document.getElementById('blDe').value;if(de)p.set('de',de);
   var ate=document.getElementById('blAte').value;if(ate)p.set('ate',ate);
   if(document.getElementById('blQual').value==='1')p.set('so_sem_boleto','1');
   var q=document.getElementById('blQ').value.trim();if(q)p.set('q',q);
-  var tb=document.getElementById('blRows');tb.innerHTML='<tr><td colspan="8" class="muted" style="padding:16px">Buscando…</td></tr>';
+  var tb=document.getElementById('blRows');tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/cobranca/boletos/titulos?'+p.toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='';return;}
     BL.titulos=d.titulos||[];BL.conta=d.conta;blRender();
   }).catch(function(e){toast('Falha: '+e.message);});
 }
+function blGrupos(){
+  var g=[],idx={};
+  BL.titulos.forEach(function(t){var k=t.bordero_id;if(idx[k]==null){idx[k]=g.length;g.push({bordero_id:k,numero:t.bordero_numero,cedente:t.cedente,titulos:[]});}g[idx[k]].titulos.push(t);});
+  return g;
+}
 function blRender(){
   var tb=document.getElementById('blRows');var ts=BL.titulos;
   document.getElementById('blAll').checked=false;
-  if(!ts.length){tb.innerHTML='<tr><td colspan="8" class="muted" style="padding:16px">Nenhum título em aberto com esses filtros.</td></tr>';document.getElementById('blResumo').textContent='—';return;}
-  tb.innerHTML=ts.map(function(t){
-    var tem=!!t.nosso_numero;
-    var bol=tem?'<span class="bltag ok">emitido</span>':'<span class="bltag">—</span>';
-    var acao=tem?'<button class="mini" onclick="blSegundaVia('+t.id+')">2ª via</button>':'';
-    return '<tr class="'+(tem?'has':'')+'">'+
-      '<td><input type="checkbox" class="blck" value="'+t.id+'" onchange="blResumoUpd()"></td>'+
-      '<td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.cedente||'—')+'</td>'+
-      '<td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td>'+
-      '<td>'+bol+'</td><td style="text-align:right">'+acao+'</td></tr>';
+  if(!ts.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhuma duplicata em aberto com esses filtros.</td></tr>';document.getElementById('blResumo').textContent='—';return;}
+  tb.innerHTML=blGrupos().map(function(gr){
+    var totG=gr.titulos.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
+    var head='<tr class="grp"><td><input type="checkbox" class="blgrp" data-bord="'+gr.bordero_id+'" onchange="blMarcarGrupo('+gr.bordero_id+',this.checked)"></td>'+
+      '<td colspan="6"><b>Borderô '+esc(gr.numero||gr.bordero_id)+'</b> <span class="muted">· '+esc(gr.cedente||'')+' · '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
+    var rows=gr.titulos.map(function(t){
+      var tem=!!t.nosso_numero;
+      var bol=tem?'<span class="bltag ok">emitido</span>':'<span class="bltag">—</span>';
+      var acao=tem?'<button class="mini" onclick="blSegundaVia('+t.id+')">2ª via</button>':'';
+      return '<tr class="'+(tem?'has':'')+'">'+
+        '<td style="padding-left:24px"><input type="checkbox" class="blck" data-bord="'+t.bordero_id+'" value="'+t.id+'" onchange="blSync('+t.bordero_id+')"></td>'+
+        '<td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
+        '<td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td>'+
+        '<td>'+bol+'</td><td style="text-align:right">'+acao+'</td></tr>';
+    }).join('');
+    return head+rows;
   }).join('');
   blResumoUpd();
 }
-function blMarcarTodos(v){document.querySelectorAll('#blRows .blck').forEach(function(c){c.checked=v;});blResumoUpd();}
+function blMarcarGrupo(bordId,v){document.querySelectorAll('#blRows .blck[data-bord="'+bordId+'"]').forEach(function(c){c.checked=v;});blResumoUpd();}
+function blSync(bordId){
+  var all=document.querySelectorAll('#blRows .blck[data-bord="'+bordId+'"]');
+  var chk=document.querySelectorAll('#blRows .blck[data-bord="'+bordId+'"]:checked');
+  var grp=document.querySelector('#blRows .blgrp[data-bord="'+bordId+'"]');
+  if(grp){grp.checked=(chk.length===all.length&&all.length>0);grp.indeterminate=(chk.length>0&&chk.length<all.length);}
+  blResumoUpd();
+}
+function blMarcarTodos(v){
+  document.querySelectorAll('#blRows .blck').forEach(function(c){c.checked=v;});
+  document.querySelectorAll('#blRows .blgrp').forEach(function(c){c.checked=v;c.indeterminate=false;});
+  blResumoUpd();
+}
 function blSelecionados(){return Array.prototype.slice.call(document.querySelectorAll('#blRows .blck:checked')).map(function(c){return +c.value;});}
 function blResumoUpd(){
   var sel=blSelecionados();var tot=0;var map={};BL.titulos.forEach(function(t){map[t.id]=t;});
   sel.forEach(function(id){tot+=Number(map[id]&&map[id].valor_boleto)||0;});
   var cfg=BL.conta?('Bradesco · ag '+BL.conta.agencia+' · carteira '+BL.conta.carteira):'sem conta configurada';
-  document.getElementById('blResumo').innerHTML='<b>'+BL.titulos.length+'</b> título(s) · <b>'+sel.length+'</b> selecionado(s) · R$ '+blMoeda(tot)+' &nbsp;·&nbsp; <span class="muted">'+cfg+'</span>';
+  document.getElementById('blResumo').innerHTML='<b>'+BL.titulos.length+'</b> duplicata(s) · <b>'+sel.length+'</b> selecionada(s) · R$ '+blMoeda(tot)+' &nbsp;·&nbsp; <span class="muted">'+cfg+'</span>';
 }
 function blEmitir(){
   var sel=blSelecionados();if(!sel.length){toast('Selecione ao menos um título');return;}
   if(!BL.conta){toast('Esta empresa não tem conta bancária configurada');return;}
   var btn=event&&event.target;if(btn){btn.disabled=true;btn.textContent='Emitindo…';}
-  apiPatch('/api/cobranca/boletos/emitir',{empresa:+document.getElementById('blEmp').value||1,titulo_ids:sel},'POST').then(function(r){
+  apiPatch('/api/cobranca/boletos/emitir',{empresa:1,titulo_ids:sel},'POST').then(function(r){
     if(btn){btn.disabled=false;btn.textContent='Emitir boletos selecionados';}
     if(r.error){toast('Erro: '+r.error);return;}
     toast(r.boletos.length+' boleto(s) emitido(s)');

@@ -13,6 +13,12 @@ const MODELO_CHAVE = 'cobranca_vencidos_modelo';
 async function contaBancaria(empresaId) {
   return (await query(`select * from banco_config where empresa_id=$1 and ativo order by id limit 1`, [empresaId])).rows[0] || null;
 }
+// conta pela qual o boleto foi emitido (pelo banco gravado no título) — persiste mesmo
+// se o borderô for transferido de empresa (ex.: Negocial -> NF)
+async function contaPorBanco(bancoId) {
+  if (!bancoId) return null;
+  return (await query(`select * from banco_config where banco=$1 and ativo order by id limit 1`, [bancoId])).rows[0] || null;
+}
 // monta os dados de um boleto a partir do título + conta
 function dadosBoleto(cfg, t) {
   const nn = String(t.nosso_numero || '');
@@ -56,9 +62,9 @@ router.post('/boletos/conta', exigeLogin, exigeDiretoria, async (req, res) => {
 // GET /boletos/titulos -> títulos em aberto candidatos a boleto (filtros: empresa, de, ate, q, so_sem_boleto)
 router.get('/boletos/titulos', exigeLogin, async (req, res) => {
   try {
-    const empresa = Number(req.query.empresa) || 1;
+    const empresa = 1; // boletos só na Negocial (conta Bradesco); só duplicata gera boleto
     const cfg = await contaBancaria(empresa);
-    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`];
+    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`, `t.tipo_doc_id = 2`];
     const params = [empresa];
     const add = (sql, val) => { params.push(val); cond.push(sql.replace('$$', '$' + params.length)); };
     if (req.query.de) add(`t.dt_vencimento >= $$::date`, String(req.query.de).slice(0, 10));
@@ -67,21 +73,21 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
     if (req.query.q) {
       const like = '%' + String(req.query.q).trim() + '%';
       params.push(like);
-      cond.push(`(s.nome ilike $${params.length} or ced.nome ilike $${params.length} or t.numero_doc ilike $${params.length})`);
+      cond.push(`(s.nome ilike $${params.length} or ced.nome ilike $${params.length} or t.numero_doc ilike $${params.length} or b.numero::text ilike $${params.length})`);
     }
     const rows = (await query(
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               t.nosso_numero, td.descricao as tipo_doc,
               s.nome as sacado, s.cpf_cnpj as sacado_doc,
-              ced.nome as cedente, b.numero as bordero_numero
+              ced.nome as cedente, b.id as bordero_id, b.numero as bordero_numero
          from titulo t
          join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
          left join pessoa ced on ced.id=b.cedente_id
          left join tipo_documento td on td.id=t.tipo_doc_id
         where ${cond.join(' and ')}
-        order by t.dt_vencimento, t.id
+        order by b.numero nulls last, b.id, t.dt_vencimento, t.id
         limit 2000`, params)).rows;
     res.json({ conta: cfg ? { banco: cfg.banco, carteira: cfg.carteira, agencia: cfg.agencia, conta: cfg.conta } : null, titulos: rows });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
@@ -127,7 +133,7 @@ router.post('/boletos/emitir', exigeLogin, async (req, res) => {
 router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
   try {
     const t = (await query(
-      `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero,
+      `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero, t.banco_id,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               b.empresa_id, s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco,
               ced.nome as cedente
@@ -136,7 +142,8 @@ router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
          left join pessoa ced on ced.id=b.cedente_id
         where t.id=$1`, [Number(req.params.id)])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
-    const cfg = await contaBancaria(t.empresa_id);
+    // usa a conta pela qual o boleto foi emitido (banco gravado no título); persiste após transferir empresa
+    const cfg = (await contaPorBanco(t.banco_id)) || (await contaBancaria(1));
     if (!cfg) return res.status(400).json({ error: 'Sem conta bancária configurada' });
     if (!t.nosso_numero) return res.status(400).json({ error: 'Título ainda sem boleto emitido' });
     res.json({ boleto: dadosBoleto(cfg, t), conta: contaPub(cfg) });

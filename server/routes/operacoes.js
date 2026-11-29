@@ -774,7 +774,8 @@ router.get('/titulos/consulta', async (req, res) => {
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
-              t.situacao_cobranca_id, sc.nome as situacao_cobranca,
+              t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
+              exists(select 1 from aviso_cessao ac where ac.titulo_ids @> array[t.id]::bigint[]) as avisado,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               b.perc_desagio,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
