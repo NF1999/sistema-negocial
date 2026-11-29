@@ -119,6 +119,9 @@ router.get('/cedentes', async (req, res) => {
       `select id, nome, cpf_cnpj,
               coalesce(taxa_fator,0)    as taxa_desagio,
               coalesce(taxa_comissao,0) as taxa_advalorem,
+              coalesce(taxa_despesa,0)  as taxa_despesa,
+              coalesce(taxa_juros,0)    as taxa_juros,
+              coalesce(float_padrao,0)  as float_padrao,
               status, inativo
          from pessoa
         where eh_cedente and (nome ilike $1${docCond})
@@ -142,6 +145,7 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
     if (empresa) { p.push(empresa); empCond = ` and b.empresa_id = $${p.length}`; }
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+              (current_date - t.dt_vencimento) as dias_atraso,
               t.situacao, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               s.nome as sacado
          from titulo t
@@ -153,7 +157,8 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
         order by t.dt_vencimento, t.id
         limit 500`, p)).rows;
     const total = rows.reduce((a, r) => a + Number(r.valor_titulo || 0), 0);
-    res.json({ titulos: rows, total });
+    const juros = Number((await query(`select coalesce(taxa_juros,0) as j from pessoa where id=$1`, [id])).rows[0]?.j || 0);
+    res.json({ titulos: rows, total, taxa_juros: juros });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -176,6 +181,8 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     const titulos = Array.isArray(req.body.titulos) ? req.body.titulos : [];
     if (!titulos.length) return res.status(400).json({ error: 'Lance ao menos um título' });
     const recompraIds = Array.isArray(req.body.recompra_ids) ? req.body.recompra_ids.map(Number).filter(Boolean) : [];
+    const recompraJuros = Math.max(0, Number(req.body.recompra_juros) || 0);
+    const pendenciaIds = Array.isArray(req.body.pendencia_ids) ? req.body.pendencia_ids.map(Number).filter(Boolean) : [];
     for (const t of titulos) {
       if (!(Number(t.valor_titulo) > 0)) return res.status(400).json({ error: 'Há título com valor inválido' });
       const venc = String(t.dt_vencimento || '').slice(0, 10);
@@ -239,15 +246,34 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       }
       for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
     }
-    await client.query(`update bordero set valor_recompra=$1 where id=$2`, [recompraTotal, bId]);
+    // juros de atualização da recompra entram no total da recompra
+    const recompraComJuros = Math.round((recompraTotal + recompraJuros) * 100) / 100;
+
+    // pendências do cliente abatidas direto no borderô
+    let pendNet = 0; // >0 reduz o que paga ao cedente (cedente deve); <0 aumenta (factoring deve)
+    if (pendenciaIds.length) {
+      const prs = (await client.query(
+        `select id, sentido, valor from pendencia
+          where id = any($1::bigint[]) and status='A' and cedente_id=$2`, [pendenciaIds, cedenteId])).rows;
+      for (const pr of prs) {
+        pendNet += (pr.sentido === 'F' ? -1 : 1) * (Number(pr.valor) || 0);
+        await client.query(
+          `update pendencia set status='R', dt_resolucao=now(),
+             obs_resolucao=concat('Abatida no borderô ', $1::text) where id=$2`, [numero, pr.id]);
+      }
+      pendNet = Math.round(pendNet * 100) / 100;
+    }
+
+    await client.query(`update bordero set valor_recompra=$1, valor_recompra_juros=$2, valor_pendencias=$3 where id=$4`,
+      [recompraComJuros, recompraJuros, pendNet, bId]);
     await recalcBordero(bId, client.query.bind(client));
-    // líquido a pagar = líquido dos títulos - recompra; se vier zero (ou negativo), baixa automática
-    const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0) as net from bordero where id=$1`, [bId])).rows[0];
+    // líquido a pagar = líquido dos títulos - recompra(+juros) - pendências; se zero (ou negativo), baixa automática
+    const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0];
     if (Number(liqRow.net) <= 0.005) {
       await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, bId]);
     }
     await client.query('commit');
-    res.json({ ok: true, bordero_id: bId, numero, recompra: recompraTotal });
+    res.json({ ok: true, bordero_id: bId, numero, recompra: recompraComJuros, pendencias: pendenciaIds.length });
   } catch (err) {
     try { await client.query('rollback'); } catch (e) {}
     res.status(500).json({ error: String(err.message || err) });
@@ -518,13 +544,12 @@ router.get('/titulos/consulta', async (req, res) => {
       if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
       where.push('(' + cond + ')');
     }
+    // situação do título (ciclo) e situação de cobrança podem combinar
+    if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
+    else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
     if (sitcob) { p.push(sitcob); where.push(`t.situacao_cobranca_id = $${p.length}`); }
-    else {
-      if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
-      else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
-      // por padrão (sem escolher situação de cobrança) esconde as "esconde" (irrecuperáveis)
-      if (!incluirEsc) where.push(`coalesce(sc.esconde,false) = false`);
-    }
+    // por padrão (sem ciclo nem cobrança escolhidos) esconde as "esconde" (irrecuperáveis)
+    if (!incluirEsc && !sit && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
@@ -786,6 +811,7 @@ router.get('/pendencias', async (req, res) => {
     if (status) { p.push(status); where.push(`pe.status = $${p.length}`); }
     if (empresa) { p.push(empresa); where.push(`pe.empresa_id = $${p.length}`); }
     if (sentido) { p.push(sentido); where.push(`pe.sentido = $${p.length}`); }
+    if (req.query.cedente_id) { p.push(Number(req.query.cedente_id)); where.push(`pe.cedente_id = $${p.length}`); }
     if (q) {
       const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
       p.push(like); let cond = `c.nome ilike $${p.length}`;
