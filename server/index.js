@@ -7,6 +7,7 @@ const cadastro = require('./routes/cadastro');
 const auth = require('./routes/auth');
 const portal = require('./routes/portal');
 const agenda = require('./routes/agenda');
+const cobranca = require('./routes/cobranca');
 const { comUsuario, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
@@ -22,6 +23,7 @@ app.use('/api/operacoes', operacoes);
 app.use('/api/cadastro', cadastro);
 app.use('/api/portal', portal);
 app.use('/api/agenda', agenda);
+app.use('/api/cobranca', cobranca);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 
