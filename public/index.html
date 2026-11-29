@@ -282,9 +282,20 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .avbadge{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted);margin-left:6px}
 .avbadge.ok{border-color:#5ec98b;color:#5ec98b}
 .avcontato{font-size:11px;color:var(--muted);margin-top:3px}
-.avtl{margin:8px 0;padding-left:18px;font-size:12px;color:var(--soft)}
-.avtl li{margin:2px 0}
+.avtl{margin:6px 0 8px;padding-left:0;list-style:none;font-size:12px;color:var(--soft)}
+.avtl li{margin:3px 0}
+.avck{display:flex;align-items:center;gap:8px;cursor:pointer;padding:3px 0}
+.avck input{width:15px;height:15px;accent-color:#F5C518;cursor:pointer;flex:none}
+.avck span{color:var(--fg)}
+.avresumo{background:var(--panel-3);border:1px solid var(--line);border-left:3px solid #F5C518;border-radius:8px;padding:8px 12px;font-size:12px;color:var(--fg);margin:4px 0 14px}
+.avresumo b{color:#F5C518}
+.avsel{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:2px 0 4px}
+.avcount{font-weight:700;color:#F5C518}.avcount.zero{color:var(--muted)}
+.avlink{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:11px;padding:0}
+.avlink:hover{color:#F5C518}
+.avsac.off{opacity:.62}
 .avprev{background:var(--panel-3);border:1px dashed var(--line);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--fg);line-height:1.5;white-space:normal;margin-bottom:9px}
+.avprev.vazio{color:var(--muted);font-style:italic}
 .avacts{display:flex;gap:8px;flex-wrap:wrap}
 .btnmini-ok{background:#5ec98b;border:0;color:#08140d;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer}
 .btnmini-ok:active{filter:brightness(.92)}
@@ -1792,7 +1803,7 @@ function abrirAviso(id){
   AVISO={id:id};
   fetch('/api/operacoes/borderos/'+id+'/aviso-dados').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
-    AVISO=Object.assign(AVISO,d);
+    AVISO=Object.assign(AVISO,d);avSelInit();
     document.getElementById('avTitle').textContent='Aviso de cessão — '+(d.bordero.simulacao?'Simulação #'+d.bordero.id:'Borderô '+d.bordero.numero);
     avRender();openModal('avisoModal');
   }).catch(function(e){toast('Falha: '+e.message);});
@@ -1800,10 +1811,15 @@ function abrirAviso(id){
 function avFmtData(s){if(!s)return '';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function avMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function avDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
+// seleção de títulos (quais serão avisados). default: todos marcados
+function avSelInit(){AVISO.sel={};(AVISO.sacados||[]).forEach(function(sac){(sac.titulos||[]).forEach(function(t){AVISO.sel[t.id]=true;});});}
+function avSelTit(sac){return (sac.titulos||[]).filter(function(t){return AVISO.sel[t.id];});}
+function avToggle(tid){AVISO.sel[tid]=!AVISO.sel[tid];avRender();}
+function avSacTodos(i,val){var sac=AVISO.sacados[i];(sac.titulos||[]).forEach(function(t){AVISO.sel[t.id]=val;});avRender();}
 // monta a carta de um sacado a partir do modelo (textarea) com os placeholders preenchidos
 function avMensagem(sac){
   var modelo=document.getElementById('avModelo')?document.getElementById('avModelo').value:(AVISO.modelo||'');
-  var listaT=sac.titulos.map(function(t){return 'Título '+(t.numero_doc||'—')+'   ·   venc. '+avFmtData(t.dt_vencimento)+'   ·   R$ '+avMoeda(t.valor_titulo);}).join('\n');
+  var listaT=avSelTit(sac).map(function(t){return 'Título '+(t.numero_doc||'—')+'   ·   venc. '+avFmtData(t.dt_vencimento)+'   ·   R$ '+avMoeda(t.valor_titulo);}).join('\n');
   return modelo
     .replace(/{data}/g,avDataExtenso())
     .replace(/{sacado}/g,sac.nome||'')
@@ -1818,26 +1834,36 @@ function avFone(sac){var f=(sac.celular||sac.telefone||'').replace(/\D/g,'');if(
 function avRender(){
   var el=document.getElementById('avBody');var sacs=AVISO.sacados||[];
   var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
-  var head='<div class="avnote">Revise o texto e dispare o aviso por sacado. O envio abre o WhatsApp ou o e-mail já com a carta pronta e registra o sacado como avisado. Dá para imprimir a carta em PDF também.</div>'+
+  // resumo da seleção
+  var totSel=0,sacsComSel=0;
+  sacs.forEach(function(sac){var n=avSelTit(sac).length;totSel+=n;if(n)sacsComSel++;});
+  var resumo='<div class="avresumo"><b>'+totSel+'</b> título(s) marcado(s) · <b>'+sacsComSel+'</b> sacado(s) receberá(ão) aviso <span class="muted">(1 aviso por sacado, só com os títulos marcados)</span></div>';
+  var head='<div class="avnote">Marque em cada título quais serão avisados. O sistema agrupa os marcados por sacado e gera um aviso para cada um. O envio abre o WhatsApp ou o e-mail já com a carta pronta e registra o sacado como avisado. Dá para imprimir a carta em PDF também.</div>'+
     '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
-    '<textarea id="avModelo" rows="9" oninput="avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
-    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
+    '<textarea id="avModelo" rows="9" oninput="AVISO.modelo=this.value;avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
+    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>'+resumo;
   if(!sacs.length){el.innerHTML=head+'<div class="empty">Este borderô não tem títulos com sacado.</div>';return;}
   var corpo=sacs.map(function(sac,i){
     var av=sac.avisado;
+    var nSel=avSelTit(sac).length,nTot=(sac.titulos||[]).length;
     var badge=av?'<span class="avbadge ok">✓ avisado '+avFmtData(av.ultimo)+'</span>':'<span class="avbadge">não avisado</span>';
     var contato=[(sac.email?'✉ '+esc(sac.email):''),(sac.celular||sac.telefone?'📱 '+esc(sac.celular||sac.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
-    var tl=sac.titulos.map(function(t){return '<li>nº '+esc(t.numero_doc||'—')+' · '+avFmtData(t.dt_vencimento)+' · R$ '+avMoeda(t.valor_titulo)+'</li>';}).join('');
-    return '<div class="avsac" data-i="'+i+'">'+
+    var tl=(sac.titulos||[]).map(function(t){var ck=AVISO.sel[t.id]?'checked':'';return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="avToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+avFmtData(t.dt_vencimento)+' · R$ '+avMoeda(t.valor_titulo)+'</span></label></li>';}).join('');
+    var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcado(s)</span> <button class="avlink" onclick="avSacTodos('+i+',true)">marcar todos</button> · <button class="avlink" onclick="avSacTodos('+i+',false)">nenhum</button></div>';
+    var semSel=(nSel===0);
+    var prev=semSel?'<div class="avprev vazio">Nenhum título marcado — este sacado não receberá aviso.</div>':'<div class="avprev" id="avPrev'+i+'">'+esc(avMensagem(sac)).replace(/\n/g,'<br>')+'</div>';
+    var dis=semSel?'disabled':'';
+    return '<div class="avsac'+(semSel?' off':'')+'" data-i="'+i+'">'+
       '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+'</div></div></div>'+
+      selCtl+
       '<ul class="avtl">'+tl+'</ul>'+
-      '<div class="avprev" id="avPrev'+i+'">'+esc(avMensagem(sac)).replace(/\n/g,'<br>')+'</div>'+
+      prev+
       '<div class="avacts">'+
-        (sac.email?'<button class="btnghost" onclick="avEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="sem e-mail cadastrado">✉ E-mail</button>')+
-        (avFone(sac)?'<button class="btnghost" onclick="avEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="sem celular cadastrado">📱 WhatsApp</button>')+
-        '<button class="btnghost" onclick="avCarta('+i+')">🖨 Carta (PDF)</button>'+
-        '<button class="btnghost" onclick="avCopiar('+i+')">⧉ Copiar</button>'+
-        '<button class="btnmini-ok" onclick="avMarcar('+i+',\'manual\')">✓ Marcar avisado</button>'+
+        ((sac.email&&!semSel)?'<button class="btnghost" onclick="avEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem e-mail cadastrado')+'">✉ E-mail</button>')+
+        ((avFone(sac)&&!semSel)?'<button class="btnghost" onclick="avEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
+        '<button class="btnghost" onclick="avCarta('+i+')" '+dis+'>🖨 Carta (PDF)</button>'+
+        '<button class="btnghost" onclick="avCopiar('+i+')" '+dis+'>⧉ Copiar</button>'+
+        '<button class="btnmini-ok" onclick="avMarcar('+i+',\'manual\')" '+dis+'>✓ Marcar avisado</button>'+
       '</div></div>';
   }).join('');
   el.innerHTML=head+corpo;
@@ -1846,31 +1872,56 @@ function avRefreshPreviews(){(AVISO.sacados||[]).forEach(function(sac,i){var p=d
 function avSalvarModelo(){var modelo=document.getElementById('avModelo').value;
   apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function avEnviar(i,canal){
-  var sac=AVISO.sacados[i];var msg=avMensagem(sac);
+  var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título deste sacado');return;}var msg=avMensagem(sac);
   if(canal==='whatsapp'){var f=avFone(sac);if(!f){toast('Sacado sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
   else{if(!sac.email){toast('Sacado sem e-mail');return;}window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent('Aviso de cessão de títulos')+'&body='+encodeURIComponent(msg),'_blank');}
   avMarcar(i,canal,true);
 }
-function avCopiar(i){var msg=avMensagem(AVISO.sacados[i]);
+function avCopiar(i){if(!avSelTit(AVISO.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=avMensagem(AVISO.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
 // imprime a carta formatada (preto/amarelo) para salvar em PDF
 function avCarta(i){
-  var sac=AVISO.sacados[i];var msg=avMensagem(sac);var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título');return;}
+  var msg=avMensagem(sac);var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
   var corpo=esc(msg).replace(/\n/g,'<br>');
+  var emp=esc(AVISO.empresa.nome||'');
+  var pix=AVISO.empresa.pix?('PIX '+esc(AVISO.empresa.pix)):'';
+  var rodape=[emp,pix].filter(Boolean).join('   ·   ');
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Aviso de cessão — '+esc(sac.nome||'')+'</title>'+
-    '<style>@page{size:A4;margin:22mm}body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.6;margin:0}'+
-    '.hd{border-bottom:3px solid #F5C518;padding-bottom:10px;margin-bottom:22px;display:flex;align-items:center}'+
-    '.hd .nm{font-size:20px;font-weight:800;color:#0f0f0f}.hd svg{margin-right:10px}'+
-    '.bd{white-space:normal}.btn{display:block;width:260px;margin:22px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
-    '@media print{.btn{display:none}}</style></head><body>'+
-    '<div class="hd"><svg viewBox="0 0 32 32" width="30" height="30"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg><div class="nm">'+esc(AVISO.empresa.nome||'')+'</div></div>'+
-    '<div class="bd">'+corpo+'</div>'+
+    '<style>@page{size:A4;margin:14mm}'+
+    '*{box-sizing:border-box}'+
+    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.65;margin:0;background:#fff}'+
+    // moldura externa amarela com traço preto interno
+    '.frame{border:3px solid #F5C518;padding:6px}'+
+    '.inner{border:1px solid #0f0f0f;padding:30px 34px 26px}'+
+    // cabeçalho: faixa preta com monograma amarelo + nome
+    '.hd{background:#0f0f0f;border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:12px}'+
+    '.hd .nm{font-size:22px;font-weight:800;color:#F5C518;letter-spacing:.3px}'+
+    '.hd .tg{margin-left:auto;color:#F5C518;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;opacity:.9}'+
+    '.rule{height:3px;background:#F5C518;margin:0 0 20px;border-radius:2px}'+
+    '.bd{white-space:normal;margin-top:20px}'+
+    // rodapé preto/amarelo
+    '.ft{margin-top:26px;border-top:1px solid #0f0f0f;padding-top:10px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#333}'+
+    '.ft .dot{width:9px;height:9px;background:#F5C518;border:1px solid #0f0f0f;border-radius:2px;flex:none}'+
+    '.ft b{color:#0f0f0f}'+
+    '.btn{display:block;width:260px;margin:18px auto 24px;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
+    '@media print{.btn{display:none}body{background:#fff}}</style></head><body>'+
+    '<div class="frame"><div class="inner">'+
+      '<div class="hd">'+
+        '<svg viewBox="0 0 32 32" width="30" height="30"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>'+
+        '<div class="nm">'+emp+'</div>'+
+        '<div class="tg">Aviso de cessão</div>'+
+      '</div>'+
+      '<div class="rule"></div>'+
+      '<div class="bd">'+corpo+'</div>'+
+      (rodape?'<div class="ft"><span class="dot"></span><span><b>'+emp+'</b>'+(pix?' &nbsp;·&nbsp; '+pix:'')+'</span></div>':'')+
+    '</div></div>'+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
   w.document.write(html);w.document.close();
 }
 function avMarcar(i,canal,silencioso){
-  var sac=AVISO.sacados[i];
-  var body={sacado_id:sac.sacado_id,titulo_ids:sac.titulos.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:avMensagem(sac)};
+  var sac=AVISO.sacados[i];var sel=avSelTit(sac);if(!sel.length){toast('Marque ao menos um título');return;}
+  var body={sacado_id:sac.sacado_id,titulo_ids:sel.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:avMensagem(sac)};
   apiPatch('/api/operacoes/borderos/'+AVISO.id+'/avisos',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     sac.avisado={ultimo:new Date().toISOString(),canais:body.canal};avRender();
