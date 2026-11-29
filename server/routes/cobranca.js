@@ -150,6 +150,96 @@ router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// ---- Remessa CNAB 400 (Bradesco) ----
+const cnab = require('../cnab_bradesco');
+
+// separa um CEP (texto livre) em prefixo(5)+sufixo(3)
+function cepPartes(endereco) {
+  const m = String(endereco || '').match(/(\d{5})-?(\d{3})/);
+  return m ? { pref: m[1], suf: m[2] } : { pref: '', suf: '' };
+}
+
+// GET /boletos/remessa/previa -> títulos com boleto emitido, ainda não enviados em remessa
+router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
+  try {
+    const cfg = await contaBancaria(1);
+    if (!cfg) return res.status(400).json({ error: 'Sem conta bancária configurada' });
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, b.numero as bordero_numero
+         from titulo t join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+        where t.tipo_doc_id=2 and t.situacao in ('N','P')
+          and t.nosso_numero is not null and t.nosso_numero<>''
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false
+        order by b.numero nulls last, b.id, t.dt_vencimento, t.id
+        limit 2000`, [cfg.banco])).rows;
+    const total = rows.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
+    res.json({ titulos: rows, total, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/remessa/gerar { titulo_ids? } -> gera o arquivo .REM, marca títulos e grava log
+router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const cfg = (await client.query(`select * from banco_config where empresa_id=1 and ativo order by id limit 1 for update`)).rows[0];
+    if (!cfg) { await client.query('rollback'); return res.status(400).json({ error: 'Sem conta bancária configurada' }); }
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : null;
+    const params = [cfg.banco];
+    let filtroIds = '';
+    if (ids && ids.length) { params.push(ids); filtroIds = ` and t.id = any($${params.length}::bigint[])`; }
+    const rows = (await client.query(
+      `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              t.dt_digitacao::text as dt_emissao,
+              coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco
+         from titulo t join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+        where t.tipo_doc_id=2 and t.situacao in ('N','P')
+          and t.nosso_numero is not null and t.nosso_numero<>''
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false${filtroIds}
+        order by b.numero nulls last, b.id, t.dt_vencimento, t.id`, params)).rows;
+    if (!rows.length) { await client.query('rollback'); return res.status(400).json({ error: 'Nenhum título de boleto pendente de remessa.' }); }
+
+    const seq = Number(cfg.remessa_seq) + 1;
+    const hoje = new Date();
+    const titulos = rows.map(t => {
+      const cep = cepPartes(t.sacado_endereco);
+      return { ...t, sacado_cep_pref: cep.pref, sacado_cep_suf: cep.suf };
+    });
+    const conteudo = cnab.gerarRemessa(cfg, titulos, hoje, seq);
+
+    const p = n => String(n).padStart(2, '0');
+    const nomeArq = 'CB' + p(hoje.getDate()) + p(hoje.getMonth() + 1) + String(seq).slice(-2) + '.REM';
+    const titIds = rows.map(t => Number(t.id));
+    const total = rows.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
+
+    await client.query(`update banco_config set remessa_seq=$1, atualizado_em=now() where id=$2`, [seq, cfg.id]);
+    await client.query(`update titulo set cobranca_remessa=true where id = any($1::bigint[])`, [titIds]);
+    await client.query(
+      `insert into cnab_remessa(banco_config_id, sequencia, arquivo_nome, qtd_titulos, valor_total, titulo_ids, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [cfg.id, seq, nomeArq, titIds.length, total, titIds, (req.user && req.user.nome) || null]);
+    await client.query('commit');
+
+    res.json({ ok: true, arquivo_nome: nomeArq, sequencia: seq, qtd: titIds.length, total, conteudo });
+  } catch (e) { await client.query('rollback'); res.status(500).json({ error: String(e.message || e) }); }
+  finally { client.release(); }
+});
+
+// GET /boletos/remessa/historico -> últimas remessas geradas
+router.get('/boletos/remessa/historico', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(
+      `select id, sequencia, arquivo_nome, qtd_titulos, valor_total, criado_por, criado_em::text as criado_em
+         from cnab_remessa order by id desc limit 50`)).rows;
+    res.json({ remessas: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 function contaPub(cfg) {
   return {
     banco: cfg.banco, nome_banco: cfg.nome_banco, agencia: cfg.agencia, agencia_dv: cfg.agencia_dv,
