@@ -2,11 +2,157 @@
 // Cobrança de vencidos: lista títulos vencidos em aberto (duplicatas e cheques devolvidos),
 // agrupados por sacado, com contatos; dispara e-mail/WhatsApp (link) e registra log de envios.
 const express = require('express');
-const { query } = require('../db');
+const { query, pool } = require('../db');
 const { exigeLogin, exigeDiretoria } = require('../auth');
+const bb = require('../boleto_bradesco');
 const router = express.Router();
 
 const MODELO_CHAVE = 'cobranca_vencidos_modelo';
+
+// ---- Boletos / conta bancária (Bradesco) ----
+async function contaBancaria(empresaId) {
+  return (await query(`select * from banco_config where empresa_id=$1 and ativo order by id limit 1`, [empresaId])).rows[0] || null;
+}
+// monta os dados de um boleto a partir do título + conta
+function dadosBoleto(cfg, t) {
+  const nn = String(t.nosso_numero || '');
+  const dv = nn ? bb.dvNossoNumero(cfg.carteira, nn) : '';
+  const valor = Number(t.valor_boleto) || 0;
+  const venc = String(t.dt_vencimento).slice(0, 10);
+  const calc = nn ? bb.montaBoleto({ agencia: cfg.agencia, carteira: cfg.carteira, conta: cfg.conta }, nn, valor, venc) : null;
+  return {
+    titulo_id: t.id, numero_doc: t.numero_doc, valor, vencimento: venc, especie: cfg.especie || 'DM',
+    nosso_numero: nn ? (bb.pad(cfg.carteira, 2) + '/' + nn + '-' + dv) : '',
+    nosso_numero_raw: nn, nosso_numero_dv: dv,
+    linha_digitavel: calc ? calc.linhaDigitavel : '', codigo_barras: calc ? calc.codigoBarras : '',
+    pagador: { nome: t.sacado || '', doc: t.sacado_doc || '', endereco: t.sacado_endereco || '' },
+    sacador: t.cedente || ''
+  };
+}
+
+// GET /boletos/conta?empresa= -> configuração bancária (p/ a tela de instruções bancárias)
+router.get('/boletos/conta', exigeLogin, async (req, res) => {
+  try {
+    const cfg = await contaBancaria(Number(req.query.empresa) || 1);
+    res.json({ conta: cfg });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/conta -> atualiza campos editáveis da conta (Diretoria)
+router.post('/boletos/conta', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.body.id);
+    if (!id) return res.status(400).json({ error: 'Conta inválida' });
+    const campos = ['juros_mes', 'multa_pct', 'tolerancia_dias', 'local_pagamento', 'mensagem1', 'mensagem2', 'mensagem3', 'mensagem4', 'especie'];
+    const sets = [], vals = [];
+    campos.forEach(c => { if (req.body[c] !== undefined) { vals.push(req.body[c]); sets.push(`${c}=$${vals.length}`); } });
+    if (!sets.length) return res.json({ ok: true });
+    vals.push(id);
+    await query(`update banco_config set ${sets.join(',')}, atualizado_em=now() where id=$${vals.length}`, vals);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// GET /boletos/titulos -> títulos em aberto candidatos a boleto (filtros: empresa, de, ate, q, so_sem_boleto)
+router.get('/boletos/titulos', exigeLogin, async (req, res) => {
+  try {
+    const empresa = Number(req.query.empresa) || 1;
+    const cfg = await contaBancaria(empresa);
+    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`];
+    const params = [empresa];
+    const add = (sql, val) => { params.push(val); cond.push(sql.replace('$$', '$' + params.length)); };
+    if (req.query.de) add(`t.dt_vencimento >= $$::date`, String(req.query.de).slice(0, 10));
+    if (req.query.ate) add(`t.dt_vencimento <= $$::date`, String(req.query.ate).slice(0, 10));
+    if (req.query.so_sem_boleto === '1') cond.push(`(t.nosso_numero is null or t.nosso_numero='')`);
+    if (req.query.q) {
+      const like = '%' + String(req.query.q).trim() + '%';
+      params.push(like);
+      cond.push(`(s.nome ilike $${params.length} or ced.nome ilike $${params.length} or t.numero_doc ilike $${params.length})`);
+    }
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento,
+              coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+              t.nosso_numero, td.descricao as tipo_doc,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc,
+              ced.nome as cedente, b.numero as bordero_numero
+         from titulo t
+         join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+         left join pessoa ced on ced.id=b.cedente_id
+         left join tipo_documento td on td.id=t.tipo_doc_id
+        where ${cond.join(' and ')}
+        order by t.dt_vencimento, t.id
+        limit 2000`, params)).rows;
+    res.json({ conta: cfg ? { banco: cfg.banco, carteira: cfg.carteira, agencia: cfg.agencia, conta: cfg.conta } : null, titulos: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/emitir { titulo_ids } -> aloca nosso número (se faltar) e devolve os dados dos boletos
+router.post('/boletos/emitir', exigeLogin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const empresa = Number(req.body.empresa) || 1;
+    const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!titIds.length) return res.status(400).json({ error: 'Selecione ao menos um título' });
+    await client.query('begin');
+    const cfg = (await client.query(`select * from banco_config where empresa_id=$1 and ativo order by id limit 1 for update`, [empresa])).rows[0];
+    if (!cfg) { await client.query('rollback'); return res.status(400).json({ error: 'Esta empresa não tem conta bancária configurada para boletos.' }); }
+    const out = [];
+    for (const id of titIds) {
+      const t = (await client.query(
+        `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero,
+                coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+                s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco,
+                ced.nome as cedente
+           from titulo t join bordero b on b.id=t.bordero_id
+           left join pessoa s on s.id=t.sacado_id
+           left join pessoa ced on ced.id=b.cedente_id
+          where t.id=$1 and b.empresa_id=$2`, [id, empresa])).rows[0];
+      if (!t) continue;
+      if (!t.nosso_numero) {
+        const seq = (await client.query(`update banco_config set nosso_numero_seq = nosso_numero_seq + 1 where id=$1 returning nosso_numero_seq`, [cfg.id])).rows[0].nosso_numero_seq;
+        const nn = bb.pad(seq, 11);
+        await client.query(`update titulo set nosso_numero=$1, banco_id=$2, agencia_id=$3 where id=$4`, [nn, cfg.banco, cfg.agencia, id]);
+        t.nosso_numero = nn;
+      }
+      out.push(dadosBoleto(cfg, t));
+    }
+    await client.query('commit');
+    res.json({ ok: true, boletos: out, conta: contaPub(cfg) });
+  } catch (e) { await client.query('rollback'); res.status(500).json({ error: String(e.message || e) }); }
+  finally { client.release(); }
+});
+
+// GET /boletos/:id/dados -> dados completos para renderizar/2ª via (precisa já ter nosso número)
+router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
+  try {
+    const t = (await query(
+      `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero,
+              coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+              b.empresa_id, s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco,
+              ced.nome as cedente
+         from titulo t join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+         left join pessoa ced on ced.id=b.cedente_id
+        where t.id=$1`, [Number(req.params.id)])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    const cfg = await contaBancaria(t.empresa_id);
+    if (!cfg) return res.status(400).json({ error: 'Sem conta bancária configurada' });
+    if (!t.nosso_numero) return res.status(400).json({ error: 'Título ainda sem boleto emitido' });
+    res.json({ boleto: dadosBoleto(cfg, t), conta: contaPub(cfg) });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+function contaPub(cfg) {
+  return {
+    banco: cfg.banco, nome_banco: cfg.nome_banco, agencia: cfg.agencia, agencia_dv: cfg.agencia_dv,
+    conta: cfg.conta, conta_dv: cfg.conta_dv, cedente: cfg.cedente, carteira: cfg.carteira,
+    especie: cfg.especie, juros_mes: cfg.juros_mes, multa_pct: cfg.multa_pct,
+    local_pagamento: cfg.local_pagamento,
+    mensagens: [cfg.mensagem1, cfg.mensagem2, cfg.mensagem3, cfg.mensagem4].filter(Boolean),
+    beneficiario: { nome: 'NEGOCIAL FACTORING LTDA', cnpj: '03.391.803/0001-02' }
+  };
+}
 
 // modelo da mensagem (editável)
 router.get('/modelo', exigeLogin, async (req, res) => {
