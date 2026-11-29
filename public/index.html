@@ -511,7 +511,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="todos">Situação: todas</option>
           </select>
           <select id="ctSit" title="Situação de cobrança"><option value="">Cobrança: todas</option></select>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="ctDe" title="vencimento de" onchange="consultaBuscar()"> a <input type="date" id="ctAte" title="vencimento até" onchange="consultaBuscar()"></span>
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
+          <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';consultaBuscar()">Limpar</button>
           <span class="muted" id="ctCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
@@ -542,7 +544,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="bxSit"><option value="aberto" selected>em aberto (carteira + prorrogados)</option><option value="N">em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option></select>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
+          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
           <span class="muted" id="bxCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="bxRows"></tbody></table></div>
@@ -1579,7 +1583,8 @@ function consultaBuscar(){
   var ciclo=document.getElementById('ctCiclo').value,cob=document.getElementById('ctSit').value;
   var extra=cicloParam(ciclo);
   if(cob&&cob.charAt(0)==='c')extra+='&sitcob='+cob.slice(1);
-  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra;
+  var de=document.getElementById('ctDe').value,ate=document.getElementById('ctAte').value;
+  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
@@ -1860,7 +1865,8 @@ function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth(
 function baixaBuscar(){
   var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
   var lbl=document.getElementById('bxEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
+  var de=document.getElementById('bxDe').value,ate=document.getElementById('bxAte').value;
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();

@@ -793,6 +793,11 @@ router.get('/titulos/consulta', async (req, res) => {
     if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
     else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
     if (sitcob) { p.push(sitcob); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+    // período por vencimento (de/até)
+    const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
+    const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
+    if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
+    if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
     // por padrão (sem ciclo nem cobrança escolhidos) esconde as "esconde" (irrecuperáveis)
     if (!incluirEsc && !sit && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
