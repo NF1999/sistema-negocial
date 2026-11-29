@@ -419,7 +419,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar aos borderôs</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
           <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
@@ -518,8 +518,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #novobord .tot .lb{font-size:11px;color:#9a9aa5}#novobord .tot .vl{font-size:16px;font-weight:700}
       </style>
       <div class="panel">
-        <div class="big">Novo borderô <span id="nbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 14px">A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.</div>
+        <div class="big"><span id="nbTitulo">Novo borderô</span> <span id="nbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
+        <div class="muted" id="nbSub" style="margin:4px 0 14px">A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.</div>
         <div class="ced-wrap" style="position:relative;max-width:460px;margin-bottom:14px">
           <div class="fld"><label>Cedente</label><input id="nbCedInput" placeholder="buscar por nome ou CNPJ/CPF…" autocomplete="off"></div>
           <div class="ced-list" id="nbCedList"></div>
@@ -573,7 +573,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="tot" id="nbTot"></div>
         <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end">
           <button class="mini" onclick="nbLimpar()">Limpar</button>
-          <button class="mini on" onclick="nbGravar()">Gravar borderô</button>
+          <button class="mini on" id="nbGravarBtn" onclick="nbGravar()">Gravar borderô</button>
         </div>
       </div>
     </div>
@@ -1083,7 +1083,7 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 
 // ===== MENUS =====
 var MENUS={
- "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô"],
+ "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Cedentes","Sacados","Risco","Agentes e comissões","Financeiro / caixa","Documentos e cartas"],
  "GRÁFICO":["Liquidez da operação","Em aberto × pagos","Carteira por cedente","Por sacado","Por portador","Por tipo de documento"],
@@ -1099,7 +1099,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -1142,20 +1142,25 @@ function ordenarTabela(th){
   rows.forEach(function(r){tb.appendChild(r);});
 }
 document.addEventListener('click',function(e){var th=e.target.closest('th[data-sort]');if(th)ordenarTabela(th);});
-function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');var _bx=document.getElementById('baixa');if(_bx)_bx.classList.remove('on');var _pg=document.getElementById('pagamento');if(_pg)_pg.classList.remove('on');var _pr=document.getElementById('pror');if(_pr)_pr.classList.remove('on');var _db=document.getElementById('docbx');if(_db)_db.classList.remove('on');var _nb=document.getElementById('novobord');if(_nb)_nb.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openBorderos(){document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');var _ct=document.getElementById('consulta');if(_ct)_ct.classList.remove('on');var _cd=document.getElementById('cadastro');if(_cd)_cd.classList.remove('on');var _bx=document.getElementById('baixa');if(_bx)_bx.classList.remove('on');var _pg=document.getElementById('pagamento');if(_pg)_pg.classList.remove('on');var _pr=document.getElementById('pror');if(_pr)_pr.classList.remove('on');var _db=document.getElementById('docbx');if(_db)_db.classList.remove('on');var _nb=document.getElementById('novobord');if(_nb)_nb.classList.remove('on');document.getElementById('oper').classList.add('on');document.getElementById('operListView').style.display='';document.getElementById('operDetailView').style.display='none';operSim=false;syncOpEmp();window.scrollTo({top:0,behavior:'smooth'});loadBorderos(true);}
+function openSimulacoes(){openBorderos();operSim=true;var t=document.getElementById('opTitle');if(t)t.textContent='Simulações salvas · '+empName(currentEmp);loadBorderos(true);}
+var operSim=false;
+function loadSimulacoes(reset){operSim=true;loadBorderos(reset);}
 function loadBorderos(reset){
   if(reset){operState.offset=0;document.getElementById('opRows').innerHTML='';}
   var q=document.getElementById('opQ').value.trim();
   var de=document.getElementById('opDe').value,ate=document.getElementById('opAte').value;
-  var url='/api/operacoes/borderos?limit=50&offset='+operState.offset+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
+  var wantSim=operSim;
+  var url='/api/operacoes/borderos?limit=50&offset='+operState.offset+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+(wantSim?'&simulacao=1':'');
   var tb=document.getElementById('opRows');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
+    if(wantSim!==operSim)return; // resposta de um modo que já foi trocado
     operState.total=d.total;operState.offset+=d.borderos.length;
     d.borderos.forEach(function(b){var tr=document.createElement('tr');tr.onclick=function(){openBorderoDetail(b.id);};
-      tr.innerHTML='<td>'+esc(b.numero)+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+(b.cedente?esc(b.cedente):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td class="num">'+b.qtd_titulos+'</td><td><span class="tag '+esc(b.situacao)+'">'+sitBord(b.situacao)+'</span></td>';
+      tr.innerHTML='<td>'+(b.numero!=null?esc(b.numero):'<span class="muted">#'+esc(b.id)+'</span>')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+(b.cedente?esc(b.cedente):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td class="num">'+b.qtd_titulos+'</td><td><span class="tag '+esc(b.situacao)+'">'+sitBord(b.situacao)+'</span></td>';
       tb.appendChild(tr);});
-    document.getElementById('opCount').textContent=(operState.total||0).toLocaleString('pt-BR')+' borderô(s)';
+    document.getElementById('opCount').textContent=(operState.total||0).toLocaleString('pt-BR')+(operSim?' simulação(ões)':' borderô(s)');
     document.getElementById('opMore').style.display=operState.offset<operState.total?'':'none';
   }).catch(function(e){toast('Falha ao buscar: '+e.message);});
 }
@@ -1171,6 +1176,9 @@ function openBorderoDetail(id){
     window.scrollTo({top:0,behavior:'smooth'});
     renderDetBar(b);
     document.getElementById('opDetAcH').style.display=bordEdit?'':'none';
+    var _isSim=!!b.simulacao;
+    document.getElementById('btnEfetivar').style.display=_isSim?'':'none';
+    var _bex=document.getElementById('btnExcluirBord');_bex.style.display='';_bex.textContent=_isSim?'🗑 Descartar simulação':'🗑 Excluir borderô';
     var _al=[];
     if(b.cedente_status==='B')_al.push('Cedente BLOQUEADO');else if(b.cedente_status==='A')_al.push('Cedente em acompanhamento');
     var _sB=d.titulos.filter(function(t){return t.sacado_status==='B';}).length,_sA=d.titulos.filter(function(t){return t.sacado_status==='A';}).length,_sR=d.titulos.filter(function(t){return t.sacado_restricao;}).length;
@@ -1178,7 +1186,7 @@ function openBorderoDetail(id){
     if(_sA)_al.push(_sA+' título(s) com sacado em acompanhamento');
     if(_sR)_al.push(_sR+' título(s) com sacado com restrição');
     var _alHTML=_al.length?'<div class="opalert">⚠ '+_al.join(' · ')+'</div>':'';
-    document.getElementById('opDetHead').innerHTML=_alHTML+'<div class="big">Borderô '+esc(b.numero)+' · '+esc(b.empresa)+'</div>'+
+    document.getElementById('opDetHead').innerHTML=_alHTML+'<div class="big">'+(_isSim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+' · '+esc(b.empresa)+(_isSim?' <span class="tag" style="background:rgba(245,197,24,.16);color:var(--accent)">simulação salva</span>':'')+'</div>'+
       '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+stBadge(b.cedente_status)+(b.cedente_restricao?rsBadge(b.cedente_restricao):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
       '<div class="kpis">'+
       '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ <span class="kVt">'+fmtM(b.valor_titulos)+'</span></div></div>'+
@@ -1307,6 +1315,28 @@ function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
   if(!pw){toast('Digite a senha para confirmar');return;}
   closeModal();if(pwdAction)pwdAction(pw);pwdAction=null;}
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
+function efetivarSimulacao(){
+  if(!curBordero||!curBordero.simulacao)return;
+  if(!confirm('Transformar esta simulação em borderô de verdade? Ela receberá um número e passará a valer.'))return;
+  toast('Efetivando…');
+  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    toast('Virou o borderô '+r.numero);openBorderoDetail(curBordero.id);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function excluirBordero(){
+  if(!curBordero)return;
+  var sim=!!curBordero.simulacao;
+  var msg=sim?'Descartar esta simulação? A recompra e as pendências gravadas voltam à origem.'
+             :'Excluir (cancelar) este borderô? A recompra e as pendências abatidas voltam à origem.';
+  if(!confirm(msg))return;
+  toast(sim?'Descartando…':'Excluindo…');
+  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/excluir',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    toast(sim?'Simulação descartada · recompra/pendências estornadas':'Borderô cancelado · recompra/pendências estornadas');
+    backToList();if(operSim)loadSimulacoes(true);else loadBorderos(true);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
 
 // ===== CONSULTA DE TÍTULOS (as duas empresas juntas) =====
 // ===== situação de cobrança (lista única, editável em UTILITÁRIOS) =====
@@ -1777,21 +1807,8 @@ function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   fator=r2(fator);adval=r2(adval);iof=r2(iof);iofAd=r2(iofAd);desp=r2(desp);
   return {fator:fator,adval:adval,iof:iof,iofAd:iofAd,desp:desp,liquido:r2(valor-fator-adval-iof-iofAd-desp)};
 }
-function openSimulador(){
-  document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.remove('on');
-  var op=document.getElementById('oper');if(op)op.classList.remove('on');
-  var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');
-  var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');
-  var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');
-  var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');
-  var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');
-  var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');
-  var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');
-  document.getElementById('simula').classList.add('on');
-  var base=document.getElementById('simBase');if(!base.value)base.value=new Date().toISOString().slice(0,10);
-  if(!document.getElementById('simRows').children.length){simAddRow();simAddRow();}
-  simRecalc();window.scrollTo({top:0,behavior:'smooth'});
-}
+// Simulador = Novo borderô em modo simulação (idêntico, com recompra/pendências/importação e opção de salvar)
+function openSimulador(){ openNovoBordero('simulacao'); }
 // data efetiva = vencimento + float; se cair em sábado/domingo prorroga p/ próximo dia útil (feriados: pendente tabela FERIADOS)
 function simVencEfetivo(venc,floatD){
   if(!venc)return null;
@@ -1904,7 +1921,15 @@ function simRecSum(){
 
 // ===== LANÇAR BORDERÔ NOVO =====
 var nbCedId=null, nbRecTotal=0, nbRecJuros=0, nbRecTaxaJuros=0, nbPendNet=0, nbCedFloat=0, nbTipos=null;
-function openNovoBordero(){
+var nbModo='bordero';
+function openNovoBordero(modo){
+  nbModo=(modo==='simulacao')?'simulacao':'bordero';
+  var sim=nbModo==='simulacao';
+  document.getElementById('nbTitulo').textContent=sim?'Simulador de borderô':'Novo borderô';
+  document.getElementById('nbSub').textContent=sim
+    ?'Monte igual a um borderô (recompra, pendências, importação). Salve a simulação para alterar, excluir ou transformar em borderô depois.'
+    :'A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.';
+  document.getElementById('nbGravarBtn').textContent=sim?'Salvar simulação':'Gravar borderô';
   ['home','ph','oper','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
   document.getElementById('novobord').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
@@ -2119,11 +2144,12 @@ function nbGravar(){
     perc_desagio:+document.getElementById('nbDes').value||0,perc_comissao:+document.getElementById('nbAdv').value||0,
     perc_iof:+document.getElementById('nbIof').value||1.88,perc_iof_adicional:+document.getElementById('nbIofAd').value||0.38,
     valor_despesa:+document.getElementById('nbDesp').value||0,titulos:titulos,recompra_ids:recompra,
-    recompra_juros:nbRecJuros||0,pendencia_ids:pendIds};
-  toast('Gravando borderô…');
+    recompra_juros:nbRecJuros||0,pendencia_ids:pendIds,simulacao:nbModo==='simulacao'};
+  var sim=nbModo==='simulacao';
+  toast(sim?'Salvando simulação…':'Gravando borderô…');
   apiPatch('/api/operacoes/borderos',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
-    toast('Borderô '+r.numero+' gravado'+(r.recompra>0?' · recompra baixada':''));
+    toast(sim?('Simulação #'+r.bordero_id+' salva'):('Borderô '+r.numero+' gravado'+(r.recompra>0?' · recompra baixada':'')));
     nbLimpar();openBorderoDetail(r.bordero_id);
   }).catch(function(e){toast('Falha: '+e.message);});
 }

@@ -34,6 +34,9 @@ router.get('/borderos', async (req, res) => {
     const p = [];
     const add = (cond, val) => { p.push(val); where.push(cond.replace('$?', '$' + p.length)); };
 
+    // por padrão lista só borderôs reais; ?simulacao=1 lista só simulações salvas
+    if (req.query.simulacao === '1' || req.query.simulacao === 'true') where.push('b.simulacao = true');
+    else where.push('coalesce(b.simulacao,false) = false');
     if (req.query.empresa) add('b.empresa_id = $?', Number(req.query.empresa));
     if (req.query.de) add('b.dt_movimentacao >= $?', req.query.de);
     if (req.query.ate) add('b.dt_movimentacao <= $?', req.query.ate);
@@ -199,6 +202,7 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     const recompraIds = Array.isArray(req.body.recompra_ids) ? req.body.recompra_ids.map(Number).filter(Boolean) : [];
     const recompraJuros = Math.max(0, Number(req.body.recompra_juros) || 0);
     const pendenciaIds = Array.isArray(req.body.pendencia_ids) ? req.body.pendencia_ids.map(Number).filter(Boolean) : [];
+    const simulacao = req.body.simulacao === true;
     for (const t of titulos) {
       if (!(Number(t.valor_titulo) > 0)) return res.status(400).json({ error: 'Há título com valor inválido' });
       const venc = String(t.dt_vencimento || '').slice(0, 10);
@@ -219,14 +223,15 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       }
     }
     const bId = Number((await client.query(`select coalesce(max(id),0)+1 as n from bordero`)).rows[0].n);
-    const numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [empresa])).rows[0].n);
+    // simulação não consome número de borderô; recebe número só ao ser efetivada
+    const numero = simulacao ? null : Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [empresa])).rows[0].n);
     let tId = Number((await client.query(`select coalesce(max(id),0)+1 as n from titulo`)).rows[0].n);
 
     await client.query(
       `insert into bordero (id, numero, empresa_id, cedente_id, tipo, situacao, origem,
-         perc_desagio, perc_comissao, perc_iof, perc_iof_adicional, dt_digitacao, dt_movimentacao, pago)
-       values ($1,$2,$3,$4,'D','N','M',$5,$6,$7,$8,current_date,$9::date,false)`,
-      [bId, numero, empresa, cedenteId, pDes, pAdv, pIof, pIofAd, dtMov]);
+         perc_desagio, perc_comissao, perc_iof, perc_iof_adicional, dt_digitacao, dt_movimentacao, pago, simulacao)
+       values ($1,$2,$3,$4,'D','N','M',$5,$6,$7,$8,current_date,$9::date,false,$10)`,
+      [bId, numero, empresa, cedenteId, pDes, pAdv, pIof, pIofAd, dtMov, simulacao]);
 
     for (const t of titulos) {
       const valor = Number(t.valor_titulo), floatD = Number(t.float_dias) || 0;
@@ -256,7 +261,8 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       for (const r of rows) {
         await client.query(
           `update titulo set situacao='B', dt_baixa=$1::date, valor_baixa=valor_titulo,
-             baixa_pagante='cedente', saldo_devedor=0 where id=$2`, [dtMov, r.id]);
+             baixa_pagante='cedente', saldo_devedor=0,
+             recompra_bordero_id=$3, recompra_situacao_ant=situacao where id=$2`, [dtMov, r.id, bId]);
         recompraTotal += Number(r.valor_titulo) || 0;
         afetados.add(String(r.bordero_id));
       }
@@ -274,8 +280,9 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       for (const pr of prs) {
         pendNet += (pr.sentido === 'F' ? -1 : 1) * (Number(pr.valor) || 0);
         await client.query(
-          `update pendencia set status='R', dt_resolucao=now(),
-             obs_resolucao=concat('Abatida no borderô ', $1::text) where id=$2`, [numero, pr.id]);
+          `update pendencia set status='R', dt_resolucao=now(), bordero_abatimento_id=$3,
+             obs_resolucao=concat($1::text, ' ', $4::text) where id=$2`,
+          [simulacao ? 'Abatida na simulação' : 'Abatida no borderô', pr.id, bId, simulacao ? ('#' + bId) : String(numero)]);
       }
       pendNet = Math.round(pendNet * 100) / 100;
     }
@@ -285,11 +292,80 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     await recalcBordero(bId, client.query.bind(client));
     // líquido a pagar = líquido dos títulos - recompra(+juros) - pendências; se zero (ou negativo), baixa automática
     const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0];
-    if (Number(liqRow.net) <= 0.005) {
+    if (!simulacao && Number(liqRow.net) <= 0.005) {
       await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, bId]);
     }
     await client.query('commit');
-    res.json({ ok: true, bordero_id: bId, numero, recompra: recompraComJuros, pendencias: pendenciaIds.length });
+    res.json({ ok: true, bordero_id: bId, numero, simulacao, recompra: recompraComJuros, pendencias: pendenciaIds.length });
+  } catch (err) {
+    try { await client.query('rollback'); } catch (e) {}
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { client.release(); }
+});
+
+// Estorna a recompra e as pendências vinculadas a um borderô/simulação (devolve à origem)
+async function estornarVinculos(bId, exec) {
+  // devolve os títulos recomprados ao estado anterior
+  const rec = (await exec(
+    `update titulo set situacao=coalesce(recompra_situacao_ant,'N'),
+        dt_baixa=null, valor_baixa=null, baixa_pagante=null, saldo_devedor=null,
+        recompra_bordero_id=null, recompra_situacao_ant=null
+      where recompra_bordero_id=$1 returning bordero_id`, [bId])).rows;
+  const afet = new Set(rec.map(r => String(r.bordero_id)));
+  for (const b of afet) await recalcBordero(Number(b), exec);
+  // reabre as pendências abatidas
+  await exec(
+    `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null, bordero_abatimento_id=null
+      where bordero_abatimento_id=$1`, [bId]);
+}
+
+// POST /borderos/:id/efetivar -> transforma uma simulação salva em borderô real
+router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    await client.query('begin');
+    const b = (await client.query(`select * from bordero where id=$1 for update`, [id])).rows[0];
+    if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
+    if (!b.simulacao) { await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já está efetivado.' }); }
+    const numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [b.empresa_id])).rows[0].n);
+    const dtMov = String(b.dt_movimentacao).slice(0, 10);
+    await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [id, numero]);
+    // baixa automática se o líquido a pagar for zero (igual ao borderô novo)
+    const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
+    if (net <= 0.005) {
+      await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, id]);
+    }
+    await client.query('commit');
+    res.json({ ok: true, bordero_id: id, numero });
+  } catch (err) {
+    try { await client.query('rollback'); } catch (e) {}
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { client.release(); }
+});
+
+// POST /borderos/:id/excluir -> exclui simulação (apaga) ou cancela borderô real; estorna recompra/pendências
+router.post('/borderos/:id/excluir', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    await client.query('begin');
+    const b = (await client.query(`select * from bordero where id=$1 for update`, [id])).rows[0];
+    if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
+    if (!b.simulacao && b.situacao === 'C') { await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já está cancelado.' }); }
+    // estorna recompra + pendências para a origem
+    await estornarVinculos(id, client.query.bind(client));
+    if (b.simulacao) {
+      // simulação some por completo
+      await client.query(`delete from titulo where bordero_id=$1`, [id]);
+      await client.query(`delete from bordero where id=$1`, [id]);
+    } else {
+      // borderô real: cancela o borderô e seus títulos (preserva histórico)
+      await client.query(`update titulo set situacao='C' where bordero_id=$1 and situacao<>'C'`, [id]);
+      await client.query(`update bordero set situacao='C' where id=$1`, [id]);
+    }
+    await client.query('commit');
+    res.json({ ok: true, excluido: !!b.simulacao, cancelado: !b.simulacao });
   } catch (err) {
     try { await client.query('rollback'); } catch (e) {}
     res.status(500).json({ error: String(err.message || err) });
