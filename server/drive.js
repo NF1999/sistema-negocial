@@ -10,6 +10,14 @@ function configurado() {
   return !!(process.env.GOOGLE_SA_JSON && process.env.GDRIVE_FOLDER_ID);
 }
 
+// aceita tanto o ID puro quanto a URL da pasta colada do navegador
+function folderRaiz() {
+  const v = String(process.env.GDRIVE_FOLDER_ID || '').trim();
+  let m = v.match(/\/folders\/([-\w]+)/); if (m) return m[1];
+  m = v.match(/[?&]id=([-\w]+)/); if (m) return m[1];
+  return v.replace(/[\/?#].*$/, '');
+}
+
 let _drive = null;
 function cliente() {
   if (_drive) return _drive;
@@ -22,7 +30,7 @@ function cliente() {
 // garante uma subpasta (por nome) dentro da pasta raiz e devolve o id; cacheia
 const _cachePastas = new Map();
 async function subpastaId(nome) {
-  const raiz = process.env.GDRIVE_FOLDER_ID;
+  const raiz = folderRaiz();
   if (!nome) return raiz;
   const chave = String(nome).trim();
   if (_cachePastas.has(chave)) return _cachePastas.get(chave);

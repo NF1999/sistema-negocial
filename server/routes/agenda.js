@@ -18,8 +18,8 @@ router.get('/_dt-c920f22b6ca0cb48ca38b59e92be7addad64', async (req, res) => {
     try { diag.saEmail = JSON.parse(process.env.GOOGLE_SA_JSON || '{}').client_email || null; } catch (e) { diag.saEmail = 'JSON inválido'; }
     if (!diag.configurado) return res.json(diag);
     const buf = Buffer.from('Teste de upload Negocial — ' + new Date().toISOString(), 'utf8');
-    // sobe direto na pasta raiz (sem criar subpasta) para isolar o problema
-    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', null);
+    // testa o caminho real: cria/usa a subpasta "Teste" e sobe o arquivo nela
+    const r = await drive.uploadArquivo(buf, 'teste-drive-' + Date.now() + '.txt', 'text/plain', 'Teste');
     res.json(Object.assign(diag, { ok: true, link: r.link, id: r.id, nome: r.nome }));
   } catch (e) { res.json(Object.assign(diag, { ok: false, error: String((e && e.message) || e) })); }
 });
