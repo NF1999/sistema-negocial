@@ -115,7 +115,8 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
     const id = Number(req.params.id);
     const b = (await query(
       `select b.*, e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
-              p.nome as cedente, p.cpf_cnpj as cedente_doc
+              p.nome as cedente, p.cpf_cnpj as cedente_doc,
+              coalesce(p.mostra_taxas_pdf,false) as mostra_taxas_pdf
          from bordero b join empresa e on e.id=b.empresa_id
          left join pessoa p on p.id=b.cedente_id where b.id=$1`, [id])).rows[0];
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });

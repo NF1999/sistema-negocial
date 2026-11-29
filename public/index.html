@@ -999,6 +999,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Prorrogação (%)</label><input id="caProrroga" type="number" step="0.01"></div>
       <div class="field"><label>Float padrão (dias)</label><input id="caFloat" type="number" step="1"></div>
       <div class="field"><label>Despesa/título (R$)</label><input id="caDespesa" type="number" step="0.01"></div>
+      <div class="field" style="grid-column:span 2"><label>PDF do borderô</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caTaxasPdf"> Mostrar as taxas (deságio e ad valorem) no PDF deste cedente</label></div></div>
       <div class="cadsep">Limites e prazos</div>
       <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="number" step="0.01"></div>
       <div class="field"><label>Limite como sacado (R$)</label><input id="caLimiteSac" type="number" step="0.01"></div>
@@ -1676,16 +1677,23 @@ function borderoPDF(id){
     function m(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
     function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
     var sim=!!b.simulacao;
+    var isNF=!b.oficial;                    // empresa NF (não oficial)
+    var mostraTaxas=!!b.mostra_taxas_pdf;   // só mostra deságio/ad valorem % se o cedente estiver marcado
+    var corNome=isNF?'#2e8bb0':'#F5C518';   // nome no cabeçalho: NF azul · Negocial amarelo
+    var nomeEmp=isNF?'NF':(b.nome_fantasia||b.razao_social);
+    var empRef=function(e){return isNF?'NF':esc(e||'');};  // no PDF da NF, origem sempre aparece como NF
+    // logo estilizado (monograma NF) antes do nome, na cor do nome
+    var logo='<svg viewBox="0 0 32 32" width="30" height="30" style="vertical-align:middle;margin-right:12px"><g fill="none" stroke="'+corNome+'" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>';
     var recTotal=0;rec.forEach(function(x){recTotal+=Number(x.valor_titulo)||0;});
     var recJuros=Number(b.valor_recompra_juros)||0;
     var recComJuros=Number(b.valor_recompra)||(recTotal+recJuros);
     var pendNet=Number(b.valor_pendencias)||0;
     var liquidoOper=Number(b.valor_liquido)||0;
     var aPagar=Math.round((liquidoOper-recComJuros-pendNet)*100)/100;
-    var pix=b.oficial?('PIX (CNPJ): '+(b.cnpj||'')):'';
+    var pix=(!isNF && b.oficial)?('PIX (CNPJ): '+(b.cnpj||'')):'';  // NF não leva PIX/CNPJ da Negocial
     var titRows=ts.map(function(t){return '<tr><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="c">'+dt(t.dt_vencimento)+'</td><td class="r">'+(t.qtd_dias!=null?t.qtd_dias:'—')+'</td><td class="r">'+m(t.valor_titulo)+'</td><td class="r">'+m(t.valor_liquido)+'</td></tr>';}).join('');
-    var recRows=rec.map(function(x){return '<tr><td>'+esc(x.empresa||'')+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+(x.dias_atraso||0)+'d</td><td class="r">'+m(x.valor_titulo)+'</td></tr>';}).join('');
-    var penRows=pen.map(function(x){return '<tr><td>'+esc(x.empresa||'')+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
+    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+(x.dias_atraso||0)+'d</td><td class="r">'+m(x.valor_titulo)+'</td></tr>';}).join('');
+    var penRows=pen.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
     var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
       '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#141414;margin:0;font-size:12px}'+
@@ -1718,8 +1726,8 @@ function borderoPDF(id){
       '.btn{display:block;width:280px;margin:18px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
       '@media print{.btn{display:none}}</style></head><body>'+
       '<div class="doc">'+
-      '<div class="hd"><div><div class="nm">'+esc(b.nome_fantasia||b.razao_social)+'</div><div class="sub">'+esc(b.razao_social||'')+(b.cnpj?' · CNPJ '+esc(b.cnpj):'')+'</div></div>'+
-        '<div class="bx"><div class="n">'+(sim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+'</div><div class="d">'+esc(b.nome_fantasia||'')+' · '+dt(b.dt_movimentacao)+'</div></div></div>'+
+      '<div class="hd"><div style="display:flex;align-items:center">'+logo+'<div><div class="nm" style="color:'+corNome+'">'+esc(nomeEmp)+'</div>'+(isNF?'':('<div class="sub">'+esc(b.razao_social||'')+(b.cnpj?' · CNPJ '+esc(b.cnpj):'')+'</div>'))+'</div></div>'+
+        '<div class="bx"><div class="n">'+(sim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+'</div><div class="d">'+esc(nomeEmp)+' · '+dt(b.dt_movimentacao)+'</div></div></div>'+
       '<div class="band">DEMONSTRATIVO DA OPERAÇÃO'+(sim?' — SIMULAÇÃO':'')+'</div>'+
       '<div class="wrap">'+
       '<div class="ced"><div>Cedente<br><b>'+esc(b.cedente||'—')+'</b>'+(b.cedente_doc?' · '+esc(b.cedente_doc):'')+'</div>'+
@@ -1735,10 +1743,10 @@ function borderoPDF(id){
       '</div><div class="right"><div class="totbox">'+
         linhaTot('Valor dos títulos','R$ '+m(b.valor_titulos))+
         linhaTot('Fator de compra','R$ '+m(b.valor_f_compra),'sub')+
-        linhaTot('Ad valorem ('+m(b.perc_comissao)+'%)','R$ '+m(b.valor_comissao),'sub')+
+        linhaTot('Ad valorem'+(mostraTaxas?' ('+m(b.perc_comissao)+'%)':''),'R$ '+m(b.valor_comissao),'sub')+
         linhaTot('IOF (c/ adicional)','R$ '+m(b.valor_iof),'sub')+
         linhaTot('Despesas','R$ '+m(b.valor_despesa),'sub')+
-        linhaTot('Deságio','='+m(b.perc_desagio)+'% a.m.','sub')+
+        (mostraTaxas?linhaTot('Deságio','='+m(b.perc_desagio)+'% a.m.','sub'):'')+
         linhaTot('Líquido da operação','R$ '+m(liquidoOper),'')+
         (recComJuros?linhaTot('(-) Recompra (c/ juros)','R$ '+m(recComJuros),'ded'):'')+
         (pendNet?linhaTot('(-) Pendências','R$ '+m(pendNet),'ded'):'')+
@@ -1827,6 +1835,7 @@ function cadEditar(id){
     document.getElementById('caInativo').checked=!!p.inativo;
     cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
     cadSet('caFloat',p.float_padrao);cadSet('caDespesa',p.taxa_despesa);
+    document.getElementById('caTaxasPdf').checked=!!p.mostra_taxas_pdf;
     cadSet('caLimite',p.limite);cadSet('caLimiteSac',p.limite_sacado);cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
@@ -1869,7 +1878,7 @@ function cadNovo(){
   ['caNome','caFant','caDoc','caEmail','caTel','caCel','caEndereco','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
-  document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;
+  document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
   renderCaPortal(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
@@ -1883,7 +1892,7 @@ function cadSalvar(){
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
-    float_padrao:cadNum('caFloat'),taxa_despesa:cadNum('caDespesa'),
+    float_padrao:cadNum('caFloat'),taxa_despesa:cadNum('caDespesa'),mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
     limite:cadNum('caLimite'),limite_sacado:cadNum('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
     obs:document.getElementById('caObs').value};
   if(!body.nome.trim()){toast('Informe o nome');return;}
