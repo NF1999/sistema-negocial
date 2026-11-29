@@ -1209,7 +1209,14 @@ function preencheCtSit(){
   var sel=document.getElementById('ctSit');if(!sel||!SIT_COB)return;
   var atual=sel.value;
   var h='<option value="">Ativos (menos irrecuperáveis)</option>';
+  h+='<optgroup label="Por situação de cobrança">';
   SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="c'+s.id+'">só: '+esc(s.nome)+'</option>';});
+  h+='</optgroup><optgroup label="Por situação (ciclo)">'+
+     '<option value="k:aberto">em aberto (carteira + prorrogados)</option>'+
+     '<option value="k:N">em carteira</option>'+
+     '<option value="k:P">prorrogados</option>'+
+     '<option value="k:B">baixados</option>'+
+     '<option value="k:C">cancelados</option></optgroup>';
   h+='<option value="todos">Todas (inclui irrecuperáveis)</option>';
   sel.innerHTML=h;sel.value=atual;
 }
@@ -1224,6 +1231,7 @@ function consultaBuscar(){
   var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value,f=document.getElementById('ctSit').value;
   var extra='';
   if(f==='todos')extra='&incluir_escondidos=1';
+  else if(f.indexOf('k:')===0)extra='&situacao='+f.slice(2)+'&incluir_escondidos=1';
   else if(f.charAt(0)==='c')extra='&sitcob='+f.slice(1);
   var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra;
   fetch(url).then(function(r){return r.json();}).then(function(d){
@@ -1446,10 +1454,12 @@ function pagBuscar(){
     var tb=document.getElementById('pgRows');tb.innerHTML='';var arr=d.borderos||[];
     arr.forEach(function(b){var tr=document.createElement('tr');
       var st=b.pago?'<span class="tag pg">pago'+(b.dt_pagamento?' '+fmtD(b.dt_pagamento):'')+(b.forma_pagamento?' · '+esc(b.forma_pagamento):'')+'</span>':'<span class="tag pd">a pagar</span>';
+      var liqPagar=b.liquido_pagar!=null?+b.liquido_pagar:+b.valor_liquido||0;
       var acao=b.pago?'<button class="mini" onclick="pagEstornar('+b.id+')">Estornar</button>'
-        :'<button class="mini on" onclick="pagAbrir('+b.id+','+(+b.valor_liquido||0)+',\''+esc(String(b.cedente||'')).replace(/'/g,'')+'\')">Registrar pagamento</button>';
+        :'<button class="mini on" onclick="pagAbrir('+b.id+','+liqPagar+',\''+esc(String(b.cedente||'')).replace(/'/g,'')+'\')">Registrar pagamento</button>';
+      var liqCol=fmtM(liqPagar)+(+b.valor_recompra>0?'<div class="muted" style="font-size:11px">líq. '+fmtM(b.valor_liquido)+' − recompra '+fmtM(b.valor_recompra)+'</div>':'');
       tr.innerHTML='<td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td>'+
-        '<td>'+esc(b.cedente||'—')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td>'+st+'</td><td>'+acao+'</td>';
+        '<td>'+esc(b.cedente||'—')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td class="num">'+liqCol+'</td><td>'+st+'</td><td>'+acao+'</td>';
       tb.appendChild(tr);});
     document.getElementById('pgCount').textContent=arr.length+' borderô(s)'+(arr.length>=300?' (300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});

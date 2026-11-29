@@ -241,6 +241,11 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     }
     await client.query(`update bordero set valor_recompra=$1 where id=$2`, [recompraTotal, bId]);
     await recalcBordero(bId, client.query.bind(client));
+    // líquido a pagar = líquido dos títulos - recompra; se vier zero (ou negativo), baixa automática
+    const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0) as net from bordero where id=$1`, [bId])).rows[0];
+    if (Number(liqRow.net) <= 0.005) {
+      await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, bId]);
+    }
     await client.query('commit');
     res.json({ ok: true, bordero_id: bId, numero, recompra: recompraTotal });
   } catch (err) {
@@ -624,7 +629,8 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
     const where = []; const p = [];
     if (req.query.empresa) { p.push(Number(req.query.empresa)); where.push(`b.empresa_id=$${p.length}`); }
     if (req.query.pago === '1') where.push('b.pago');
-    else if (req.query.pago === '0') where.push('(b.pago is not true)');
+    // "a pagar" = não pago E com líquido a pagar > 0 (líquido - recompra); zero-líquido já baixa sozinho
+    else if (req.query.pago === '0') where.push(`(b.pago is not true and (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)) > 0.005)`);
     if (req.query.q) {
       const q = String(req.query.q).trim(); const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
       p.push(like); let c = `c.nome ilike $${p.length}`;
@@ -635,7 +641,9 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select b.id, b.numero, b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente, c.cpf_cnpj,
-              b.valor_liquido, b.dt_movimentacao::text as dt_movimentacao, b.pago,
+              b.valor_liquido, coalesce(b.valor_recompra,0) as valor_recompra,
+              (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)) as liquido_pagar,
+              b.dt_movimentacao::text as dt_movimentacao, b.pago,
               b.dt_pagamento::text as dt_pagamento, b.valor_pago, b.forma_pagamento
          from bordero b
          join empresa e on e.id=b.empresa_id
