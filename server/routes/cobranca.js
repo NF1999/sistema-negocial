@@ -256,6 +256,119 @@ router.get('/boletos/remessa/historico', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// ---- Retorno CNAB 400 (Bradesco): lê o arquivo do banco e dá baixa automática ----
+const cnabRet = require('../cnab_retorno');
+const { recalcBordero } = require('./operacoes');
+
+// casa cada registro do retorno com o título pelo nosso número (banco 237)
+async function casaTitulos(registros, exec) {
+  const run = exec || query;
+  const nums = [...new Set(registros.map(r => r.nosso_numero).filter(x => x && x !== '0'))];
+  if (!nums.length) return {};
+  const rows = (await run(
+    `select t.id, t.nosso_numero, t.situacao, t.valor_titulo, t.bordero_id, t.sacado_id,
+            s.nome as sacado, b.numero as bordero_numero
+       from titulo t left join pessoa s on s.id=t.sacado_id left join bordero b on b.id=t.bordero_id
+      where t.banco_id='237' and t.nosso_numero is not null and t.nosso_numero<>''
+        and t.nosso_numero::bigint = any($1::bigint[])`, [nums])).rows;
+  const map = {};
+  rows.forEach(t => { map[String(Number(t.nosso_numero))] = t; });
+  return map;
+}
+function classifica(registros, map) {
+  const itens = registros.map(r => {
+    const t = map[String(Number(r.nosso_numero))] || null;
+    let acao = 'informar', obs = r.ocorrencia_nome;
+    if (!t) { acao = 'nao_encontrado'; }
+    else if (r.is_liquidacao) { acao = (t.situacao === 'B') ? 'ja_baixado' : 'liquidar'; }
+    else if (r.is_baixa) { acao = (t.situacao === 'B') ? 'ja_baixado' : 'baixar'; }
+    else if (r.is_rejeicao) { acao = 'rejeitado'; }
+    return {
+      nosso_numero: r.nosso_numero, ocorrencia: r.ocorrencia, ocorrencia_nome: r.ocorrencia_nome,
+      numero_doc: r.numero_doc, dt_ocorrencia: r.dt_ocorrencia, dt_credito: r.dt_credito,
+      valor_titulo: r.valor_titulo, valor_pago: r.valor_pago, juros_mora: r.juros_mora,
+      desconto: r.desconto, abatimento: r.abatimento, tarifa: r.tarifa,
+      titulo_id: t ? t.id : null, sacado: t ? t.sacado : null, bordero_numero: t ? t.bordero_numero : null,
+      situacao_atual: t ? t.situacao : null, acao, obs
+    };
+  });
+  const resumo = {
+    total: itens.length,
+    liquidar: itens.filter(i => i.acao === 'liquidar').length,
+    baixar: itens.filter(i => i.acao === 'baixar').length,
+    ja_baixado: itens.filter(i => i.acao === 'ja_baixado').length,
+    rejeitado: itens.filter(i => i.acao === 'rejeitado').length,
+    nao_encontrado: itens.filter(i => i.acao === 'nao_encontrado').length,
+    informar: itens.filter(i => i.acao === 'informar').length,
+    valor_liquidar: itens.filter(i => i.acao === 'liquidar').reduce((s, i) => s + (i.valor_pago || i.valor_titulo || 0), 0)
+  };
+  return { itens, resumo };
+}
+
+// POST /boletos/retorno/previa  (corpo: texto do arquivo) -> parse + prévia, SEM gravar
+router.post('/boletos/retorno/previa', exigeLogin, express.text({ type: () => true, limit: '12mb' }), async (req, res) => {
+  try {
+    const conteudo = String(req.body || '');
+    if (!conteudo.trim()) return res.status(400).json({ error: 'Envie o arquivo de retorno.' });
+    const parsed = cnabRet.parseRetorno(conteudo);
+    const map = await casaTitulos(parsed.registros);
+    const { itens, resumo } = classifica(parsed.registros, map);
+    res.json({ header: parsed.header, trailer: parsed.trailer, resumo, itens });
+  } catch (e) { res.status(400).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/retorno/aplicar  (corpo: texto do arquivo) -> dá baixa nos liquidados/baixados
+router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => true, limit: '12mb' }), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const conteudo = String(req.body || '');
+    if (!conteudo.trim()) return res.status(400).json({ error: 'Envie o arquivo de retorno.' });
+    const parsed = cnabRet.parseRetorno(conteudo);
+    await client.query('begin');
+    const map = await casaTitulos(parsed.registros, client.query.bind(client));
+    const { itens, resumo } = classifica(parsed.registros, map);
+    const borderos = new Set();
+    let liquidados = 0, baixados = 0;
+    for (const i of itens) {
+      if (i.acao === 'liquidar' || i.acao === 'baixar') {
+        const dt = i.dt_credito || i.dt_ocorrencia || null;
+        const valor = i.acao === 'liquidar' ? (i.valor_pago || i.valor_titulo || 0) : (i.valor_titulo || 0);
+        const juros = i.acao === 'liquidar' ? (i.juros_mora || 0) : 0;
+        await client.query(
+          `update titulo set situacao='B', dt_baixa=coalesce($1::date,current_date), valor_baixa=$2,
+             juros_boleto=$3, saldo_devedor=0, baixa_pagante='sacado', cobranca_retorno=true where id=$4`,
+          [dt, valor, juros, i.titulo_id]);
+        const bid = (map[String(Number(i.nosso_numero))] || {}).bordero_id;
+        if (bid) borderos.add(bid);
+        if (i.acao === 'liquidar') liquidados++; else baixados++;
+      } else if (i.acao === 'rejeitado' && i.titulo_id) {
+        // registro recusado pelo banco -> libera para reenviar na próxima remessa
+        await client.query(`update titulo set cobranca_remessa=false where id=$1`, [i.titulo_id]);
+      }
+    }
+    for (const b of borderos) await recalcBordero(Number(b), client.query.bind(client));
+    await client.query(
+      `insert into cnab_retorno(arquivo_nome, qtd_registros, qtd_liquidados, qtd_baixados, qtd_nao_encontrados, valor_liquidado, detalhe, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [req.query.nome || null, resumo.total, liquidados, baixados, resumo.nao_encontrado,
+       resumo.valor_liquidar, JSON.stringify(resumo), (req.user && req.user.nome) || null]);
+    await client.query('commit');
+    res.json({ ok: true, resumo: { ...resumo, liquidados, baixados }, itens });
+  } catch (e) { await client.query('rollback'); res.status(400).json({ error: String(e.message || e) }); }
+  finally { client.release(); }
+});
+
+// GET /boletos/retorno/historico
+router.get('/boletos/retorno/historico', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(
+      `select id, arquivo_nome, qtd_registros, qtd_liquidados, qtd_baixados, qtd_nao_encontrados,
+              valor_liquidado, criado_por, criado_em::text as criado_em
+         from cnab_retorno order by id desc limit 50`)).rows;
+    res.json({ retornos: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 function contaPub(cfg) {
   return {
     banco: cfg.banco, nome_banco: cfg.nome_banco, agencia: cfg.agencia, agencia_dv: cfg.agencia_dv,

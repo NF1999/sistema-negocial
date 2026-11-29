@@ -1134,3 +1134,4 @@ router.patch('/pendencias/:id/reabrir', exigeLogin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.recalcBordero = recalcBordero;

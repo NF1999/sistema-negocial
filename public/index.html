@@ -841,6 +841,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="bltabs">
         <button class="bltab on" id="blTabEmit" onclick="openBoletos('emitir')">Emissão</button>
         <button class="bltab" id="blTabRem" onclick="openBoletos('remessa')">Remessa ao banco (CNAB)</button>
+        <button class="bltab" id="blTabRet" onclick="openBoletos('retorno')">Retorno do banco (CNAB)</button>
       </div>
 
       <div id="blEmitPanel">
@@ -865,6 +866,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <h3 style="font-size:14px;margin:0 0 8px">Remessas geradas</h3>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px">
           <table><thead><tr><th>Arquivo</th><th>Sequência</th><th style="text-align:right">Títulos</th><th style="text-align:right">Valor</th><th>Gerado por</th><th>Data</th></tr></thead><tbody id="blRemHist"><tr><td colspan="6" class="muted" style="padding:16px">—</td></tr></tbody></table>
+        </div>
+      </div>
+
+      <div id="blRetPanel" style="display:none">
+        <div class="cvfilters" style="align-items:center">
+          <div class="cvf" style="flex:1"><label>Arquivo de retorno do Bradesco (.RET / .txt)</label><input type="file" id="blRetFile" accept=".ret,.txt,.RET,.TXT,text/plain" onchange="blRetLer()"></div>
+          <button class="cvbtn2" id="blRetBtn" onclick="blRetAplicar()" style="display:none">Confirmar e dar baixa</button>
+        </div>
+        <div class="blbar"><div id="blRetResumo">Selecione o arquivo que o banco devolveu. O sistema mostra o que vai acontecer antes de dar baixa.</div></div>
+        <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
+          <table><thead><tr><th>Ação</th><th>Ocorrência</th><th>Nosso número</th><th>Sacado</th><th>Nº doc</th><th>Ocorreu em</th><th style="text-align:right">Valor pago</th></tr></thead><tbody id="blRetRows"><tr><td colspan="7" class="muted" style="padding:16px">Nenhum arquivo carregado.</td></tr></tbody></table>
+        </div>
+        <h3 style="font-size:14px;margin:0 0 8px">Retornos processados</h3>
+        <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px">
+          <table><thead><tr><th>Arquivo</th><th style="text-align:right">Registros</th><th style="text-align:right">Liquidados</th><th style="text-align:right">Baixados</th><th style="text-align:right">Valor</th><th>Por</th><th>Data</th></tr></thead><tbody id="blRetHist"><tr><td colspan="7" class="muted" style="padding:16px">—</td></tr></tbody></table>
         </div>
       </div>
     </div>
@@ -1255,7 +1271,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -2140,14 +2156,19 @@ function openBoletos(modo){
   BL.modo=modo||'emitir';
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('boletos').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
-  var rem=(BL.modo==='remessa');
-  document.getElementById('blEmitPanel').style.display=rem?'none':'';
+  var rem=(BL.modo==='remessa'),ret=(BL.modo==='retorno');
+  document.getElementById('blEmitPanel').style.display=(rem||ret)?'none':'';
   document.getElementById('blRemPanel').style.display=rem?'':'none';
-  document.getElementById('blTabEmit').classList.toggle('on',!rem);
+  document.getElementById('blRetPanel').style.display=ret?'':'none';
+  document.getElementById('blTabEmit').classList.toggle('on',!rem&&!ret);
   document.getElementById('blTabRem').classList.toggle('on',rem);
+  document.getElementById('blTabRet').classList.toggle('on',ret);
   document.getElementById('blSub').textContent=rem
     ?'Gere o arquivo de remessa CNAB 400 dos boletos emitidos e envie ao Bradesco. Os títulos ficam marcados como enviados.'
+    :ret
+    ?'Carregue o arquivo de retorno do Bradesco. O sistema confere o que o banco pagou/baixou e dá baixa automática nos títulos — mostrando tudo antes de confirmar.'
     :'Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras. A 2ª via reimprime um boleto já emitido.';
+  if(ret){blRetHist();return;}
   if(rem){blRemPrevia();blRemHist();return;}
   var q=document.getElementById('blQual');if(q)q.value=(BL.modo==='segunda')?'0':'1';
   if(!document.getElementById('blRows').children.length||document.getElementById('blRows').children[0].children.length===1)blBuscar();
@@ -2191,6 +2212,71 @@ function blRemHist(){
     if(!rs.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:16px">Nenhuma remessa gerada ainda.</td></tr>';return;}
     tb.innerHTML=rs.map(function(x){return '<tr><td>'+esc(x.arquivo_nome||'—')+'</td><td>'+esc(x.sequencia)+'</td>'+
       '<td style="text-align:right">'+esc(x.qtd_titulos)+'</td><td style="text-align:right">R$ '+blMoeda(x.valor_total)+'</td>'+
+      '<td>'+esc(x.criado_por||'—')+'</td><td>'+blData(x.criado_em)+'</td></tr>';}).join('');
+  }).catch(function(){});
+}
+// ---- Retorno CNAB ----
+function blRetAcaoTag(a){
+  var m={liquidar:['Liquidar','#5ec98b'],baixar:['Baixar','#5ec98b'],ja_baixado:['Já baixado','var(--muted)'],
+    rejeitado:['Rejeitado','#e8a047'],nao_encontrado:['Não achei','#e8a0a0'],informar:['—','var(--muted)']};
+  var x=m[a]||['—','var(--muted)'];
+  return '<span style="color:'+x[1]+';font-weight:600">'+x[0]+'</span>';
+}
+function blRetRender(d){
+  var r=d.resumo||{};BL.retConteudo=d._conteudo;BL.retNome=d._nome;
+  var partes=[];
+  if(r.liquidar)partes.push('<b style="color:#5ec98b">'+r.liquidar+'</b> a liquidar (R$ '+blMoeda(r.valor_liquidar)+')');
+  if(r.baixar)partes.push('<b>'+r.baixar+'</b> a baixar');
+  if(r.ja_baixado)partes.push('<span class="muted">'+r.ja_baixado+' já baixado(s)</span>');
+  if(r.rejeitado)partes.push('<span style="color:#e8a047">'+r.rejeitado+' rejeitado(s)</span>');
+  if(r.nao_encontrado)partes.push('<span style="color:#e8a0a0">'+r.nao_encontrado+' não encontrado(s)</span>');
+  if(r.informar)partes.push('<span class="muted">'+r.informar+' informativo(s)</span>');
+  document.getElementById('blRetResumo').innerHTML=(d.header?('<span class="muted">Crédito '+blData(d.header.data_credito)+' · </span>'):'')+(partes.join(' · ')||'Nada a processar');
+  var tb=document.getElementById('blRetRows');var it=d.itens||[];
+  if(!it.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhum registro no arquivo.</td></tr>';}
+  else{tb.innerHTML=it.map(function(i){
+    return '<tr'+((i.acao==='nao_encontrado'||i.acao==='rejeitado')?' style="opacity:.75"':'')+'><td>'+blRetAcaoTag(i.acao)+'</td>'+
+      '<td>'+esc(i.ocorrencia)+' '+esc(i.ocorrencia_nome)+'</td><td>'+esc(i.nosso_numero)+'</td>'+
+      '<td>'+esc(i.sacado||'—')+'</td><td>'+esc(i.numero_doc||'—')+'</td><td>'+blData(i.dt_ocorrencia)+'</td>'+
+      '<td style="text-align:right">R$ '+blMoeda(i.valor_pago||i.valor_titulo)+'</td></tr>';
+  }).join('');}
+  var podeAplicar=(r.liquidar||r.baixar||r.rejeitado);
+  document.getElementById('blRetBtn').style.display=podeAplicar?'':'none';
+}
+function blRetLer(){
+  var f=document.getElementById('blRetFile').files[0];if(!f)return;
+  var fr=new FileReader();
+  fr.onload=function(){
+    var txt=fr.result;BL.retConteudo=txt;BL.retNome=f.name;
+    document.getElementById('blRetResumo').textContent='Lendo o arquivo…';
+    fetch('/api/cobranca/boletos/retorno/previa',{method:'POST',headers:{'Content-Type':'text/plain'},body:txt})
+      .then(function(r){return r.json();}).then(function(d){
+        if(d.error){toast('Erro: '+d.error);document.getElementById('blRetResumo').textContent='Não consegui ler: '+d.error;document.getElementById('blRetBtn').style.display='none';return;}
+        d._conteudo=txt;d._nome=f.name;blRetRender(d);
+      }).catch(function(e){toast('Falha: '+e.message);});
+  };
+  fr.readAsText(f,'latin1');
+}
+function blRetAplicar(){
+  if(!BL.retConteudo){toast('Carregue o arquivo primeiro');return;}
+  var btn=document.getElementById('blRetBtn');btn.disabled=true;btn.textContent='Dando baixa…';
+  fetch('/api/cobranca/boletos/retorno/aplicar?nome='+encodeURIComponent(BL.retNome||''),{method:'POST',headers:{'Content-Type':'text/plain'},body:BL.retConteudo})
+    .then(function(r){return r.json();}).then(function(d){
+      btn.disabled=false;btn.textContent='Confirmar e dar baixa';
+      if(d.error){toast('Erro: '+d.error);return;}
+      toast((d.resumo.liquidados||0)+' liquidado(s), '+(d.resumo.baixados||0)+' baixado(s)');
+      btn.style.display='none';
+      document.getElementById('blRetFile').value='';
+      blRetRender(d);blRetHist();
+    }).catch(function(e){btn.disabled=false;btn.textContent='Confirmar e dar baixa';toast('Falha: '+e.message);});
+}
+function blRetHist(){
+  fetch('/api/cobranca/boletos/retorno/historico').then(function(r){return r.json();}).then(function(d){
+    var tb=document.getElementById('blRetHist');var rs=d.retornos||[];
+    if(!rs.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhum retorno processado ainda.</td></tr>';return;}
+    tb.innerHTML=rs.map(function(x){return '<tr><td>'+esc(x.arquivo_nome||'—')+'</td>'+
+      '<td style="text-align:right">'+esc(x.qtd_registros)+'</td><td style="text-align:right">'+esc(x.qtd_liquidados)+'</td>'+
+      '<td style="text-align:right">'+esc(x.qtd_baixados)+'</td><td style="text-align:right">R$ '+blMoeda(x.valor_liquidado)+'</td>'+
       '<td>'+esc(x.criado_por||'—')+'</td><td>'+blData(x.criado_em)+'</td></tr>';}).join('');
   }).catch(function(){});
 }
