@@ -823,6 +823,80 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /relatorios/borderos -> borderôs com totais (empresa, de/ate por movimentação, q cedente, situacao)
+router.get('/relatorios/borderos', exigeLogin, async (req, res) => {
+  try {
+    const where = ['coalesce(b.simulacao,false) = false']; const p = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
+    if (['N', 'C', 'T'].includes(req.query.situacao)) { p.push(req.query.situacao); where.push(`b.situacao = $${p.length}`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
+    const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    const rows = (await query(
+      `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao, b.situacao,
+              b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente,
+              b.valor_titulos, b.valor_liquido,
+              (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos
+         from bordero b join empresa e on e.id=b.empresa_id left join pessoa c on c.id=b.cedente_id
+        where ${where.join(' and ')}
+        order by b.dt_movimentacao desc nulls last, b.id desc limit 3000`, p)).rows;
+    const tot = rows.reduce((a, r) => { a.titulos += Number(r.valor_titulos) || 0; a.liquido += Number(r.valor_liquido) || 0; return a; }, { titulos: 0, liquido: 0 });
+    res.json({ borderos: rows, resumo: { qtd: rows.length, valor_titulos: tot.titulos, valor_liquido: tot.liquido, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/cedentes -> cedentes com títulos em aberto e última operação
+router.get('/relatorios/cedentes', exigeLogin, async (req, res) => {
+  try {
+    const p = []; const bcond = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
+    const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
+    const cwhere = ['c.eh_cedente = true']; const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } cwhere.push('(' + cc + ')'); }
+    const having = req.query.aberto === '1' ? `having count(t.id) filter (where t.situacao in ('N','P')) > 0` : '';
+    const rows = (await query(
+      `select c.id, c.nome, c.cpf_cnpj, c.status,
+              count(t.id) filter (where t.situacao in ('N','P')) as qtd_aberto,
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P')),0) as valor_aberto,
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<current_date),0) as valor_vencido,
+              max(b.dt_movimentacao)::text as ultima_mov
+         from pessoa c
+         left join bordero b on b.cedente_id=c.id${bOn}
+         left join titulo t on t.bordero_id=b.id
+        where ${cwhere.join(' and ')}
+        group by c.id ${having}
+        order by valor_aberto desc, c.nome limit 3000`, p)).rows;
+    const tot = rows.reduce((a, r) => { a.aberto += Number(r.valor_aberto) || 0; a.venc += Number(r.valor_vencido) || 0; return a; }, { aberto: 0, venc: 0 });
+    res.json({ cedentes: rows, resumo: { qtd: rows.length, valor_aberto: tot.aberto, valor_vencido: tot.venc, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/sacados -> sacados com títulos em aberto e vencidos
+router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
+  try {
+    const p = []; const bcond = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
+    const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
+    const swhere = ['s.eh_sacado = true']; const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `s.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } swhere.push('(' + cc + ')'); }
+    const having = req.query.aberto === '1' ? `having count(t.id) filter (where t.situacao in ('N','P')) > 0` : '';
+    const rows = (await query(
+      `select s.id, s.nome, s.cpf_cnpj,
+              count(t.id) filter (where t.situacao in ('N','P')) as qtd_aberto,
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P')),0) as valor_aberto,
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<current_date),0) as valor_vencido
+         from pessoa s
+         left join titulo t on t.sacado_id=s.id
+         left join bordero b on b.id=t.bordero_id${bOn}
+        where ${swhere.join(' and ')}
+        group by s.id ${having}
+        order by valor_aberto desc, s.nome limit 3000`, p)).rows;
+    const tot = rows.reduce((a, r) => { a.aberto += Number(r.valor_aberto) || 0; a.venc += Number(r.valor_vencido) || 0; return a; }, { aberto: 0, venc: 0 });
+    res.json({ sacados: rows, resumo: { qtd: rows.length, valor_aberto: tot.aberto, valor_vencido: tot.venc, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /titulos/consulta?q=&por=cedente|sacado&situacao= -> títulos das DUAS empresas juntas
 router.get('/titulos/consulta', async (req, res) => {
   try {
