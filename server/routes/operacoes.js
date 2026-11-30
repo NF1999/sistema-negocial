@@ -25,6 +25,7 @@ router.post('/importar-duplicata', exigeLogin,
 // Rótulos de situação (ver memória cuper-codigos-valores)
 const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrogado', I: 'Irrecuperável' };
 const SIT_BORDERO = { N: 'Normal', C: 'Cancelado', T: 'Transferido' };
+const STATUS_TIT = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 const labelTitulo = (c) => SIT_TITULO[c] || c || '—';
 
 // GET /api/operacoes/borderos  -> lista de borderôs com filtros
@@ -894,6 +895,123 @@ router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
         order by valor_aberto desc, s.nome limit 3000`, p)).rows;
     const tot = rows.reduce((a, r) => { a.aberto += Number(r.valor_aberto) || 0; a.venc += Number(r.valor_vencido) || 0; return a; }, { aberto: 0, venc: 0 });
     res.json({ sacados: rows, resumo: { qtd: rows.length, valor_aberto: tot.aberto, valor_vencido: tot.venc, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/risco -> exposição e atraso por cedente (análise de risco)
+//   filtros: empresa (1/2/vazio=ambas), q, mostrar=expostos|vencidos|todos
+router.get('/relatorios/risco', exigeLogin, async (req, res) => {
+  try {
+    const p = []; const bcond = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
+    const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
+    const cwhere = ['c.eh_cedente = true']; const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } cwhere.push('(' + cc + ')'); }
+    const mostrar = req.query.mostrar || 'expostos';
+    const ab = `t.situacao in ('N','P')`;
+    const having = mostrar === 'vencidos'
+      ? `having coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) > 0`
+      : (mostrar === 'todos' ? '' : `having coalesce(sum(t.valor_titulo) filter (where ${ab}),0) > 0`);
+    const rows = (await query(
+      `select c.id, c.nome, c.cpf_cnpj, c.status, c.risco_score, r.descricao as restricao,
+              coalesce(c.limite,0) as limite,
+              coalesce(sum(t.valor_titulo) filter (where ${ab}),0) as em_aberto,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento >= current_date),0) as a_vencer,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) as vencido,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 1 and 30),0) as d1_30,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 31 and 60),0) as d31_60,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 61 and 90),0) as d61_90,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento > 90),0) as d90,
+              count(distinct t.sacado_id) filter (where ${ab}) as qtd_sacados
+         from pessoa c
+         left join restricao r on r.id = c.restricao_id
+         left join bordero b on b.cedente_id = c.id${bOn}
+         left join titulo t on t.bordero_id = b.id
+        where ${cwhere.join(' and ')}
+        group by c.id, r.descricao ${having}
+        order by vencido desc, em_aberto desc, c.nome limit 3000`, p)).rows
+      .map(r => ({ ...r, status_label: STATUS_TIT[r.status] || r.status || '—' }));
+    const tot = rows.reduce((a, r) => {
+      a.aberto += Number(r.em_aberto) || 0; a.venc += Number(r.vencido) || 0;
+      a.d1_30 += Number(r.d1_30) || 0; a.d31_60 += Number(r.d31_60) || 0; a.d61_90 += Number(r.d61_90) || 0; a.d90 += Number(r.d90) || 0;
+      return a;
+    }, { aberto: 0, venc: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90: 0 });
+    res.json({ cedentes: rows, resumo: { qtd: rows.length, em_aberto: tot.aberto, vencido: tot.venc, d1_30: tot.d1_30, d31_60: tot.d31_60, d61_90: tot.d61_90, d90: tot.d90, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/financeiro -> uma linha por borderô com cada taxa somada (estilo listagem, paisagem)
+//   filtros: empresa (1/2/vazio=ambas), de/ate por dt_movimentacao. Só borderôs efetivados (sem simulação).
+router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
+  try {
+    const where = ['coalesce(b.simulacao,false) = false', `b.situacao <> 'C'`]; const p = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
+    const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    const rows = (await query(
+      `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao, b.empresa_id, e.nome_fantasia as empresa,
+              c.nome as cedente,
+              coalesce(b.valor_titulos,0) as bruto, coalesce(b.valor_f_compra,0) as desagio,
+              coalesce(b.valor_comissao,0) as advalorem, coalesce(b.valor_iof,0) as iof,
+              coalesce(b.valor_despesa,0) as despesa, coalesce(b.valor_liquido,0) as liquido,
+              (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos
+         from bordero b join empresa e on e.id=b.empresa_id left join pessoa c on c.id=b.cedente_id
+        where ${where.join(' and ')}
+        order by b.dt_movimentacao desc nulls last, b.id desc limit 3000`, p)).rows;
+    const t = rows.reduce((a, r) => {
+      a.bruto += Number(r.bruto) || 0; a.desagio += Number(r.desagio) || 0; a.advalorem += Number(r.advalorem) || 0;
+      a.iof += Number(r.iof) || 0; a.despesa += Number(r.despesa) || 0; a.liquido += Number(r.liquido) || 0; a.qtd += Number(r.qtd_titulos) || 0;
+      return a;
+    }, { bruto: 0, desagio: 0, advalorem: 0, iof: 0, despesa: 0, liquido: 0, qtd: 0 });
+    const receita = t.desagio + t.advalorem + t.despesa;
+    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof: t.iof, despesa: t.despesa, liquido: t.liquido, receita, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/agentes -> agentes e comissões (módulo básico, pronto p/ uso).
+//   Soma os borderôs atribuídos a cada agente (bordero.agente_id) e calcula a comissão.
+router.get('/relatorios/agentes', exigeLogin, async (req, res) => {
+  try {
+    const where = ['coalesce(b.simulacao,false)=false', `b.situacao <> 'C'`]; const p = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
+    const rows = (await query(
+      `select a.id, a.nome, a.cpf_cnpj, coalesce(a.perc_comissao,0) as perc_comissao, a.ativo,
+              count(b.id) as qtd_borderos,
+              coalesce(sum(b.valor_titulos),0) as volume,
+              round(coalesce(sum(b.valor_titulos),0) * coalesce(a.perc_comissao,0) / 100.0, 2) as comissao
+         from agente a
+         left join bordero b on b.agente_id = a.id and ${where.join(' and ')}
+        group by a.id
+        order by a.ativo desc, comissao desc, a.nome limit 3000`, p)).rows;
+    const tot = rows.reduce((a, r) => { a.volume += Number(r.volume) || 0; a.comissao += Number(r.comissao) || 0; return a; }, { volume: 0, comissao: 0 });
+    res.json({ agentes: rows, resumo: { qtd: rows.length, volume: tot.volume, comissao: tot.comissao } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/carta-dados/:id -> dados do cedente + títulos em aberto p/ gerar cartas (cessão, confissão, endosso)
+router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const c = (await query(
+      `select id, nome, nome_fantasia, cpf_cnpj, pessoa_fisica, endereco, cep, cidade, uf from pessoa where id=$1 and eh_cedente`, [id])).rows[0];
+    if (!c) return res.status(404).json({ error: 'Cedente não encontrado' });
+    const emp = (await query(`select nome_fantasia, razao_social, cnpj from empresa where oficial = true order by id limit 1`)).rows[0] || {};
+    const titulos = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.situacao,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa, td.descricao as tipo_doc
+         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+        where b.cedente_id = $1 and t.situacao in ('N','P')
+        order by t.dt_vencimento, t.id limit 500`, [id])).rows;
+    const total_aberto = titulos.reduce((a, t) => a + Number(t.valor_titulo || 0), 0);
+    res.json({ cedente: c, empresa: { nome: emp.nome_fantasia || 'Negocial', razao_social: emp.razao_social || '', pix: emp.cnpj || '', cnpj: emp.cnpj || '' }, titulos, total_aberto });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

@@ -945,6 +945,93 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="wrapsc"><table><thead><tr><th>Sacado</th><th>CNPJ/CPF</th><th class="num">Títulos abertos</th><th class="num">Valor em aberto</th><th class="num">Vencido</th></tr></thead><tbody id="rsRows"><tr><td colspan="5" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
+    <div class="screen relrep" id="relrisco">
+      <div class="panel">
+        <div class="big">Relatório de risco</div>
+        <div class="muted" style="margin:4px 0 10px">Exposição em aberto, atraso por faixa e uso do limite, por cedente. Empresa vazia = Negocial + NF.</div>
+        <div class="opbar">
+          <select id="rxEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
+          <input id="rxQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:220px;flex:1" onkeydown="if(event.key==='Enter')rxBuscar()">
+          <select id="rxMostrar"><option value="expostos" selected>Com exposição em aberto</option><option value="vencidos">Só com vencido</option><option value="todos">Todos os cedentes</option></select>
+          <button class="mini" onclick="rxBuscar()">Buscar</button>
+          <button class="mini on" id="rxPdfBtn" onclick="rxPDF()" disabled>Gerar PDF</button>
+        </div>
+        <div class="tot"><div>Cedentes: <b id="rxQtd">—</b></div><div>Em aberto: <b id="rxTotA">—</b></div><div>Vencido: <b id="rxTotV">—</b></div><div>+90 dias: <b id="rxTot90">—</b></div></div>
+        <div class="wrapsc"><table><thead><tr><th>Cedente</th><th>Status</th><th class="num">Limite</th><th class="num">Em aberto</th><th class="num">% limite</th><th class="num">A vencer</th><th class="num">1–30</th><th class="num">31–60</th><th class="num">61–90</th><th class="num">+90</th><th class="num">Sacados</th></tr></thead><tbody id="rxRows"><tr><td colspan="11" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
+      </div>
+    </div>
+    <div class="screen relrep" id="relfin">
+      <div class="panel">
+        <div class="big">Relatório financeiro / caixa</div>
+        <div class="muted" style="margin:4px 0 10px">Uma linha por borderô com cada taxa somada no rodapé. Empresa vazia = Negocial + NF. Período pela data de movimentação.</div>
+        <div class="opbar">
+          <select id="rfEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
+          <input id="rfQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:200px;flex:1" onkeydown="if(event.key==='Enter')rfBuscar()">
+          <span class="perlbl">Mov.: <input type="date" id="rfDe"> a <input type="date" id="rfAte"></span>
+          <button class="mini" onclick="rfBuscar()">Buscar</button>
+          <button class="mini" onclick="document.getElementById('rfDe').value='';document.getElementById('rfAte').value='';document.getElementById('rfQ').value='';rfBuscar()">Limpar</button>
+          <button class="mini on" id="rfPdfBtn" onclick="rfPDF()" disabled>Gerar PDF</button>
+        </div>
+        <div class="tot"><div>Borderôs: <b id="rfQtd">—</b></div><div>Bruto: <b id="rfTB">—</b></div><div>Deságio: <b id="rfTD">—</b></div><div>Ad valorem: <b id="rfTA">—</b></div><div>Despesa: <b id="rfTX">—</b></div><div>Receita: <b id="rfTR">—</b></div></div>
+        <div class="wrapsc" style="overflow:auto"><table style="min-width:900px"><thead><tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th class="num">Tít.</th><th class="num">Bruto</th><th class="num">Deságio</th><th class="num">Ad valorem</th><th class="num">IOF</th><th class="num">Despesa</th><th class="num">Líquido</th></tr></thead><tbody id="rfRows"><tr><td colspan="11" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
+      </div>
+    </div>
+    <div class="screen relrep" id="relagentes">
+      <div class="panel">
+        <div class="big">Agentes e comissões</div>
+        <div class="muted" style="margin:4px 0 10px">Comissão por agente (percentual × volume dos borderôs atribuídos). Módulo básico, pronto para quando você quiser usar — ao atribuir um agente a um borderô, ele passa a somar aqui.</div>
+        <div class="opbar">
+          <select id="ragEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
+          <span class="perlbl">Mov.: <input type="date" id="ragDe"> a <input type="date" id="ragAte"></span>
+          <button class="mini" onclick="ragBuscar()">Buscar</button>
+          <button class="mini on" id="ragPdfBtn" onclick="ragPDF()" disabled>Gerar PDF</button>
+        </div>
+        <div class="tot"><div>Agentes: <b id="ragQtd">—</b></div><div>Volume: <b id="ragTV">—</b></div><div>Comissão: <b id="ragTC">—</b></div></div>
+        <div class="wrapsc"><table><thead><tr><th>Agente</th><th>CNPJ/CPF</th><th class="num">% comissão</th><th class="num">Borderôs</th><th class="num">Volume</th><th class="num">Comissão</th><th>Situação</th></tr></thead><tbody id="ragRows"><tr><td colspan="7" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
+      </div>
+    </div>
+    <div class="screen" id="relcartas">
+      <style>
+      #relcartas .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #relcartas .opbar input,#relcartas .opbar select,#relcartas textarea{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #relcartas .ced-wrap{position:relative;min-width:260px;flex:1}
+      #relcartas .ced-list{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);background:#14141a;border:1px solid var(--line);border-radius:10px;max-height:240px;overflow:auto;display:none}
+      #relcartas .ced-list.open{display:block}#relcartas .ced-list button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:8px 12px;cursor:pointer;font:inherit}
+      #relcartas .ced-list button:hover{background:rgba(245,197,24,.12)}
+      #relcartas .cartbox{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}@media(max-width:820px){#relcartas .cartbox{grid-template-columns:1fr}}
+      #relcartas .cartcard{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:14px}
+      #relcartas .ctit{font-size:13px;color:#9a9aa5;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
+      #relcartas .titrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+      #relcartas .titrow:last-child{border-bottom:0}
+      #relcartas textarea{width:100%;min-height:150px;resize:vertical}
+      </style>
+      <div class="panel">
+        <div class="big">Documentos e cartas</div>
+        <div class="muted" style="margin:4px 0 12px">Modelos prontos: carta de cessão de crédito, confissão de dívida e carta de endosso. Escolha o cedente, revise o texto e gere o PDF (papel timbrado preto/amarelo).</div>
+        <div class="opbar">
+          <select id="dcTipo" onchange="dcTipoMuda()">
+            <option value="cessao">Carta de cessão de crédito</option>
+            <option value="confissao">Confissão de dívida</option>
+            <option value="endosso">Carta de endosso</option>
+          </select>
+          <div class="ced-wrap"><input id="dcCedInput" placeholder="cedente — nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="dcCedList"></div></div>
+          <button class="mini on" id="dcPdfBtn" onclick="dcPDF()" disabled>Gerar PDF</button>
+        </div>
+        <div id="dcCedInfo" class="muted" style="font-size:12px;margin-bottom:10px"></div>
+        <div class="cartbox">
+          <div class="cartcard">
+            <div class="ctit">Texto da carta</div>
+            <div class="muted" style="font-size:11px;margin-bottom:6px">Campos automáticos: {cedente} {cedente_cnpj} {cedente_endereco} {empresa} {empresa_cnpj} {data} {titulos} {total}</div>
+            <textarea id="dcTexto" oninput="dcPrev()"></textarea>
+            <button class="mini" style="margin-top:8px" onclick="dcResetTexto()">Restaurar modelo padrão</button>
+          </div>
+          <div class="cartcard">
+            <div class="ctit" id="dcTitLabel">Títulos (endosso)</div>
+            <div id="dcTitBox" class="muted" style="font-size:13px">Escolha um cedente para listar os títulos em aberto.</div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- INSTRUÇÕES BANCÁRIAS (CNAB) -->
     <div class="screen" id="instrucoes">
@@ -1468,12 +1555,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Cedentes'){openRelCed();} else if(k==='RELATÓRIOS'&&o==='Sacados'){openRelSac();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Cedentes'){openRelCed();} else if(k==='RELATÓRIOS'&&o==='Sacados'){openRelSac();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / caixa'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -2115,6 +2202,199 @@ function rsPDF(){if(!RS.rows.length)return;
     rowsHtml:rows,
     footHtml:'<tfoot><tr><td colspan="3">Totais</td><td style="text-align:right">'+relMoedaP(RS.resumo.valor_aberto)+'</td><td style="text-align:right">'+relMoedaP(RS.resumo.valor_vencido)+'</td></tr></tfoot>'});
 }
+function relTrunc(s,n){s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s;}
+
+// ----- Risco -----
+var RX={rows:[],resumo:null};
+function openRelRisco(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relrisco').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});rxBuscar();}
+function rxPct(c){var l=Number(c.limite)||0;if(l<=0)return null;return (Number(c.em_aberto)||0)/l*100;}
+function rxBuscar(){
+  var p=new URLSearchParams();var emp=document.getElementById('rxEmp').value;if(emp)p.set('empresa',emp);
+  var q=document.getElementById('rxQ').value.trim();if(q)p.set('q',q);p.set('mostrar',document.getElementById('rxMostrar').value);
+  var tb=document.getElementById('rxRows');tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Buscando…</td></tr>';
+  fetch('/api/operacoes/relatorios/risco?'+p.toString()).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}RX.rows=d.cedentes||[];RX.resumo=d.resumo||{};
+    document.getElementById('rxQtd').textContent=(RX.resumo.qtd||0).toLocaleString('pt-BR')+(RX.resumo.truncado?' (3000)':'');
+    document.getElementById('rxTotA').textContent='R$ '+fmtM(RX.resumo.em_aberto);document.getElementById('rxTotV').textContent='R$ '+fmtM(RX.resumo.vencido);
+    document.getElementById('rxTot90').textContent='R$ '+fmtM(RX.resumo.d90);
+    document.getElementById('rxPdfBtn').disabled=!RX.rows.length;
+    if(!RX.rows.length){tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Nenhum cedente com esses filtros.</td></tr>';return;}
+    tb.innerHTML=RX.rows.map(function(c){var pct=rxPct(c);var pctTxt=pct==null?'<span class="muted">—</span>':(pct>100?'<b style="color:#e8a0a0">'+pct.toFixed(0)+'%</b>':pct.toFixed(0)+'%');
+      var vcol=Number(c.vencido)>0?' style="color:#e8a0a0"':'';
+      return '<tr><td>'+esc(c.nome||'—')+'</td><td>'+esc(c.status_label)+(c.restricao?' <span class="muted">· '+esc(c.restricao)+'</span>':'')+'</td>'+
+        '<td class="num">'+(Number(c.limite)>0?fmtM(c.limite):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(c.em_aberto)+'</td><td class="num">'+pctTxt+'</td>'+
+        '<td class="num">'+fmtM(c.a_vencer)+'</td><td class="num"'+vcol+'>'+fmtM(c.d1_30)+'</td><td class="num"'+vcol+'>'+fmtM(c.d31_60)+'</td><td class="num"'+vcol+'>'+fmtM(c.d61_90)+'</td><td class="num"'+vcol+'>'+fmtM(c.d90)+'</td>'+
+        '<td class="num">'+esc(c.qtd_sacados||0)+'</td></tr>';}).join('');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function rxPDF(){if(!RX.rows.length)return;
+  var rows=RX.rows.map(function(c){var pct=rxPct(c);return '<tr><td>'+esc(c.nome||'—')+'</td><td>'+esc(c.status_label)+(c.restricao?' · '+esc(c.restricao):'')+'</td><td style="text-align:right">'+(Number(c.limite)>0?relMoedaP(c.limite):'—')+'</td><td style="text-align:right">'+relMoedaP(c.em_aberto)+'</td><td style="text-align:right">'+(pct==null?'—':pct.toFixed(0)+'%')+'</td><td style="text-align:right">'+relMoedaP(c.a_vencer)+'</td><td style="text-align:right">'+relMoedaP(c.d1_30)+'</td><td style="text-align:right">'+relMoedaP(c.d31_60)+'</td><td style="text-align:right">'+relMoedaP(c.d61_90)+'</td><td style="text-align:right">'+relMoedaP(c.d90)+'</td><td style="text-align:right">'+esc(c.qtd_sacados||0)+'</td></tr>';}).join('');
+  relPDF({titulo:'Relatório de risco',landscape:true,
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rxEmp'))+' · <b>'+RX.rows.length+'</b> cedente(s) · em aberto '+relMoedaP(RX.resumo.em_aberto)+' · vencido '+relMoedaP(RX.resumo.vencido)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    headHtml:'<tr><th>Cedente</th><th>Status</th><th style="text-align:right">Limite</th><th style="text-align:right">Em aberto</th><th style="text-align:right">% lim.</th><th style="text-align:right">A vencer</th><th style="text-align:right">1–30</th><th style="text-align:right">31–60</th><th style="text-align:right">61–90</th><th style="text-align:right">+90</th><th style="text-align:right">Sac.</th></tr>',
+    rowsHtml:rows,
+    footHtml:'<tfoot><tr><td colspan="3">Totais</td><td style="text-align:right">'+relMoedaP(RX.resumo.em_aberto)+'</td><td></td><td></td><td style="text-align:right">'+relMoedaP(RX.resumo.d1_30)+'</td><td style="text-align:right">'+relMoedaP(RX.resumo.d31_60)+'</td><td style="text-align:right">'+relMoedaP(RX.resumo.d61_90)+'</td><td style="text-align:right">'+relMoedaP(RX.resumo.d90)+'</td><td></td></tr></tfoot>'});
+}
+
+// ----- Financeiro / caixa -----
+var RF={rows:[],resumo:null};
+function openRelFin(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfin').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});rfBuscar();}
+function rfBuscar(){
+  var p=new URLSearchParams();var emp=document.getElementById('rfEmp').value;if(emp)p.set('empresa',emp);
+  var q=document.getElementById('rfQ').value.trim();if(q)p.set('q',q);
+  var de=document.getElementById('rfDe').value;if(de)p.set('de',de);var ate=document.getElementById('rfAte').value;if(ate)p.set('ate',ate);
+  var tb=document.getElementById('rfRows');tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Buscando…</td></tr>';
+  fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};
+    document.getElementById('rfQtd').textContent=(RF.resumo.qtd||0).toLocaleString('pt-BR')+(RF.resumo.truncado?' (3000)':'');
+    document.getElementById('rfTB').textContent='R$ '+fmtM(RF.resumo.bruto);document.getElementById('rfTD').textContent='R$ '+fmtM(RF.resumo.desagio);
+    document.getElementById('rfTA').textContent='R$ '+fmtM(RF.resumo.advalorem);document.getElementById('rfTX').textContent='R$ '+fmtM(RF.resumo.despesa);
+    document.getElementById('rfTR').textContent='R$ '+fmtM(RF.resumo.receita);
+    document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
+    if(!RF.rows.length){tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Nenhum borderô no período.</td></tr>';return;}
+    tb.innerHTML=RF.rows.map(function(b){return '<tr><td>'+fmtD(b.dt_movimentacao)+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',26))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>';}).join('');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function rfPDF(){if(!RF.rows.length)return;
+  var de=document.getElementById('rfDe').value,ate=document.getElementById('rfAte').value;
+  var periodo=(de||ate)?('mov. '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
+  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',30))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>';}).join('');
+  var r=RF.resumo;
+  relPDF({titulo:'Relatório financeiro / caixa',landscape:true,
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>'+RF.rows.length+'</b> borderô(s) · receita (deságio+ad valorem+despesa) '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad valorem</th><th style="text-align:right">IOF</th><th style="text-align:right">Despesa</th><th style="text-align:right">Líquido</th></tr>',
+    rowsHtml:rows,
+    footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td><td style="text-align:right">'+relMoedaP(r.bruto)+'</td><td style="text-align:right">'+relMoedaP(r.desagio)+'</td><td style="text-align:right">'+relMoedaP(r.advalorem)+'</td><td style="text-align:right">'+relMoedaP(r.iof)+'</td><td style="text-align:right">'+relMoedaP(r.despesa)+'</td><td style="text-align:right">'+relMoedaP(r.liquido)+'</td></tr></tfoot>'});
+}
+
+// ----- Agentes e comissões -----
+var RAG={rows:[],resumo:null};
+function openRelAgentes(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relagentes').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});ragBuscar();}
+function ragBuscar(){
+  var p=new URLSearchParams();var emp=document.getElementById('ragEmp').value;if(emp)p.set('empresa',emp);
+  var de=document.getElementById('ragDe').value;if(de)p.set('de',de);var ate=document.getElementById('ragAte').value;if(ate)p.set('ate',ate);
+  var tb=document.getElementById('ragRows');tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Buscando…</td></tr>';
+  fetch('/api/operacoes/relatorios/agentes?'+p.toString()).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}RAG.rows=d.agentes||[];RAG.resumo=d.resumo||{};
+    document.getElementById('ragQtd').textContent=(RAG.resumo.qtd||0).toLocaleString('pt-BR');
+    document.getElementById('ragTV').textContent='R$ '+fmtM(RAG.resumo.volume);document.getElementById('ragTC').textContent='R$ '+fmtM(RAG.resumo.comissao);
+    document.getElementById('ragPdfBtn').disabled=!RAG.rows.length;
+    if(!RAG.rows.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhum agente cadastrado ainda. Quando você quiser usar comissões, é só cadastrar os agentes e atribuí-los aos borderôs — o relatório passa a somar aqui.</td></tr>';return;}
+    tb.innerHTML=RAG.rows.map(function(a){return '<tr><td>'+esc(a.nome||'—')+'</td><td>'+esc(a.cpf_cnpj||'—')+'</td><td class="num">'+fmtM(a.perc_comissao)+'%</td><td class="num">'+esc(a.qtd_borderos||0)+'</td><td class="num">'+fmtM(a.volume)+'</td><td class="num">'+fmtM(a.comissao)+'</td><td>'+(a.ativo?'<span class="tag">ativo</span>':'<span class="muted">inativo</span>')+'</td></tr>';}).join('');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function ragPDF(){if(!RAG.rows.length)return;
+  var rows=RAG.rows.map(function(a){return '<tr><td>'+esc(a.nome||'—')+'</td><td>'+esc(a.cpf_cnpj||'—')+'</td><td style="text-align:right">'+fmtM(a.perc_comissao)+'%</td><td style="text-align:right">'+esc(a.qtd_borderos||0)+'</td><td style="text-align:right">'+relMoedaP(a.volume)+'</td><td style="text-align:right">'+relMoedaP(a.comissao)+'</td><td>'+(a.ativo?'ativo':'inativo')+'</td></tr>';}).join('');
+  relPDF({titulo:'Agentes e comissões',landscape:true,
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('ragEmp'))+' · <b>'+RAG.rows.length+'</b> agente(s) · volume '+relMoedaP(RAG.resumo.volume)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    headHtml:'<tr><th>Agente</th><th>CNPJ/CPF</th><th style="text-align:right">% com.</th><th style="text-align:right">Borderôs</th><th style="text-align:right">Volume</th><th style="text-align:right">Comissão</th><th>Situação</th></tr>',
+    rowsHtml:rows,
+    footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+relMoedaP(RAG.resumo.volume)+'</td><td style="text-align:right">'+relMoedaP(RAG.resumo.comissao)+'</td><td></td></tr></tfoot>'});
+}
+
+// ----- Documentos e cartas (cessão / confissão / endosso) -----
+var DC={sel:null,dados:null,titSel:{},editado:{}};
+var DC_MODELOS={
+  cessao:'Pelo presente instrumento particular de CESSÃO DE CRÉDITOS, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco} (CEDENTE), cede e transfere a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj} (CESSIONÁRIA), em caráter irrevogável e irretratável, a totalidade dos direitos creditórios representados pelos títulos abaixo, com todos os seus acessórios e garantias:\n\n{titulos}\n\nTotal cedido: {total}\n\nO(a) CEDENTE declara que os créditos ora cedidos são líquidos, certos e de sua legítima titularidade, respondendo pela existência e legitimidade do crédito.\n\n{data}',
+  confissao:'Pelo presente instrumento, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, declara e CONFESSA dever a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, a importância de {total}, referente às operações e títulos abaixo relacionados:\n\n{titulos}\n\nO(a) devedor(a) reconhece a dívida acima como líquida, certa e exigível, comprometendo-se a liquidá-la nos termos ajustados entre as partes.\n\n{data}',
+  endosso:'{empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, na qualidade de endossatária, declara haver recebido por ENDOSSO de {cedente}, CNPJ/CPF {cedente_cnpj}, com endereço em {cedente_endereco}, os títulos abaixo relacionados, passando a deter a titularidade dos respectivos créditos:\n\n{titulos}\n\nTotal: {total}\n\n{data}'
+};
+var DC_TITULOS={cessao:'Carta de cessão de crédito',confissao:'Confissão de dívida',endosso:'Carta de endosso'};
+function openRelCartas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  DC.sel=null;DC.dados=null;DC.titSel={};DC.editado={};
+  document.getElementById('dcCedInput').value='';document.getElementById('dcCedInfo').textContent='';
+  document.getElementById('dcPdfBtn').disabled=true;document.getElementById('dcTitBox').innerHTML='Escolha um cedente para listar os títulos em aberto.';
+  dcResetTexto();dcTipoMuda();
+}
+function dcTipo(){return document.getElementById('dcTipo').value;}
+function dcResetTexto(){document.getElementById('dcTexto').value=DC_MODELOS[dcTipo()];DC.editado[dcTipo()]=false;}
+function dcTipoMuda(){
+  document.getElementById('dcTitLabel').textContent='Títulos ('+({cessao:'cessão',confissao:'dívida',endosso:'endosso'}[dcTipo()])+')';
+  if(!DC.editado[dcTipo()])document.getElementById('dcTexto').value=DC_MODELOS[dcTipo()];else document.getElementById('dcTexto').value=DC.editado[dcTipo()];
+}
+(function(){var tm=null,inp=document.getElementById('dcCedInput');if(!inp)return;
+  inp.addEventListener('input',function(){DC.sel=null;document.getElementById('dcPdfBtn').disabled=true;clearTimeout(tm);
+    var q=inp.value.trim();var list=document.getElementById('dcCedList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo=cedente&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+        b.onclick=function(){inp.value=c.nome;DC.sel={id:c.id};list.classList.remove('open');dcCarrega();};list.appendChild(b);});
+      list.classList.add('open');}).catch(function(){});},250);
+  });
+  document.addEventListener('click',function(e){if(!e.target.closest('#relcartas .ced-wrap')){document.getElementById('dcCedList').classList.remove('open');}});
+})();
+function dcCarrega(){
+  if(!DC.sel)return;
+  document.getElementById('dcTitBox').innerHTML='<span class="muted">Carregando…</span>';
+  fetch('/api/operacoes/relatorios/carta-dados/'+DC.sel.id).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}DC.dados=d;DC.titSel={};(d.titulos||[]).forEach(function(t){DC.titSel[t.id]=true;});
+    document.getElementById('dcCedInfo').innerHTML='<b>'+esc(d.cedente.nome)+'</b>'+(d.cedente.cpf_cnpj?' · '+esc(d.cedente.cpf_cnpj):'')+' · '+(d.titulos.length)+' título(s) em aberto · total R$ '+fmtM(d.total_aberto);
+    dcRenderTit();document.getElementById('dcPdfBtn').disabled=false;
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function dcRenderTit(){
+  var box=document.getElementById('dcTitBox');var ts=(DC.dados&&DC.dados.titulos)||[];
+  if(!ts.length){box.innerHTML='<span class="muted">Este cedente não tem títulos em aberto. A carta será gerada sem lista de títulos.</span>';return;}
+  var head='<div style="display:flex;gap:10px;margin-bottom:6px"><button class="mini" onclick="dcTodos(true)">Marcar todos</button><button class="mini" onclick="dcTodos(false)">Desmarcar</button></div>';
+  box.innerHTML=head+ts.map(function(t){var ck=DC.titSel[t.id]?'checked':'';return '<div class="titrow"><label class="ck"><input type="checkbox" '+ck+' onchange="dcToggle('+t.id+')"> <span>'+esc(t.tipo_doc||'Título')+' nº '+esc(t.numero_doc||'—')+' · '+esc(t.sacado||'—')+' · venc. '+fmtD(t.dt_vencimento)+' · R$ '+fmtM(t.valor_titulo)+'</span></label></div>';}).join('');
+}
+function dcTodos(v){var ts=(DC.dados&&DC.dados.titulos)||[];ts.forEach(function(t){DC.titSel[t.id]=v;});dcRenderTit();}
+function dcToggle(id){DC.titSel[id]=!DC.titSel[id];}
+function dcPrev(){DC.editado[dcTipo()]=document.getElementById('dcTexto').value;}
+function dcTitSelList(){var ts=(DC.dados&&DC.dados.titulos)||[];return ts.filter(function(t){return DC.titSel[t.id];});}
+function dcMensagem(){
+  var d=DC.dados;if(!d)return document.getElementById('dcTexto').value;
+  var sel=dcTitSelList();
+  var listaT=sel.length?sel.map(function(t){return 'Título '+(t.tipo_doc||'')+' nº '+(t.numero_doc||'—')+' — sacado '+(t.sacado||'—')+' — venc. '+fmtD(t.dt_vencimento)+' — R$ '+fmtM(t.valor_titulo);}).join('\n'):'(nenhum título selecionado)';
+  var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
+  var ender=[d.cedente.endereco,d.cedente.cidade&&(d.cedente.cidade+(d.cedente.uf?'/'+d.cedente.uf:''))].filter(Boolean).join(', ')||'—';
+  var txt=document.getElementById('dcTexto').value;
+  return txt.replace(/{cedente}/g,d.cedente.nome||'')
+    .replace(/{cedente_cnpj}/g,d.cedente.cpf_cnpj||'—')
+    .replace(/{cedente_endereco}/g,ender)
+    .replace(/{empresa}/g,d.empresa.razao_social||d.empresa.nome||'')
+    .replace(/{empresa_cnpj}/g,d.empresa.cnpj||'')
+    .replace(/{data}/g,dcDataExtenso())
+    .replace(/{titulos}/g,listaT)
+    .replace(/{total}/g,'R$ '+fmtM(total));
+}
+function dcDataExtenso(){var cidade=(DC.dados&&DC.dados.cedente&&DC.dados.cedente.cidade)||'Salvador';var d=new Date();return cidade+', '+d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear()+'.';}
+function dcPDF(){
+  if(!DC.dados){toast('Escolha um cedente');return;}
+  var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  var corpo=esc(dcMensagem()).replace(/\n/g,'<br>');
+  var emp=esc(DC.dados.empresa.razao_social||DC.dados.empresa.nome||'');
+  var ced=esc(DC.dados.cedente.nome||'');
+  var assina=NEG_USER&&NEG_USER.nome?esc(NEG_USER.nome):emp;
+  var tag=DC_TITULOS[dcTipo()];
+  var pix=DC.dados.empresa.pix?('PIX '+esc(DC.dados.empresa.pix)):'';
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(tag)+' — '+ced+'</title>'+
+    '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}'+
+    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:13px;line-height:1.7;margin:0;background:#fff;padding:14mm}'+
+    '.frame{border:3px solid #F5C518;padding:6px}.inner{border:1px solid #0f0f0f;padding:30px 34px 26px}'+
+    '.hd{background:#0f0f0f;border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:12px}'+
+    '.hd .nm{font-size:22px;font-weight:800;color:#F5C518;letter-spacing:.3px}'+
+    '.hd .tg{margin-left:auto;color:#F5C518;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;opacity:.9}'+
+    '.rule{height:3px;background:#F5C518;margin:18px 0 20px;border-radius:2px}.bd{white-space:normal}'+
+    '.sig{margin-top:46px;display:flex;gap:40px;justify-content:space-between}'+
+    '.sig .s{flex:1;text-align:center;border-top:1px solid #0f0f0f;padding-top:6px;font-size:12px}'+
+    '.ft{margin-top:26px;border-top:1px solid #0f0f0f;padding-top:10px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#333}'+
+    '.ft .dot{width:9px;height:9px;background:#F5C518;border:1px solid #0f0f0f;border-radius:2px;flex:none}.ft b{color:#0f0f0f}'+
+    '.btn{display:block;width:260px;margin:18px auto 24px;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
+    '@media print{.btn{display:none}body{background:#fff}}</style></head><body>'+
+    '<div class="frame"><div class="inner">'+
+      '<div class="hd">'+
+        '<svg viewBox="0 0 32 32" width="30" height="30"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>'+
+        '<div class="nm">'+emp+'</div><div class="tg">'+esc(tag)+'</div>'+
+      '</div><div class="rule"></div>'+
+      '<div class="bd">'+corpo+'</div>'+
+      '<div class="sig"><div class="s">'+ced+'<br><span style="color:#666">Cedente</span></div><div class="s">'+assina+'<br><span style="color:#666">'+emp+'</span></div></div>'+
+      '<div class="ft"><span class="dot"></span><span><b>'+emp+'</b>'+(pix?' &nbsp;·&nbsp; '+pix:'')+'</span></div>'+
+    '</div></div>'+
+    '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
+  w.document.write(html);w.document.close();
+}
+
 var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
   document.getElementById('pmEmp').value=currentEmp;
