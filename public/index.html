@@ -848,6 +848,49 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div id="cvBody"></div>
     </div>
 
+    <!-- INSTRUÇÕES BANCÁRIAS (CNAB) -->
+    <div class="screen" id="instrucoes">
+      <style>
+      #instrucoes .wrapsc{max-height:calc(100vh - 430px);min-height:160px;margin-bottom:18px;overflow:auto}
+      #instrucoes table{width:100%;border-collapse:collapse}#instrucoes th,#instrucoes td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
+      #instrucoes th{color:#9a9aa5;font-weight:600}#instrucoes .muted{color:#9a9aa5}#instrucoes .num{text-align:right}
+      #instrucoes .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #instrucoes .opbar input,#instrucoes .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #instrucoes .st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
+      #instrucoes .st.P{color:#e8c07a;border-color:#6a5a3a}#instrucoes .st.E{color:#8fd08f;border-color:#3a5a3a}#instrucoes .st.C{color:#9a9aa5}
+      #instrucoes .acdd{position:absolute;z-index:30;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:260px;overflow:auto;min-width:360px;display:none}
+      #instrucoes .acdd.open{display:block}#instrucoes .acdd button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--soft);padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+      #instrucoes .acdd button:hover{background:rgba(245,197,24,.12)}
+      </style>
+      <div class="panel">
+        <div class="big">Instruções bancárias</div>
+        <div class="muted" style="margin:4px 0 10px">Instruções enviadas ao banco sobre boletos já registrados (baixa, alteração de vencimento, abatimento, protesto…). Baixas, prorrogações e recompras geram instrução automática. As pendentes entram na próxima Remessa (CNAB).</div>
+        <div class="opbar" style="position:relative">
+          <button class="mini on" onclick="instrNova()">+ Nova instrução manual</button>
+          <select id="inFiltro" onchange="instrLista()"><option value="P">Pendentes</option><option value="E">Enviadas</option><option value="C">Canceladas</option><option value="">Todas</option></select>
+          <span class="muted" id="inCount"></span>
+        </div>
+        <div class="wrapsc"><table><thead><tr><th>Criada</th><th>Ocorrência</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Detalhe</th><th>Origem</th><th>Status</th><th></th></tr></thead><tbody id="inRows"></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- MODAL: nova instrução bancária -->
+    <div class="modal" id="instrModal"><div class="sheet" style="max-width:520px">
+      <div class="mh"><div><div class="nm2">Nova instrução bancária</div><div class="rl">Boleto já registrado no banco</div></div><button class="x" data-close>×</button></div>
+      <div class="mbody">
+        <div class="field" style="position:relative"><label>Título (nº doc, sacado ou nosso número)</label>
+          <input id="imTitInput" placeholder="buscar título com boleto…" autocomplete="off">
+          <div class="acdd" id="imTitList" style="position:absolute;left:0;right:0"></div>
+          <div class="muted" id="imTitSel" style="margin-top:4px"></div>
+        </div>
+        <div class="field"><label>Ocorrência</label><select id="imOcor" onchange="instrOcorCampos()"></select></div>
+        <div class="field" id="imDataWrap" style="display:none"><label>Nova data de vencimento</label><input type="date" id="imData"></div>
+        <div class="field" id="imValorWrap" style="display:none"><label>Valor do abatimento (R$)</label><input type="number" step="0.01" id="imValor"></div>
+        <div class="field"><label>Observação (opcional)</label><input id="imObs" placeholder="observação interna"></div>
+        <button class="btnmain" style="width:100%;margin-top:6px" onclick="instrSalvar()">Lançar instrução</button>
+      </div>
+    </div></div>
+
     <!-- EMISSÃO DE BOLETOS (Bradesco) -->
     <div class="screen" id="boletos">
       <style>
@@ -909,8 +952,15 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="cvbtn2" id="blCepTodosBtn" onclick="blCepLote('todos')" style="border-color:#8bd0e0;color:#8bd0e0">Preencher CEP de TODOS os sacados (Receita)</button>
         </div>
         <div class="blbar"><div id="blRemResumo">—</div><button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
+        <h3 style="font-size:14px;margin:0 0 8px">Novos títulos a registrar</h3>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
           <table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th></tr></thead><tbody id="blRemRows"><tr><td colspan="6" class="muted" style="padding:16px">Carregando…</td></tr></tbody></table>
+        </div>
+        <div id="blInstrWrap" style="display:none">
+          <h3 style="font-size:14px;margin:0 0 8px">Instruções ao banco <span class="muted" id="blInstrCnt"></span> <button class="avlink" onclick="blInstrMarcar(true)">marcar todas</button> · <button class="avlink" onclick="blInstrMarcar(false)">nenhuma</button></h3>
+          <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
+            <table><thead><tr><th style="width:28px"></th><th>Instrução</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Detalhe</th><th>Origem</th></tr></thead><tbody id="blInstrRows"></tbody></table>
+          </div>
         </div>
         <h3 style="font-size:14px;margin:0 0 8px">Remessas geradas</h3>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px">
@@ -1320,12 +1370,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -2359,8 +2409,13 @@ function blRemPrevia(){
     }).join('');}
     var sc=(d.sem_cep||[]);
     blCepPendentes();
+    // instruções pendentes (baixa, prorrogação, abatimento, protesto...)
+    BL.instr=d.instrucoes||[];BL.instrSel={};BL.instr.forEach(function(i){BL.instrSel[i.id]=true;});
+    blInstrRender();
+    var nInstr=BL.instr.length;
     var aviso=sc.length?' &nbsp;·&nbsp; <span style="color:#e8a047">⚠ '+sc.length+' sem CEP (não entram na remessa)</span>':'';
-    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) pronto(s) · R$ '+blMoeda(d.total)+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
+    var avInstr=nInstr?' &nbsp;·&nbsp; <b style="color:#8bd0e0">'+nInstr+'</b> instrução(ões) ao banco':'';
+    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) novo(s) · R$ '+blMoeda(d.total)+avInstr+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
     var tbl=document.getElementById('blRemRows');
     if(sc.length){
       tbl.innerHTML+='<tr class="grp"><td colspan="6"><b style="color:#e8a047">Sem CEP — preencha no cadastro do sacado (botão Receita) para enviar ao banco</b></td></tr>'+
@@ -2402,15 +2457,36 @@ function blCepLote(escopo){
   }
   passo();
 }
+function blInstrDet(i){
+  if(i.ocorrencia==='06')return 'novo venc. '+blData(i.nova_data);
+  if(i.ocorrencia==='04')return 'R$ '+blMoeda(i.valor);
+  return '—';
+}
+function blInstrRender(){
+  var wrap=document.getElementById('blInstrWrap');var tb=document.getElementById('blInstrRows');
+  if(!BL.instr||!BL.instr.length){wrap.style.display='none';tb.innerHTML='';document.getElementById('blInstrCnt').textContent='';return;}
+  wrap.style.display='';
+  var nSel=BL.instr.filter(function(i){return BL.instrSel[i.id];}).length;
+  document.getElementById('blInstrCnt').textContent='('+nSel+' de '+BL.instr.length+' marcada(s))';
+  tb.innerHTML=BL.instr.map(function(i){var ck=BL.instrSel[i.id]?'checked':'';
+    return '<tr><td><input type="checkbox" '+ck+' onchange="blInstrToggle('+i.id+')"></td>'+
+      '<td><b>'+esc(i.ocorrencia)+'</b> '+esc(i.descricao||'')+'</td><td>'+esc(i.numero_doc||'—')+'</td>'+
+      '<td>'+esc(i.sacado||'—')+'</td><td>'+esc(i.nosso_numero||'—')+'</td><td>'+esc(blInstrDet(i))+'</td>'+
+      '<td class="muted">'+esc(i.origem||'')+'</td></tr>';}).join('');
+}
+function blInstrToggle(id){BL.instrSel[id]=!BL.instrSel[id];blInstrRender();}
+function blInstrMarcar(v){(BL.instr||[]).forEach(function(i){BL.instrSel[i.id]=v;});blInstrRender();}
 function blRemGerar(){
-  if(!BL.rem||!BL.rem.length){toast('Nenhum boleto pendente de remessa');return;}
+  var nBol=(BL.rem||[]).length;
+  var instrIds=(BL.instr||[]).filter(function(i){return BL.instrSel[i.id];}).map(function(i){return i.id;});
+  if(!nBol&&!instrIds.length){toast('Nada marcado para a remessa (sem boletos novos nem instruções)');return;}
   var btn=event&&event.target;if(btn){btn.disabled=true;btn.textContent='Gerando…';}
-  apiPatch('/api/cobranca/boletos/remessa/gerar',{},'POST').then(function(r){
+  apiPatch('/api/cobranca/boletos/remessa/gerar',{instrucao_ids:instrIds},'POST').then(function(r){
     if(btn){btn.disabled=false;btn.textContent='Gerar remessa e baixar arquivo';}
     if(r.error){toast('Erro: '+r.error);return;}
     var blob=new Blob([r.conteudo],{type:'text/plain'});
     var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.arquivo_nome;document.body.appendChild(a);a.click();a.remove();
-    toast('Remessa '+r.sequencia+' gerada: '+r.qtd+' boleto(s)');
+    toast('Remessa '+r.sequencia+' gerada: '+r.qtd+' boleto(s)'+(r.instrucoes?' + '+r.instrucoes+' instrução(ões)':''));
     blRemPrevia();blRemHist();
   }).catch(function(e){if(btn){btn.disabled=false;btn.textContent='Gerar remessa e baixar arquivo';}toast('Falha: '+e.message);});
 }
@@ -2423,6 +2499,80 @@ function blRemHist(){
       '<td>'+esc(x.criado_por||'—')+'</td><td>'+blData(x.criado_em)+'</td></tr>';}).join('');
   }).catch(function(){});
 }
+// ===== INSTRUÇÕES BANCÁRIAS =====
+var IN={ocor:[],titSel:null};
+function openInstrucoes(){
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
+  document.getElementById('instrucoes').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  if(!IN.ocor.length){fetch('/api/cobranca/instrucoes/ocorrencias').then(function(r){return r.json();}).then(function(d){IN.ocor=d.ocorrencias||[];}).catch(function(){});}
+  instrLista();
+}
+function instrDet(i){
+  if(i.ocorrencia==='06')return 'novo venc. '+blData(i.nova_data);
+  if(i.ocorrencia==='04')return 'R$ '+blMoeda(i.valor);
+  return '—';
+}
+function instrLista(){
+  var st=document.getElementById('inFiltro').value;
+  fetch('/api/cobranca/instrucoes'+(st?'?status='+st:'')).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var tb=document.getElementById('inRows');var arr=d.instrucoes||[];
+    document.getElementById('inCount').textContent=arr.length+' instrução(ões)';
+    if(!arr.length){tb.innerHTML='<tr><td colspan="9" class="muted" style="padding:16px">Nenhuma instrução.</td></tr>';return;}
+    tb.innerHTML=arr.map(function(i){
+      var stL={P:'Pendente',E:'Enviada',C:'Cancelada'}[i.status]||i.status;
+      var acao=i.status==='P'?'<button class="mini" onclick="instrCancelar('+i.id+')">Cancelar</button>':'';
+      return '<tr><td>'+blData(i.dt_criacao)+'</td><td><b>'+esc(i.ocorrencia)+'</b> '+esc(i.descricao||'')+'</td>'+
+        '<td>'+esc(i.numero_doc||'—')+'</td><td>'+esc(i.sacado||'—')+'</td><td>'+esc(i.nosso_numero||'—')+'</td>'+
+        '<td>'+esc(instrDet(i))+'</td><td class="muted">'+esc(i.origem||'')+(i.obs?' · '+esc(i.obs):'')+'</td>'+
+        '<td><span class="st '+esc(i.status)+'">'+stL+'</span>'+(i.status==='E'&&i.remessa_id?' <span class="muted">rem.'+esc(i.remessa_id)+'</span>':'')+'</td>'+
+        '<td>'+acao+'</td></tr>';
+    }).join('');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function instrNova(){
+  IN.titSel=null;
+  document.getElementById('imTitInput').value='';document.getElementById('imTitSel').textContent='';
+  document.getElementById('imTitList').classList.remove('open');
+  document.getElementById('imObs').value='';document.getElementById('imData').value='';document.getElementById('imValor').value='';
+  var sel=document.getElementById('imOcor');sel.innerHTML=IN.ocor.map(function(o){return '<option value="'+o.codigo+'">'+esc(o.codigo+' — '+o.nome)+'</option>';}).join('');
+  instrOcorCampos();
+  openModal('instrModal');
+}
+function instrOcorCampos(){
+  var c=document.getElementById('imOcor').value;
+  document.getElementById('imDataWrap').style.display=(c==='06')?'':'none';
+  document.getElementById('imValorWrap').style.display=(c==='04')?'':'none';
+}
+(function(){var tm=null,inp=document.getElementById('imTitInput');if(!inp)return;
+  inp.addEventListener('input',function(){IN.titSel=null;document.getElementById('imTitSel').textContent='';clearTimeout(tm);
+    var q=inp.value.trim();var list=document.getElementById('imTitList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cobranca/instrucoes/titulos?q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.titulos||[]).forEach(function(t){var b=document.createElement('button');
+        b.textContent='nº '+(t.numero_doc||'—')+' · '+(t.sacado||'')+' · NN '+t.nosso_numero+' · venc '+blData(t.dt_vencimento);
+        b.onclick=function(){IN.titSel=t;inp.value='nº '+(t.numero_doc||'—')+' — '+(t.sacado||'');list.classList.remove('open');
+          document.getElementById('imTitSel').textContent='Borderô '+(t.bordero_numero||'—')+' · nosso número '+t.nosso_numero+' · R$ '+blMoeda(t.valor);};
+        list.appendChild(b);});
+      list.classList.add('open');}).catch(function(){});},250);
+  });
+})();
+function instrSalvar(){
+  if(!IN.titSel){toast('Escolha o título');return;}
+  var c=document.getElementById('imOcor').value;
+  var body={titulo_id:IN.titSel.id,ocorrencia:c,obs:document.getElementById('imObs').value||null};
+  if(c==='06'){body.nova_data=document.getElementById('imData').value;if(!body.nova_data){toast('Informe a nova data');return;}}
+  if(c==='04'){body.valor=document.getElementById('imValor').value;if(!(Number(body.valor)>0)){toast('Informe o valor');return;}}
+  apiPatch('/api/cobranca/instrucoes',body,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Instrução lançada');instrLista();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function instrCancelar(id){
+  apiPatch('/api/cobranca/instrucoes/'+id+'/cancelar',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Instrução cancelada');instrLista();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+
 // ---- Retorno CNAB ----
 function blRetAcaoTag(a){
   var m={liquidar:['Liquidar','#5ec98b'],baixar:['Baixar','#5ec98b'],ja_baixado:['Já baixado','var(--muted)'],

@@ -72,9 +72,10 @@ function detalhe(cfg, t, seq) {
   r += ' ';                                   // 105 indicador de rateio
   r += '0';                                   // 106 endereçamento aviso débito
   r += '00';                                  // 107-108 qtd pagamentos
-  r += '01';                                  // 109-110 ocorrência (01 = entrada/remessa)
+  const ocor = /^\d{2}$/.test(t.ocorrencia || '') ? t.ocorrencia : '01';
+  r += ocor;                                  // 109-110 ocorrência (01 entrada; 02 baixa; 04 abat.; 06 alt.venc.; 09 protesto; 18 sustar)
   r += alpha(t.numero_doc || t.id, 10);       // 111-120 nº do documento
-  r += ddmmaa(t.dt_vencimento);               // 121-126 vencimento
+  r += ddmmaa((ocor === '06' && t.nova_data) ? t.nova_data : t.dt_vencimento); // 121-126 vencimento (nova data na alteração 06)
   r += cent(t.valor_boleto);                  // 127-139 valor do título
   r += '000';                                 // 140-142 banco encarregado
   r += '00000';                               // 143-147 agência depositária
@@ -87,7 +88,7 @@ function detalhe(cfg, t, seq) {
   r += '000000';                              // 174-179 data limite desconto
   r += num(0, 13);                            // 180-192 valor do desconto
   r += num(0, 13);                            // 193-205 valor do IOF
-  r += num(0, 13);                            // 206-218 valor do abatimento
+  r += (ocor === '04' && t.valor_abatimento) ? cent(t.valor_abatimento) : num(0, 13); // 206-218 valor do abatimento (concessão 04)
   r += pf ? '01' : '02';                      // 219-220 tipo de inscrição do pagador
   r += num(doc, 14);                          // 221-234 CPF/CNPJ do pagador
   r += alpha(t.sacado, 40);                   // 235-274 nome do pagador

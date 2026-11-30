@@ -5,6 +5,7 @@ const express = require('express');
 const { query, pool } = require('../db');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const bb = require('../boleto_bradesco');
+const { OCORRENCIAS, criarInstrucao } = require('../instrucoes');
 const router = express.Router();
 
 const MODELO_CHAVE = 'cobranca_vencidos_modelo';
@@ -184,7 +185,19 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
     const prontos = [], semCep = [];
     rows.forEach(t => { const o = { ...t, cep: cepDoSacado(t) }; delete o.sacado_endereco; (o.cep ? prontos : semCep).push(o); });
     const total = prontos.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
-    res.json({ titulos: prontos, sem_cep: semCep, total, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
+    // instruções pendentes (baixa, prorrogação, abatimento, protesto...) a enviar junto
+    const instrucoes = (await query(
+      `select i.id, i.ocorrencia, i.descricao, i.nova_data::text as nova_data, i.valor, i.origem,
+              t.id as titulo_id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              coalesce(nullif(t.saldo_devedor,0),t.valor_titulo) as valor_titulo,
+              s.nome as sacado, b.numero as bordero_numero
+         from instrucao_bancaria i
+         join titulo t on t.id=i.titulo_id
+         join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+        where i.status='P' and t.banco_id=$1
+        order by i.id limit 2000`, [cfg.banco])).rows;
+    res.json({ titulos: prontos, sem_cep: semCep, total, instrucoes, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
@@ -213,19 +226,42 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
     // só entram na remessa os títulos com CEP válido do pagador (exigência do banco)
     const rows = todos.filter(t => cepDoSacado(t));
     const semCep = todos.length - rows.length;
-    if (!rows.length) {
+
+    // instruções pendentes a enviar (baixa, prorrogação, abatimento, protesto...)
+    const instrIds = Array.isArray(req.body.instrucao_ids) ? req.body.instrucao_ids.map(Number).filter(Boolean) : null;
+    const ip = [cfg.banco]; let filtroInstr = '';
+    if (instrIds && instrIds.length) { ip.push(instrIds); filtroInstr = ` and i.id = any($${ip.length}::bigint[])`; }
+    // instrIds === null (campo ausente) = todas pendentes; [] (vazio) = nenhuma
+    const instrucoes = (instrIds && !instrIds.length) ? [] : (await client.query(
+      `select i.id as instr_id, i.ocorrencia, i.nova_data::text as nova_data, i.valor as valor_abatimento,
+              t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              t.dt_digitacao::text as dt_emissao,
+              coalesce(nullif(t.saldo_devedor,0),t.valor_titulo) as valor_boleto,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco
+         from instrucao_bancaria i
+         join titulo t on t.id=i.titulo_id
+         left join pessoa s on s.id=t.sacado_id
+        where i.status='P' and t.banco_id=$1${filtroInstr}
+        order by i.id`, ip)).rows;
+
+    if (!rows.length && !instrucoes.length) {
       await client.query('rollback');
       return res.status(400).json({ error: semCep
         ? ('Nenhum título com CEP do pagador. ' + semCep + ' título(s) sem CEP — preencha o CEP no cadastro do sacado (botão Receita) antes de gerar a remessa.')
-        : 'Nenhum título de boleto pendente de remessa.' });
+        : 'Nada pendente para a remessa (sem títulos novos nem instruções).' });
     }
 
     const seq = Number(cfg.remessa_seq) + 1;
     const hoje = new Date();
-    const titulos = rows.map(t => {
+    const entradas = rows.map(t => {
       const cep = cepPartes(t);
       return { ...t, sacado_cep_pref: cep.pref, sacado_cep_suf: cep.suf };
     });
+    const instrRecs = instrucoes.map(i => {
+      const cep = cepPartes(i);
+      return { ...i, sacado_cep_pref: cep.pref, sacado_cep_suf: cep.suf }; // ocorrencia/nova_data/valor_abatimento já vêm no objeto
+    });
+    const titulos = entradas.concat(instrRecs);
     const conteudo = cnab.gerarRemessa(cfg, titulos, hoje, seq);
 
     const p = n => String(n).padStart(2, '0');
@@ -233,15 +269,19 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
     const titIds = rows.map(t => Number(t.id));
     const total = rows.reduce((s, t) => s + Number(t.valor_boleto || 0), 0);
 
+    const instrIdsSent = instrucoes.map(i => Number(i.instr_id));
     await client.query(`update banco_config set remessa_seq=$1, atualizado_em=now() where id=$2`, [seq, cfg.id]);
-    await client.query(`update titulo set cobranca_remessa=true where id = any($1::bigint[])`, [titIds]);
-    await client.query(
+    if (titIds.length) await client.query(`update titulo set cobranca_remessa=true where id = any($1::bigint[])`, [titIds]);
+    const rem = (await client.query(
       `insert into cnab_remessa(banco_config_id, sequencia, arquivo_nome, qtd_titulos, valor_total, titulo_ids, criado_por)
-       values ($1,$2,$3,$4,$5,$6,$7)`,
-      [cfg.id, seq, nomeArq, titIds.length, total, titIds, (req.user && req.user.nome) || null]);
+       values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+      [cfg.id, seq, nomeArq, titIds.length, total, titIds, (req.user && req.user.nome) || null])).rows[0];
+    if (instrIdsSent.length) await client.query(
+      `update instrucao_bancaria set status='E', remessa_id=$1, dt_envio=now() where id = any($2::bigint[])`,
+      [rem.id, instrIdsSent]);
     await client.query('commit');
 
-    res.json({ ok: true, arquivo_nome: nomeArq, sequencia: seq, qtd: titIds.length, total, sem_cep: semCep, conteudo });
+    res.json({ ok: true, arquivo_nome: nomeArq, sequencia: seq, qtd: titIds.length, instrucoes: instrIdsSent.length, total, sem_cep: semCep, conteudo });
   } catch (e) { await client.query('rollback'); res.status(500).json({ error: String(e.message || e) }); }
   finally { client.release(); }
 });
@@ -584,6 +624,90 @@ router.get('/envios', exigeLogin, async (req, res) => {
          from cobranca_envio ${w}
         order by dt_envio desc limit 200`, (sacadoId || cedenteId) ? [sacadoId || cedenteId] : [])).rows;
     res.json({ envios: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// ===== INSTRUÇÕES BANCÁRIAS (CNAB) =====
+
+// catálogo de ocorrências que podem ser lançadas manualmente
+router.get('/instrucoes/ocorrencias', exigeLogin, (req, res) => {
+  res.json({ ocorrencias: Object.keys(OCORRENCIAS).map(c => ({ codigo: c, nome: OCORRENCIAS[c] })) });
+});
+
+// busca de títulos com boleto registrado no banco (para lançar instrução manual)
+router.get('/instrucoes/titulos', exigeLogin, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const params = [];
+    const cond = [`t.nosso_numero is not null`, `t.nosso_numero<>''`, `coalesce(t.cobranca_remessa,false)=true`];
+    if (q) {
+      const like = '%' + q + '%'; const dig = q.replace(/\D/g, '');
+      params.push(like); let c = `(s.nome ilike $${params.length} or t.numero_doc ilike $${params.length} or t.nosso_numero ilike $${params.length}`;
+      if (dig) { params.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
+      c += ')'; cond.push(c);
+    }
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              coalesce(nullif(t.saldo_devedor,0),t.valor_titulo) as valor, t.situacao,
+              s.nome as sacado, b.numero as bordero_numero
+         from titulo t join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+        where ${cond.join(' and ')}
+        order by t.dt_vencimento nulls last, t.id desc limit 100`, params)).rows;
+    res.json({ titulos: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// lista instruções (pendentes / enviadas / canceladas)
+router.get('/instrucoes', exigeLogin, async (req, res) => {
+  try {
+    const status = ['P', 'E', 'C'].includes(req.query.status) ? req.query.status : null;
+    const params = [];
+    const cond = [];
+    if (status) { params.push(status); cond.push(`i.status=$${params.length}`); }
+    const rows = (await query(
+      `select i.id, i.titulo_id, i.ocorrencia, i.descricao, i.nova_data::text as nova_data, i.valor,
+              i.status, i.origem, i.obs, i.criado_por, i.dt_criacao::text as dt_criacao,
+              i.dt_envio::text as dt_envio, i.remessa_id,
+              t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              s.nome as sacado, b.numero as bordero_numero, e.nome_fantasia as empresa
+         from instrucao_bancaria i
+         join titulo t on t.id=i.titulo_id
+         join bordero b on b.id=t.bordero_id
+         left join empresa e on e.id=b.empresa_id
+         left join pessoa s on s.id=t.sacado_id
+        ${cond.length ? 'where ' + cond.join(' and ') : ''}
+        order by (i.status='P') desc, i.id desc limit 500`, params)).rows;
+    res.json({ instrucoes: rows });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// lança uma instrução manual {titulo_id, ocorrencia, nova_data?, valor?, obs?}
+router.post('/instrucoes', exigeLogin, async (req, res) => {
+  try {
+    const titulo_id = Number(req.body.titulo_id);
+    const ocorrencia = String(req.body.ocorrencia || '');
+    if (!titulo_id) return res.status(400).json({ error: 'Escolha o título' });
+    if (!OCORRENCIAS[ocorrencia]) return res.status(400).json({ error: 'Ocorrência inválida' });
+    if (ocorrencia === '06' && !/^\d{4}-\d{2}-\d{2}$/.test(req.body.nova_data || '')) return res.status(400).json({ error: 'Informe a nova data de vencimento' });
+    if (ocorrencia === '04' && !(Number(req.body.valor) > 0)) return res.status(400).json({ error: 'Informe o valor do abatimento' });
+    const id = await criarInstrucao(query, {
+      titulo_id, ocorrencia, origem: 'manual',
+      nova_data: req.body.nova_data || null, valor: req.body.valor,
+      obs: req.body.obs || null, criado_por: req.user && req.user.nome,
+      exigeRegistrado: true
+    });
+    if (!id) return res.status(409).json({ error: 'Este título não tem boleto registrado no banco — não há o que instruir.' });
+    res.json({ ok: true, id });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// cancela uma instrução pendente
+router.post('/instrucoes/:id/cancelar', exigeLogin, async (req, res) => {
+  try {
+    const r = await query(`update instrucao_bancaria set status='C' where id=$1 and status='P' returning id`, [Number(req.params.id)]);
+    if (!r.rows.length) return res.status(409).json({ error: 'Instrução não encontrada ou já enviada' });
+    res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 

@@ -4,6 +4,7 @@ const { query, pool } = require('../db');
 const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
+const { criarInstrucao } = require('../instrucoes');
 const router = express.Router();
 
 // POST /importar-duplicata  (corpo = bytes do PDF) -> extrai texto e devolve as duplicatas
@@ -394,6 +395,9 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
              recompra_bordero_id=$3, recompra_situacao_ant=situacao where id=$2`, [dtMov, r.id, bId]);
         recompraTotal += Number(r.valor_titulo) || 0;
         afetados.add(String(r.bordero_id));
+        // título recomprado com boleto registrado -> pedido de baixa (02) na próxima remessa
+        await criarInstrucao((sql, prm) => client.query(sql, prm), { titulo_id: r.id, ocorrencia: '02',
+          origem: 'recompra', obs: 'Recompra pelo cedente', criado_por: req.user && req.user.nome });
       }
       for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
     }
@@ -610,6 +614,9 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
          valor_baixa=$2, juros_boleto=$3, multa_boleto=$4, saldo_devedor=0, baixa_pagante=$5 where id=$6`,
       [dt, valorBaixa, juros, multa, pagante, id]);
     await recalcBordero(t.bordero_id);
+    // Instrução bancária: baixa manual de título com boleto registrado -> pedido de baixa (02) ao banco
+    await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa',
+      obs: 'Baixa manual', criado_por: req.user && req.user.nome });
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -623,6 +630,8 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
     if (t.situacao !== 'B') return res.status(409).json({ error: 'Este título não está baixado' });
     await query(`update titulo set situacao='N', dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0, baixa_pagante=null where id=$1`, [id]);
     await recalcBordero(t.bordero_id);
+    // estorno: cancela a instrução de baixa (02) ainda pendente, se houver
+    await query(`update instrucao_bancaria set status='C' where titulo_id=$1 and ocorrencia='02' and status='P'`, [id]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -852,6 +861,10 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
       [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
     await recalcBordero(t.bordero_id);
+    // Instrução bancária: se o título já tem boleto registrado no banco, a prorrogação vira
+    // uma instrução de alteração de vencimento (06) a enviar na próxima remessa.
+    await criarInstrucao(query, { titulo_id: id, ocorrencia: '06', nova_data: String(novo).slice(0, 10),
+      origem: 'prorrogacao', obs: `Prorrogação para ${String(novo).slice(0, 10)}`, criado_por: req.user && req.user.nome });
     // Pendência do cedente: custo extra da prorrogação (juros/despesas a mais que o cedente deve)
     const diff = Math.round((liqAntigo - c.liquido) * 100) / 100;
     let pendencia = null;
