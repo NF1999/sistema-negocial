@@ -580,7 +580,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px">
           <div class="fld"><label>Data do borderô</label><input type="date" id="nbData"></div>
-          <div class="fld"><label>Tipo de documento</label><select id="nbTipo" onchange="nbRecalc()"></select></div>
+          <div class="fld"><label>Tipo de documento</label><select id="nbTipo" onchange="nbAplicaTaxaTipo();nbRecalc()"></select></div>
           <div class="fld"><label>Deságio (% a.m.)</label><input id="nbDes" type="number" step="0.01" value="0" style="width:110px" oninput="nbRecalc()"></div>
           <div class="fld"><label>Ad valorem (%)</label><input id="nbAdv" type="number" step="0.01" value="0" style="width:110px" oninput="nbRecalc()"></div>
           <div class="fld"><label>IOF (% a.a.)</label><input id="nbIof" type="number" step="0.01" value="1.88" style="width:90px" oninput="nbRecalc()"></div>
@@ -1425,17 +1425,22 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
       <div class="field"><label>Inativo</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caInativo"> Marcar como inativo</label></div></div>
-      <div class="cadsep">Taxas padrão (usadas no lançamento do borderô)</div>
+      <div class="cadsep">Taxas padrão (valem quando o tipo de documento não tem taxa própria)</div>
       <div class="field"><label>Deságio (% a.m.)</label><input id="caFator" type="number" step="0.01"></div>
       <div class="field"><label>Ad valorem (%)</label><input id="caComissao" type="number" step="0.01"></div>
       <div class="field"><label>Juros (%)</label><input id="caJuros" type="number" step="0.01"></div>
       <div class="field"><label>Prorrogação (%)</label><input id="caProrroga" type="number" step="0.01"></div>
       <div class="field"><label>Float padrão (dias)</label><input id="caFloat" type="number" step="1"></div>
-      <div class="field"><label>Despesa/título (R$)</label><input id="caDespesa" type="number" step="0.01"></div>
+      <div class="field"><label>Despesa/título (R$)</label><input id="caDespesa" type="text" inputmode="decimal"></div>
       <div class="field" style="grid-column:span 2"><label>PDF do borderô</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caTaxasPdf"> Mostrar as taxas (deságio e ad valorem) no PDF deste cedente</label></div></div>
+      <div class="cadsep" style="grid-column:span 2">Taxas por tipo de documento <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">(duplicata, cheque etc. — deixe em branco para usar a taxa padrão acima)</span></div>
+      <div style="grid-column:span 2;overflow:auto"><table id="caTtTable" style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr><th style="text-align:left;padding:4px 6px;color:#9a9aa5">Tipo</th><th style="padding:4px 6px;color:#9a9aa5">Deságio %a.m.</th><th style="padding:4px 6px;color:#9a9aa5">Ad valorem %</th><th style="padding:4px 6px;color:#9a9aa5">Juros %</th><th style="padding:4px 6px;color:#9a9aa5">Prorrog. %</th><th style="padding:4px 6px;color:#9a9aa5">Float</th><th style="padding:4px 6px;color:#9a9aa5">Despesa R$</th></tr></thead>
+        <tbody id="caTtRows"></tbody>
+      </table></div>
       <div class="cadsep">Limites e prazos</div>
-      <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="number" step="0.01"></div>
-      <div class="field"><label>Limite como sacado (R$)</label><input id="caLimiteSac" type="number" step="0.01"></div>
+      <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="text" inputmode="decimal"></div>
+      <div class="field"><label>Limite como sacado (R$)</label><input id="caLimiteSac" type="text" inputmode="decimal"></div>
       <div class="field"><label>Prazo mínimo (dias)</label><input id="caPrazoMin" type="number" step="1"></div>
       <div class="field"><label>Prazo máximo (dias)</label><input id="caPrazoMax" type="number" step="1"></div>
       <div class="field" style="grid-column:span 2"><label>Observações</label><input id="caObs"></div>
@@ -3385,6 +3390,28 @@ function cadBuscar(reset){
 }
 function cadFillRestr(sel){var s=document.getElementById('caRestr');s.innerHTML='<option value="">nenhuma</option>'+(CAD_RESTR||[]).map(function(r){return '<option value="'+r.id+'"'+(sel==r.id?' selected':'')+'>'+esc(r.descricao)+'</option>';}).join('');}
 function cadSet(id,v){document.getElementById(id).value=(v==null?'':v);}
+// ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
+function moneyToNum(s){if(s==null)return null;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,'');var n=parseFloat(s);return isNaN(n)?null:n;}
+function moneyFmt(v){var n=moneyToNum(v);return n==null?'':n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function cadMoney(id){return moneyToNum(document.getElementById(id).value);}
+function bindMoney(id){var el=document.getElementById(id);if(!el||el._m)return;el._m=1;
+  el.addEventListener('focus',function(){var n=moneyToNum(el.value);el.value=(n==null?'':String(n).replace('.',','));});
+  el.addEventListener('blur',function(){el.value=moneyFmt(el.value);});}
+// ---- taxas por tipo de documento no cadastro ----
+var CAD_TIPOS=null;
+function caTtEnsure(cb){if(CAD_TIPOS){cb();return;}fetch('/api/operacoes/tipos-documento').then(function(r){return r.json();}).then(function(d){CAD_TIPOS=d.tipos||[];cb();}).catch(function(){CAD_TIPOS=[];cb();});}
+function caTtRender(map){
+  caTtEnsure(function(){var m=map||{};var tb=document.getElementById('caTtRows');if(!tb)return;
+    tb.innerHTML=CAD_TIPOS.map(function(t){var r=m[t.id]||{};
+      function c(f,st){return '<td style="padding:3px 4px"><input data-tt="'+t.id+'" data-f="'+f+'" type="number" step="'+st+'" value="'+(r[f]!=null?r[f]:'')+'" style="width:70px;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:5px 7px;font:inherit;text-align:right"></td>';}
+      return '<tr><td style="padding:3px 6px">'+esc(t.descricao)+'</td>'+c('taxa_fator','0.01')+c('taxa_comissao','0.01')+c('taxa_juros','0.01')+c('taxa_prorroga','0.01')+c('float_padrao','1')+c('taxa_despesa','0.01')+'</tr>';
+    }).join('');});
+}
+function caTtCollect(){var byTipo={},out=[];
+  document.querySelectorAll('#caTtRows input[data-tt]').forEach(function(i){var id=+i.dataset.tt,f=i.dataset.f,v=i.value.trim();
+    if(!byTipo[id])byTipo[id]={tipo_doc_id:id};if(v!=='')byTipo[id][f]=+v;});
+  Object.keys(byTipo).forEach(function(k){var o=byTipo[k];if(Object.keys(o).length>1)out.push(o);});
+  return out;}
 function cadEditar(id){
   fetch('/api/cadastro/pessoas/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}CAD_RESTR=d.restricoes;var p=d.pessoa,o=d.operacao;caId=id;
@@ -3399,10 +3426,13 @@ function cadEditar(id){
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
     document.getElementById('caInativo').checked=!!p.inativo;
     cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
-    cadSet('caFloat',p.float_padrao);cadSet('caDespesa',p.taxa_despesa);
+    cadSet('caFloat',p.float_padrao);document.getElementById('caDespesa').value=moneyFmt(p.taxa_despesa);
     document.getElementById('caTaxasPdf').checked=!!p.mostra_taxas_pdf;
-    cadSet('caLimite',p.limite);cadSet('caLimiteSac',p.limite_sacado);cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
+    document.getElementById('caLimite').value=moneyFmt(p.limite);document.getElementById('caLimiteSac').value=moneyFmt(p.limite_sacado);
+    cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
+    var ttm={};(d.taxas_tipo||[]).forEach(function(x){ttm[x.tipo_doc_id]=x;});caTtRender(ttm);
+    ['caDespesa','caLimite','caLimiteSac'].forEach(bindMoney);
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
     openModal('cadModal');
   }).catch(function(e){toast('Falha: '+e.message);});
@@ -3444,6 +3474,7 @@ function cadNovo(){
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
+  caTtRender({});['caDespesa','caLimite','caLimiteSac'].forEach(bindMoney);
   renderCaPortal(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
@@ -3459,8 +3490,9 @@ function cadSalvar(){
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
-    float_padrao:cadNum('caFloat'),taxa_despesa:cadNum('caDespesa'),mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
-    limite:cadNum('caLimite'),limite_sacado:cadNum('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
+    float_padrao:cadNum('caFloat'),taxa_despesa:cadMoney('caDespesa'),mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
+    limite:cadMoney('caLimite'),limite_sacado:cadMoney('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
+    taxas_tipo:caTtCollect(),
     obs:document.getElementById('caObs').value};
   if(!body.nome.trim()){toast('Informe o nome');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
@@ -3607,7 +3639,17 @@ function simRecSum(){
 })();
 
 // ===== LANÇAR BORDERÔ NOVO =====
-var nbCedId=null, nbRecTotal=0, nbRecJuros=0, nbRecTaxaJuros=0, nbPendNet=0, nbCedFloat=0, nbTipos=null;
+var nbCedId=null, nbRecTotal=0, nbRecJuros=0, nbRecTaxaJuros=0, nbPendNet=0, nbCedFloat=0, nbTipos=null, nbCedData=null;
+// taxa específica do tipo de documento escolhido (ou null = usa o padrão do cedente)
+function nbTaxaTipoAtual(){if(!nbCedData)return null;var tid=+document.getElementById('nbTipo').value||0;var arr=nbCedData.taxas_tipo||[];for(var i=0;i<arr.length;i++){if(+arr[i].tipo_doc_id===tid)return arr[i];}return null;}
+function nbAplicaTaxaTipo(){
+  if(!nbCedData)return;var c=nbCedData,tt=nbTaxaTipoAtual();
+  function pick(f,dv){return (tt&&tt[f]!=null&&tt[f]!=='')?+tt[f]:dv;}
+  document.getElementById('nbDes').value=pick('taxa_fator',+c.taxa_desagio||0);
+  document.getElementById('nbAdv').value=pick('taxa_comissao',+c.taxa_advalorem||0);
+  var desp=pick('taxa_despesa',+c.taxa_despesa||0);if(desp)document.getElementById('nbDesp').value=desp;
+  nbCedFloat=pick('float_padrao',+c.float_padrao||0);nbRecTaxaJuros=pick('taxa_juros',+c.taxa_juros||0);
+}
 var nbRecDisp={count:0,total:0}, nbPendDisp={count:0,total:0};
 function nbAvisoUpd(){
   var el=document.getElementById('nbAviso');if(!el)return;
@@ -3720,9 +3762,7 @@ async function nbImportFiles(files){
   if(!nbCedId&&ctx.cedDoc){
     try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
       if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
-        document.getElementById('nbDes').value=(+ced.taxa_desagio||0);document.getElementById('nbAdv').value=(+ced.taxa_advalorem||0);
-        if(+ced.taxa_despesa)document.getElementById('nbDesp').value=(+ced.taxa_despesa||0);
-        nbCedFloat=+ced.float_padrao||0;nbRecTaxaJuros=+ced.taxa_juros||0;nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);
+        nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);
       }else erros.push('Cedente do arquivo (CNPJ '+ctx.cedDoc+') não está cadastrado — selecione ou cadastre.');
     }catch(e){}
   }
@@ -3816,7 +3856,7 @@ function nbCarregaPendencias(cedenteId){
 function nbPendSum(){var net=0,marc=0;document.querySelectorAll('.nbPendChk:checked').forEach(function(c){net+=(c.dataset.s==='F'?-1:1)*(+c.dataset.v||0);marc++;});
   nbPendNet=Math.round(net*100)/100;
   document.getElementById('nbPendMsg').textContent=marc+' marcada(s) · abatimento líquido '+fmtM(nbPendNet);nbRecalc();}
-function nbLimpar(){document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;
+function nbLimpar(){document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
   nbRecTotal=0;nbRecJuros=0;nbPendNet=0;nbCedFloat=0;nbRecTaxaJuros=0;
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
@@ -3861,9 +3901,7 @@ function nbGravar(){
       arr.forEach(function(c){var b=document.createElement('button');
         b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
         b.onclick=function(){inp.value=c.nome;nbCedId=c.id;
-          document.getElementById('nbDes').value=(+c.taxa_desagio||0);document.getElementById('nbAdv').value=(+c.taxa_advalorem||0);
-          if(+c.taxa_despesa)document.getElementById('nbDesp').value=(+c.taxa_despesa||0);
-          nbCedFloat=+c.float_padrao||0;nbRecTaxaJuros=+c.taxa_juros||0;
+          nbCedData=c;nbAplicaTaxaTipo();
           document.querySelectorAll('#nbRows .nbFl').forEach(function(i){if(!i.value||i.value==='0')i.value=nbCedFloat;});
           list.classList.remove('open');nbCarregaRecompra(c.id);nbCarregaPendencias(c.id);nbRecalc();toast('Dados do cedente carregados (taxas e float)');};
         list.appendChild(b);});
@@ -3947,7 +3985,17 @@ document.getElementById('eSave').onclick=function(){toast('Alterações salvas (
 // modais
 function openModal(id){document.querySelectorAll('.modal.open').forEach(function(m){m.classList.remove('open')});document.getElementById(id).classList.add('open');}
 function closeModal(){document.querySelectorAll('.modal.open').forEach(function(m){m.classList.remove('open')});}
-document.querySelectorAll('.modal').forEach(function(m){m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-close]'))closeModal();});});
+document.querySelectorAll('.modal').forEach(function(m){
+  var downOnBackdrop=false;
+  m.addEventListener('mousedown',function(e){downOnBackdrop=(e.target===m);});
+  m.addEventListener('click',function(e){
+    // botão de fechar/cancelar (X ou "Cancelar") sempre fecha
+    if(e.target.closest('[data-close]')){closeModal();return;}
+    // clicar fora (no fundo): o cadastro só fecha pelo X/Salvar; os demais fecham,
+    // mas só se o clique começou e terminou no fundo (evita fechar ao arrastar p/ selecionar texto).
+    if(e.target===m && downOnBackdrop && m.id!=='cadModal')closeModal();
+  });
+});
 
 // empresa
 document.getElementById('empresa').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;

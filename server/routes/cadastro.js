@@ -85,7 +85,10 @@ router.get('/pessoas/:id', async (req, res) => {
       `select login, ativo, trocar_senha, ultimo_acesso from usuario where cedente_id=$1 and nivel='cedente'`, [id])).rows[0];
     const portal = u ? { tem_acesso: true, login: u.login, ativo: u.ativo, trocar_senha: u.trocar_senha, ultimo_acesso: u.ultimo_acesso }
                      : { tem_acesso: false };
-    res.json({ pessoa: p, operacao: op, portal, restricoes: (await query(`select id,descricao from restricao order by descricao`)).rows });
+    const taxas_tipo = (await query(
+      `select tipo_doc_id, taxa_fator, taxa_comissao, taxa_juros, taxa_prorroga, taxa_despesa, float_padrao
+         from pessoa_taxa_tipo where pessoa_id=$1 order by tipo_doc_id`, [id])).rows;
+    res.json({ pessoa: p, operacao: op, portal, taxas_tipo, restricoes: (await query(`select id,descricao from restricao order by descricao`)).rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -181,16 +184,35 @@ function montaUpdate(body) {
   return { sets, vals };
 }
 
+// Grava as taxas por tipo de documento (substitui as existentes). arr: [{tipo_doc_id, taxa_fator, ...}]
+async function salvarTaxasTipo(pessoaId, arr) {
+  if (arr === undefined) return; // campo ausente: não mexe
+  await query(`delete from pessoa_taxa_tipo where pessoa_id=$1`, [pessoaId]);
+  if (!Array.isArray(arr) || !arr.length) return;
+  const num = v => (v === '' || v == null ? null : Number(v));
+  for (const t of arr) {
+    const tid = Number(t.tipo_doc_id);
+    if (!tid) continue;
+    await query(
+      `insert into pessoa_taxa_tipo (pessoa_id, tipo_doc_id, taxa_fator, taxa_comissao, taxa_juros, taxa_prorroga, taxa_despesa, float_padrao)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [pessoaId, tid, num(t.taxa_fator), num(t.taxa_comissao), num(t.taxa_juros), num(t.taxa_prorroga), num(t.taxa_despesa), num(t.float_padrao)]);
+  }
+}
+
 // PATCH /api/cadastro/pessoas/:id
 router.patch('/pessoas/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { sets, vals } = montaUpdate(req.body);
-    if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
-    vals.push(id);
-    const r = (await query(`update pessoa set ${sets.join(', ')} where id=$${vals.length} returning id`, vals)).rows[0];
-    if (!r) return res.status(404).json({ error: 'Cadastro não encontrado' });
-    res.json({ ok: true, id: r.id });
+    if (!sets.length && req.body.taxas_tipo === undefined) return res.status(400).json({ error: 'Nada para alterar' });
+    if (sets.length) {
+      vals.push(id);
+      const r = (await query(`update pessoa set ${sets.join(', ')} where id=$${vals.length} returning id`, vals)).rows[0];
+      if (!r) return res.status(404).json({ error: 'Cadastro não encontrado' });
+    }
+    await salvarTaxasTipo(id, req.body.taxas_tipo);
+    res.json({ ok: true, id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -208,6 +230,7 @@ router.post('/pessoas', async (req, res) => {
     const ph = vals.map((_, i) => '$' + (i + 1));
     const r = (await query(
       `insert into pessoa (${cols.join(',')}, id, dt_cadastro) values (${ph.join(',')}, current_date) returning id`, vals)).rows[0];
+    await salvarTaxasTipo(r.id, b.taxas_tipo);
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

@@ -272,7 +272,12 @@ router.get('/cedentes', async (req, res) => {
               coalesce(taxa_despesa,0)  as taxa_despesa,
               coalesce(taxa_juros,0)    as taxa_juros,
               coalesce(float_padrao,0)  as float_padrao,
-              status, inativo
+              status, inativo,
+              (select coalesce(json_agg(json_build_object(
+                 'tipo_doc_id', tt.tipo_doc_id, 'taxa_fator', tt.taxa_fator, 'taxa_comissao', tt.taxa_comissao,
+                 'taxa_juros', tt.taxa_juros, 'taxa_prorroga', tt.taxa_prorroga, 'taxa_despesa', tt.taxa_despesa,
+                 'float_padrao', tt.float_padrao)), '[]'::json)
+                 from pessoa_taxa_tipo tt where tt.pessoa_id = pessoa.id) as taxas_tipo
          from pessoa
         where eh_cedente and (nome ilike $1${docCond})
         order by inativo asc, nome
@@ -1299,7 +1304,12 @@ router.get('/cedentes/by-doc', async (req, res) => {
     if (!digits) return res.json({});
     const r = (await query(
       `select id, nome, cpf_cnpj, coalesce(taxa_fator,0) as taxa_desagio, coalesce(taxa_comissao,0) as taxa_advalorem,
-              coalesce(taxa_despesa,0) as taxa_despesa, coalesce(taxa_juros,0) as taxa_juros, coalesce(float_padrao,0) as float_padrao
+              coalesce(taxa_despesa,0) as taxa_despesa, coalesce(taxa_juros,0) as taxa_juros, coalesce(float_padrao,0) as float_padrao,
+              (select coalesce(json_agg(json_build_object(
+                 'tipo_doc_id', tt.tipo_doc_id, 'taxa_fator', tt.taxa_fator, 'taxa_comissao', tt.taxa_comissao,
+                 'taxa_juros', tt.taxa_juros, 'taxa_prorroga', tt.taxa_prorroga, 'taxa_despesa', tt.taxa_despesa,
+                 'float_padrao', tt.float_padrao)), '[]'::json)
+                 from pessoa_taxa_tipo tt where tt.pessoa_id = pessoa.id) as taxas_tipo
          from pessoa where eh_cedente and regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [digits])).rows[0];
     res.json(r || {});
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
