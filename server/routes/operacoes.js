@@ -777,6 +777,52 @@ router.get('/sacados', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// ===== RELATÓRIOS =====
+// GET /relatorios/titulos -> listagem de títulos para relatório, com totais
+//   filtros: empresa (1/2/vazio=ambas), situacao (ativos/N/P/B/C/todos), de/ate (vencimento),
+//            por (cedente/sacado), q, sitcob
+router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
+  try {
+    const por = req.query.por === 'sacado' ? 'sacado' : 'cedente';
+    const empresa = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
+    const sit = req.query.situacao || 'todos';
+    const where = []; const p = [];
+    if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
+    if (sit === 'ativos') where.push(`t.situacao in ('N','P')`);
+    else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+    if (req.query.sitcob) { p.push(Number(req.query.sitcob)); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+    const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
+    const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
+    if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
+    if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      const alvo = por === 'sacado' ? 's' : 'c'; const like = '%' + q + '%'; const dig = q.replace(/\D/g, '');
+      p.push(like); let cond = `${alvo}.nome ilike $${p.length}`;
+      if (dig) { p.push('%' + dig + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
+      where.push('(' + cond + ')');
+    }
+    const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, coalesce(nullif(t.valor_liquido,0),t.valor_titulo) as valor_liquido,
+              t.dt_vencimento::text as dt_vencimento, t.situacao, t.nosso_numero,
+              b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, sc.nome as situacao_cobranca
+         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+         ${wsql}
+         order by t.dt_vencimento nulls last, t.id
+         limit 3000`, p)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+    const tot = rows.reduce((a, r) => { a.valor += Number(r.valor_titulo) || 0; a.liquido += Number(r.valor_liquido) || 0; return a; }, { valor: 0, liquido: 0 });
+    res.json({ titulos: rows, resumo: { qtd: rows.length, valor: tot.valor, liquido: tot.liquido, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /titulos/consulta?q=&por=cedente|sacado&situacao= -> títulos das DUAS empresas juntas
 router.get('/titulos/consulta', async (req, res) => {
   try {
