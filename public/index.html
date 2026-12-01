@@ -4590,7 +4590,10 @@ function cadBuscar(reset){
 function cadFillRestr(sel){var s=document.getElementById('caRestr');s.innerHTML='<option value="">nenhuma</option>'+(CAD_RESTR||[]).map(function(r){return '<option value="'+r.id+'"'+(sel==r.id?' selected':'')+'>'+esc(r.descricao)+'</option>';}).join('');}
 function cadSet(id,v){document.getElementById(id).value=(v==null?'':v);}
 // ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
-function moneyToNum(s){if(s==null)return null;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'').replace(/\./g,'').replace(',','.').replace(/[^\d.-]/g,'');var n=parseFloat(s);return isNaN(n)?null:n;}
+function moneyToNum(s){if(s==null)return null;if(typeof s==='number')return isNaN(s)?null:s;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'');
+  // Formato BR ("1.500,00"): ponto = milhar, vírgula = decimal. Sem vírgula (ex.: "50000.00" vindo do banco): ponto = decimal.
+  if(s.indexOf(',')>=0){s=s.replace(/\./g,'').replace(',','.');}
+  s=s.replace(/[^\d.-]/g,'');var n=parseFloat(s);return isNaN(n)?null:n;}
 function moneyFmt(v){var n=moneyToNum(v);return n==null?'':n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function cadMoney(id){return moneyToNum(document.getElementById(id).value);}
 function bindMoney(id){var el=document.getElementById(id);if(!el||el._m)return;el._m=1;
