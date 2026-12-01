@@ -145,6 +145,86 @@ def collect_usage(csv_dir):
         if sac is not None and sac != CORINGA_ID: sacadosUsados.add(sac)
     print("  uso: %d cedentes, %d sacados" % (len(cedentesUsados), len(sacadosUsados)))
 
+# ---------------- refresh (delta) ----------------
+# Atualiza baixas de títulos JÁ existentes (incl. parciais) a partir do estado
+# atual da Cuper, preservando os ajustes do sistema novo. A carga aditiva acima
+# (on conflict do nothing) já trouxe os registros novos; aqui só mexemos no que
+# mudou. Espelha import/refresh_delta.sql.
+DELTA_UPDATE = """
+update titulo t set
+  situacao        = ct.situacao,
+  valor_baixa     = ct.valor_baixa,
+  saldo_devedor   = ct.saldo_devedor,
+  dt_baixa        = ct.dt_baixa,
+  dt_prorrogacao  = ct.dt_prorrogacao,
+  valor_juros     = coalesce(ct.juros, t.valor_juros),
+  valor_multa     = coalesce(ct.multa, t.valor_multa),
+  juros_boleto    = coalesce(ct.juros, t.juros_boleto),
+  multa_boleto    = coalesce(ct.multa, t.multa_boleto),
+  sit_ant_baixa   = case when ct.situacao = 'B' and t.situacao in ('N','P')
+                         then t.situacao else t.sit_ant_baixa end
+from _cuper_td ct
+where ct.id = t.id
+  and t.situacao <> 'C'
+  and coalesce(t.situacao,'') <> 'I'
+  and coalesce(t.situacao_cobranca_id,0) <> 9
+  and t.recompra_bordero_id is null
+  and not exists (select 1 from baixa_titulo b
+         where b.titulo_id = t.id and b.estornado = false
+           and coalesce(b.criado_por,'') not in ('migração','migração-refresh'))
+  and ( t.situacao is distinct from ct.situacao
+     or coalesce(t.valor_baixa, -1)   is distinct from coalesce(ct.valor_baixa, -1)
+     or coalesce(t.saldo_devedor, -1) is distinct from coalesce(ct.saldo_devedor, -1)
+     or t.dt_baixa is distinct from ct.dt_baixa
+     or t.dt_prorrogacao is distinct from ct.dt_prorrogacao )
+"""
+DELTA_SYNTH = """
+insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por)
+select t.id, coalesce(t.dt_baixa, current_date),
+       coalesce(t.valor_baixa, t.valor_titulo),
+       coalesce(t.juros_boleto, 0), coalesce(t.multa_boleto, 0),
+       greatest(0, coalesce(t.valor_titulo,0) - coalesce(t.saldo_devedor,0)),
+       coalesce(t.baixa_pagante, 'sacado'),
+       case when t.situacao = 'B' then 'total' else 'parcial' end,
+       'baixa', 'migração-refresh'
+  from titulo t
+ where t.situacao in ('B','N','P') and coalesce(t.valor_baixa,0) > 0
+   and not exists (select 1 from baixa_titulo b where b.titulo_id = t.id and b.estornado = false)
+"""
+
+def refresh_delta(db, csv_dir):
+    print("== REFRESH (delta de baixas) ==")
+    db.exec("drop table if exists _cuper_td")
+    db.exec("""create temp table _cuper_td (
+        id bigint primary key, situacao text, valor_baixa numeric, saldo_devedor numeric,
+        dt_baixa date, dt_prorrogacao date, juros numeric, multa numeric, valor_titulo numeric)""")
+    cols = ['id','situacao','valor_baixa','saldo_devedor','dt_baixa','dt_prorrogacao','juros','multa','valor_titulo']
+    batch = []; total = 0
+    for g in rows(csv_dir, 'BORDERO_DETALHE.csv'):
+        idv = i(g('bod_codigo_id'))
+        if idv is None: continue
+        emp = None  # não filtra por empresa aqui: o join por id já restringe aos títulos migrados
+        batch.append([idv, s(g('bod_situacao')), n(g('bod_valor_baixa')), n(g('bod_saldo_devedor')),
+                      d(g('bod_dt_baixa')), d(g('bod_dt_prorrogacao')), n(g('bod_valor_juros')),
+                      n(g('bod_valor_multa')), n(g('bod_valor_titulo'))])
+        if len(batch) >= BATCH:
+            _flush_td(db, cols, batch); total += len(batch); batch = []
+    if batch:
+        _flush_td(db, cols, batch); total += len(batch)
+    db.commit()
+    print("  _cuper_td: %d títulos da Cuper" % total)
+    db.cur.execute(DELTA_UPDATE); upd = db.cur.rowcount
+    db.cur.execute(DELTA_SYNTH);  syn = db.cur.rowcount
+    db.commit()
+    print("  títulos atualizados (baixa/prorrogação): %d" % (upd if upd is not None else -1))
+    print("  baixa_titulo sintetizados: %d" % (syn if syn is not None else -1))
+    db.exec("drop table if exists _cuper_td"); db.commit()
+
+def _flush_td(db, cols, batch):
+    one = '(' + ','.join(['%s']*len(cols)) + ')'
+    sql = 'insert into _cuper_td (%s) values %s on conflict (id) do nothing' % (','.join(cols), ','.join([one]*len(batch)))
+    db.cur.execute(sql, [v for rec in batch for v in rec])
+
 # ---------------- principal ----------------
 def main():
     if len(sys.argv) < 3:
@@ -288,6 +368,9 @@ def main():
           'qtd_dias','situacao','tipo_juros','dt_vencimento','dt_baixa','dt_digitacao','dt_prorrogacao','nosso_numero',
           'remessa','banco_id','agencia_id','endossante_id','ch_comp','ch_conta','cobranca_remessa','cobranca_retorno','era_coringa'], map_titulo)
     print("  (trocas de sacado coringa->cedente: %d)" % trocas[0])
+
+    if '--refresh' in sys.argv:
+        refresh_delta(db, csv_dir)
 
     # verificação
     for t in ('pessoa','bordero','titulo','conta_bancaria'):
