@@ -874,6 +874,33 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
       from titulo t ${J} left join tipo_documento td on td.id=t.tipo_doc_id
       where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
       group by 1 order by v desc nulls last limit 6`)).rows;
+    // operação por mês (12 meses) por mês de digitação: volume, receita, taxa média, prazo médio
+    // guardas contra títulos com valores corrompidos na migração (deságio > valor, taxa/prazo absurdos)
+    const opSerie = (await query(`
+      with meses as (
+        select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot
+        from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
+      ),
+      agg as (
+        select to_char(t.dt_digitacao,'YYYY-MM') ym,
+               coalesce(sum(t.valor_titulo),0) volume,
+               coalesce(count(*),0) qtd,
+               coalesce(sum(case when coalesce(t.valor_f_compra,0) between 0 and t.valor_titulo
+                    then coalesce(t.valor_f_compra,0)+coalesce(t.valor_comissao,0)+coalesce(t.valor_despesa,0) else 0 end),0) receita,
+               case when coalesce(sum(t.valor_titulo) filter (where t.valor_f_compra between 0 and t.valor_titulo and t.qtd_dias between 1 and 3650),0) > 0
+                    then sum(t.valor_f_compra*3000.0/t.qtd_dias) filter (where t.valor_f_compra between 0 and t.valor_titulo and t.qtd_dias between 1 and 3650)
+                       / sum(t.valor_titulo) filter (where t.valor_f_compra between 0 and t.valor_titulo and t.qtd_dias between 1 and 3650) else 0 end taxa,
+               case when coalesce(sum(t.valor_titulo) filter (where t.qtd_dias between 0 and 3650),0) > 0
+                    then sum(t.qtd_dias*t.valor_titulo) filter (where t.qtd_dias between 0 and 3650)
+                       / sum(t.valor_titulo) filter (where t.qtd_dias between 0 and 3650) else 0 end prazo
+        from titulo t ${J}
+        where t.situacao <> 'C' and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
+          and t.dt_digitacao >= date_trunc('month',current_date) - interval '11 month'
+        group by 1
+      )
+      select m.ym, m.rot, coalesce(a.volume,0) volume, coalesce(a.qtd,0) qtd, coalesce(a.receita,0) receita,
+             coalesce(a.taxa,0) taxa, coalesce(a.prazo,0) prazo
+      from meses m left join agg a on a.ym=m.ym order by m.ym`)).rows;
     // vencidos em aberto (lista) - maiores atrasos recentes
     const vencidos = (await query(`
       select t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
@@ -881,7 +908,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
       from titulo t ${J}
       where ${ab} and ${aCond} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
       order by t.dt_vencimento desc limit 12`)).rows;
-    res.json({ kpi, serie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos });
+    res.json({ kpi, serie, opSerie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
