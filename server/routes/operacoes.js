@@ -303,7 +303,10 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
               (current_date - t.dt_vencimento) as dias_atraso,
               t.situacao, t.tipo_doc_id, td.descricao as tipo_doc,
               b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
-              s.nome as sacado
+              s.nome as sacado,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor, coalesce(t.valor_baixa,0) as valor_baixa,
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0) as parcial,
+              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa
          from titulo t
          join bordero b on b.id = t.bordero_id
          join empresa e on e.id = b.empresa_id
@@ -1416,7 +1419,9 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const t = (await query(
       `select t.*, t.dt_vencimento::text as venc_atual, b.dt_movimentacao::text as base_mov,
               b.empresa_id, b.cedente_id, b.perc_desagio, b.perc_comissao, b.perc_iof,
-              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional
+              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo, coalesce(t.valor_baixa,0) as vb,
+              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     // taxa de juros da prorrogação: usa a do borderô, mas pode ser alterada só para esta prorrogação
@@ -1427,10 +1432,14 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
       juros = j;
     }
     const floatD = Number(t.float_dias) || 0;
+    // título baixado parcialmente: juros sobre o SALDO e a partir da data da última baixa
+    const parcial = Number(t.vb) > 0 && Number(t.saldo) < Number(t.valor_titulo) - 0.005;
+    const baseValor = parcial ? Number(t.saldo) : Number(t.valor_titulo);
+    const baseData = (parcial && t.ult_baixa) ? t.ult_baixa : t.base_mov;
     let dias = Number(t.qtd_dias) || 0;
-    if (t.base_mov) dias = diasEntre(t.base_mov, vencEfetivo(novo, floatD));
+    if (baseData) dias = diasEntre(baseData, vencEfetivo(novo, floatD));
     const liqAntigo = Number(t.valor_liquido) || 0;
-    const c = calcTitulo(Number(t.valor_titulo), dias, juros, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    const c = calcTitulo(baseValor, dias, juros, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
