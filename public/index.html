@@ -1601,7 +1601,7 @@ var MENUS={
  "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa/Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado","Documentos e cartas"],
- "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
+ "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
  "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
 };
@@ -4337,14 +4337,25 @@ var OPMMETA={
  receita:{sub:'receita (deságio + ad valorem + despesa) · 12 meses',axis:function(v){return 'R$ '+dCompact(v);},fmt:function(v){return dMil(v);}},
  taxa:{sub:'taxa média ponderada · %/mês',axis:function(v){return v.toFixed(1)+'%';},fmt:function(v){return v.toFixed(2)+'%';}},
  prazo:{sub:'prazo médio ponderado · dias',axis:function(v){return Math.round(v)+'d';},fmt:function(v){return Math.round(v)+' dias';}},
- qtd:{sub:'títulos operados · quantidade',axis:function(v){return String(Math.round(v));},fmt:function(v){return Math.round(v)+' título(s)';}}
+ qtd:{sub:'títulos operados · quantidade',axis:function(v){return String(Math.round(v));},fmt:function(v){return Math.round(v)+' título(s)';}},
+ carteira:{extra:true,sub:'saldo da carteira no fim de cada mês · R$',axis:function(v){return 'R$ '+dCompact(v);},fmt:function(v){return dMil(v);}},
+ inadimplencia:{extra:true,sub:'inadimplência · % da carteira vencida',axis:function(v){return v.toFixed(1)+'%';},fmt:function(v){return v.toFixed(2)+'%';}},
+ recompras:{extra:true,sub:'recompras pelo cedente · por mês · R$',axis:function(v){return 'R$ '+dCompact(v);},fmt:function(v){return dMil(v);}}
 };
+// as métricas "extra" (carteira/inadimplência/recompras) vêm de um endpoint próprio, sob demanda
+function opmLoadExtra(cb){
+  if(DASH&&DASH.extra){cb&&cb();return;}
+  var el=document.getElementById('opmChart');if(el)el.innerHTML='<div class="muted" style="padding:14px">Carregando…</div>';
+  fetch('/api/operacoes/graficos-carteira?empresa='+currentEmp).then(function(r){return r.json();}).then(function(d){
+    if(!DASH)DASH={};DASH.extra=d&&d.serie?d:{serie:[]};cb&&cb();
+  }).catch(function(){if(!DASH)DASH={};DASH.extra={serie:[]};cb&&cb();});
+}
 function opmChart(){
   var el=document.getElementById('opmChart');if(!el)return;
   var meta=OPMMETA[OPM.metric]||OPMMETA.volume;
   var sub=document.getElementById('opmSub');if(sub)sub.textContent=meta.sub;
-  var S=(DASH&&DASH.opSerie)||[];
-  if(!S.length){el.innerHTML='<div class="muted" style="padding:14px">Sem operações no período.</div>';return;}
+  var S=meta.extra?((DASH&&DASH.extra&&DASH.extra.serie)||[]):((DASH&&DASH.opSerie)||[]);
+  if(!S.length){el.innerHTML='<div class="muted" style="padding:14px">'+(meta.extra?'Sem dados no período.':'Sem operações no período.')+'</div>';return;}
   var vals=S.map(function(m){return +m[OPM.metric]||0;});
   var max=Math.max.apply(null,vals.concat([1]));max=max*1.1||1;
   var w=640,h=200,pl=46,pr=10,pt=12,pb=24,n=S.length;
@@ -4357,11 +4368,12 @@ function opmChart(){
     lbl+='<text x="'+x.toFixed(1)+'" y="'+(h-6)+'" fill="#9a9aa6" font-size="9" text-anchor="middle">'+esc((m.rot||'').replace('.',''))+'</text>';});
   el.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" style="width:100%;height:auto">'+grid+bars+lbl+'</svg>';
 }
+function opmRefresh(){var meta=OPMMETA[OPM.metric]||OPMMETA.volume;if(meta.extra)opmLoadExtra(opmChart);else opmChart();}
 // Carrega os números reais do dashboard (GRÁFICO) para a empresa selecionada
 function loadDashboard(){
   fetch('/api/operacoes/dashboard?empresa='+currentEmp).then(function(r){return r.json();}).then(function(d){
     if(d.error){return;}DASH=d;
-    buildLineSets(d.serie||[]);lineChart();barChart();opmChart();renderHomeKpis();renderVencidos();
+    buildLineSets(d.serie||[]);lineChart();barChart();opmRefresh();renderHomeKpis();renderVencidos();
   }).catch(function(){});
 }
 // Menu GRÁFICO -> leva ao INÍCIO e foca/ajusta o gráfico escolhido
@@ -4372,6 +4384,9 @@ function openGrafico(o){
   if(o==='Em aberto × pagos'){foco('lineChart');}
   else if(o==='Operação por mês'){if(window._opmMenu)window._opmMenu.set(0);foco('opmChart');}
   else if(o==='Receita por mês'){if(window._opmMenu)window._opmMenu.set(1);foco('opmChart');}
+  else if(o==='Evolução da carteira'){if(window._opmMenu)window._opmMenu.set(5);foco('opmChart');}
+  else if(o==='Inadimplência'){if(window._opmMenu)window._opmMenu.set(6);foco('opmChart');}
+  else if(o==='Recompras'){if(window._opmMenu)window._opmMenu.set(7);foco('opmChart');}
   else if(barMap[o]){var m=barMap[o];if(window._barMenu)window._barMenu.set(m[1]);else setBarMode(m[0]);foco('barChart');}
   else if(o==='Liquidez da operação'){foco('lineChart');var k=DASH&&DASH.kpi;if(k&&+k.carteira_v){var pct=Math.round(+k.venc_v/+k.carteira_v*100);toast('Liquidez — a vencer '+dMil(k.aberto_v)+' · vencido '+dMil(k.venc_v)+' ('+pct+'% da carteira)');}else{toast('Gráfico: '+o);}}
   else{toast('Gráfico: '+o);}
@@ -4467,8 +4482,11 @@ function renderVencidos(){
    {label:'Receita',short:'receita'},
    {label:'Taxa média (%/mês)',short:'taxa'},
    {label:'Prazo médio (dias)',short:'prazo'},
-   {label:'Nº de títulos',short:'qtd'}
- ],function(o,i){OPM.metric=['volume','receita','taxa','prazo','qtd'][i]||'volume';opmChart();},0,'g_opm');
+   {label:'Nº de títulos',short:'qtd'},
+   {label:'Evolução da carteira',short:'carteira'},
+   {label:'Inadimplência (%)',short:'inadimpl.'},
+   {label:'Recompras',short:'recompras'}
+ ],function(o,i){OPM.metric=['volume','receita','taxa','prazo','qtd','carteira','inadimplencia','recompras'][i]||'volume';opmRefresh();},0,'g_opm');
   window._opmMenu=opmP._selMenu;}
 
  // Tabela Títulos vencidos (ontem / 7 / 15 dias / 1 mês)

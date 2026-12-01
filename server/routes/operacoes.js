@@ -801,8 +801,9 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
   try {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
-    const ab = `t.situacao in ('N','P')`;
+    const ab = `t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1) <> 9`;
     // Gráficos/INÍCIO enxergam só cedentes e sacados ativos (e títulos em carteira+ativos).
+    // Exclui os irrecuperáveis (situação de cobrança 9), que o Leo mandou esconder.
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
     // KPIs: vence hoje, amanhã, carteira em aberto, líquido da carteira, e vencidos
@@ -894,7 +895,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
                     then sum(t.qtd_dias*t.valor_titulo) filter (where t.qtd_dias between 0 and 3650)
                        / sum(t.valor_titulo) filter (where t.qtd_dias between 0 and 3650) else 0 end prazo
         from titulo t ${J}
-        where t.situacao <> 'C' and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
+        where t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9 and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
           and t.dt_digitacao >= date_trunc('month',current_date) - interval '11 month'
         group by 1
       )
@@ -909,6 +910,53 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
       where ${ab} and ${aCond} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
       order by t.dt_vencimento desc limit 12`)).rows;
     res.json({ kpi, serie, opSerie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /graficos-carteira?empresa= -> séries mais pesadas (carregadas sob demanda):
+//   evolução da carteira (saldo em aberto no fim de cada mês), inadimplência (% vencido no mês)
+//   e recompras por mês. Mesmas regras: empresa, só ativos, sem simulação/cancelado.
+router.get('/graficos-carteira', exigeLogin, async (req, res) => {
+  try {
+    const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
+    const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
+    const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
+    const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
+    // saldo da carteira e vencido no fim de cada mês (snapshot ponto-no-tempo)
+    const snap = (await query(`
+      with meses as (
+        select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot,
+               least((d + interval '1 month' - interval '1 day')::date, current_date) fim
+        from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
+      )
+      select m.ym, m.rot,
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9),0) carteira,
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9 and t.dt_vencimento < m.fim),0) vencido
+      from meses m
+      join bordero b on coalesce(b.simulacao,false)=false${eCond}
+      join titulo t on t.bordero_id = b.id
+      left join pessoa c on c.id=b.cedente_id
+      left join pessoa s on s.id=t.sacado_id
+      where ${aCond}
+      group by m.ym, m.rot order by m.ym`)).rows;
+    // recompras por mês (pela data da baixa/recompra)
+    const rec = (await query(`
+      select to_char(t.dt_baixa,'YYYY-MM') ym, coalesce(sum(t.valor_titulo),0) v, count(*) q
+      from titulo t ${J}
+      where t.recompra_bordero_id is not null and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
+        and t.dt_baixa >= date_trunc('month',current_date) - interval '11 month'
+      group by 1`)).rows;
+    const recMap = {}; rec.forEach(r => { recMap[r.ym] = { v: +r.v, q: +r.q }; });
+    const serie = snap.map(m => {
+      const cart = +m.carteira, venc = +m.vencido;
+      return {
+        ym: m.ym, rot: m.rot, carteira: cart, vencido: venc,
+        inadimplencia: cart > 0 ? Math.round(venc / cart * 10000) / 100 : 0,
+        recompras: (recMap[m.ym] && recMap[m.ym].v) || 0,
+        recompras_q: (recMap[m.ym] && recMap[m.ym].q) || 0
+      };
+    });
+    res.json({ serie });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
