@@ -5708,4 +5708,13 @@ document.getElementById('dBody').addEventListener('click',function(e){
   btns[0].onclick=function(){calM--;if(calM<0){calM=11;calY--;}calLoad();};
   btns[btns.length-1].onclick=function(){calM++;if(calM>11){calM=0;calY++;}calLoad();};}})();
 agTagsLoad(function(){calLoad();});
+
+// Autocorreção do service worker: força checar atualização a cada abertura,
+// limpa cache velho de deploys antigos e recarrega uma vez quando o novo assume
+// (resolve app instalado/atalho preso numa versão anterior, sem tela preta).
+if('serviceWorker' in navigator){try{
+  navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});
+  var _swReloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swReloaded)return;_swReloaded=true;location.reload();});
+}catch(e){}}
 </script>

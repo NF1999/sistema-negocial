@@ -260,7 +260,10 @@ document.getElementById('lpass').addEventListener('keydown',function(e){if(e.key
 // já logado?
 if(tok()){document.getElementById('login').classList.add('hide');document.getElementById('app').classList.remove('hide');iniciar();api('/api/auth/me').then(function(x){if(x.ok){document.getElementById('who').textContent=x.d.usuario.nome;if(x.d.usuario.nivel!=='diretoria')sair();}});}
 // PWA
-if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}
+if('serviceWorker' in navigator){window.addEventListener('load',function(){
+  navigator.serviceWorker.register('/sw.js').then(function(r){try{r.update();}catch(e){}}).catch(function(){});
+  var _swR=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swR)return;_swR=true;location.reload();});
+});}
 </script>
 </body>
 </html>
