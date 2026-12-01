@@ -1468,9 +1468,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
+<style>
+/* WhatsApp: pop-up flutuante grande (não tela cheia), minimiza para dentro do ícone */
+#whatsappModal.panelmode{background:transparent;pointer-events:none;align-items:flex-end;justify-content:flex-end;padding:0}
+#whatsappModal.panelmode .sheet{pointer-events:auto;width:min(520px,calc(100vw - 32px));max-width:520px;max-height:72vh;margin:0 20px 20px 0;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.55);transition:transform .34s cubic-bezier(.4,0,.2,1),opacity .3s ease}
+#whatsappModal.panelmode.min{pointer-events:none}
+#whatsappModal.panelmode.min .sheet{opacity:0}
+</style>
 <!-- MODAL: WhatsApp -->
 <div class="modal" id="whatsappModal"><div class="sheet" style="max-width:560px">
-  <div class="mh"><span class="face" style="background:#0b2e1c"><svg viewBox="0 0 24 24" width="20" height="20" fill="#25D366"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 1.76.46 3.48 1.34 5L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm-4.6 6.7c.13 0 .3 0 .43.01.13 0 .32-.06.5.38.2.45.64 1.57.7 1.68.06.11.09.24.02.39-.08.15-.11.24-.22.37-.11.13-.23.29-.33.39-.11.11-.23.23-.1.45.12.22.57.94 1.22 1.52.84.75 1.55.98 1.77 1.09.22.11.35.09.48-.06.13-.15.55-.65.7-.87.15-.22.3-.19.5-.11.2.07 1.3.61 1.52.72.23.11.37.16.43.26.06.09.06.54-.13 1.06-.18.52-1.07 1-1.5 1.06-.38.06-.87.08-1.4-.09-.33-.1-.74-.24-1.27-.47-2.23-.97-3.69-3.22-3.8-3.37-.12-.15-.92-1.21-.92-2.31s.58-1.64.78-1.86c.2-.22.45-.28.6-.28z"/></svg></span><div><div class="nm2">WhatsApp — cobrança</div><div class="rl">abre com a mensagem pronta para o cliente</div></div><button class="x" data-close>×</button></div>
+  <div class="mh"><span class="face" style="background:#0b2e1c"><svg viewBox="0 0 24 24" width="20" height="20" fill="#25D366"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 1.76.46 3.48 1.34 5L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm-4.6 6.7c.13 0 .3 0 .43.01.13 0 .32-.06.5.38.2.45.64 1.57.7 1.68.06.11.09.24.02.39-.08.15-.11.24-.22.37-.11.13-.23.29-.33.39-.11.11-.23.23-.1.45.12.22.57.94 1.22 1.52.84.75 1.55.98 1.77 1.09.22.11.35.09.48-.06.13-.15.55-.65.7-.87.15-.22.3-.19.5-.11.2.07 1.3.61 1.52.72.23.11.37.16.43.26.06.09.06.54-.13 1.06-.18.52-1.07 1-1.5 1.06-.38.06-.87.08-1.4-.09-.33-.1-.74-.24-1.27-.47-2.23-.97-3.69-3.22-3.8-3.37-.12-.15-.92-1.21-.92-2.31s.58-1.64.78-1.86c.2-.22.45-.28.6-.28z"/></svg></span><div><div class="nm2">WhatsApp — cobrança</div><div class="rl">abre com a mensagem pronta para o cliente</div></div><button class="x" title="minimizar" onclick="waMin()" style="margin-left:auto">−</button><button class="x" title="fechar" onclick="waClose()" style="margin-left:8px">×</button></div>
   <div class="mbody">
     <div class="mailrow"><span class="from">Master Papel</span><span class="sub">Duplicata 1382 vencida há 13 dias — R$ 4.250</span><span class="tm"><button class="mini" onclick="toast('WhatsApp aberto com o texto de cobrança pronto (exemplo)')">Abrir</button></span></div>
     <div class="mailrow"><span class="from">Larco Comercial de Petróleo</span><span class="sub">Duplicata 0275 vencida há 9 dias — R$ 1.680</span><span class="tm"><button class="mini" onclick="toast('WhatsApp aberto com o texto de cobrança pronto (exemplo)')">Abrir</button></span></div>
@@ -4716,7 +4723,25 @@ var LAUNCH=[
  ['WhatsApp','whatsappModal','<svg viewBox="0 0 24 24" fill="#25D366" style="filter:drop-shadow(0 0 6px rgba(37,211,102,.55))"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 1.76.46 3.48 1.34 5L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22c5.46 0 9.9-4.45 9.9-9.9 0-2.64-1.03-5.13-2.9-7A9.82 9.82 0 0 0 12.04 2zm0 1.8c2.17 0 4.2.85 5.74 2.38a8.06 8.06 0 0 1 2.38 5.72c0 4.47-3.64 8.1-8.12 8.1a8.1 8.1 0 0 1-4.12-1.13l-.3-.18-3.12.82.83-3.04-.2-.31a8.03 8.03 0 0 1-1.26-4.36c0-4.47 3.64-8.1 8.11-8.1zm-4.6 4.9c-.15 0-.4.06-.6.28-.2.22-.78.76-.78 1.86s.8 2.16.92 2.31c.11.15 1.57 2.4 3.8 3.37.53.23.94.37 1.27.47.53.17 1.02.15 1.4.09.43-.06 1.32-.54 1.5-1.06.19-.52.19-.97.13-1.06-.06-.1-.2-.15-.43-.26-.22-.11-1.32-.65-1.52-.72-.2-.08-.35-.11-.5.11-.15.22-.57.72-.7.87-.13.15-.26.17-.48.06-.22-.11-.93-.34-1.77-1.09-.65-.58-1.1-1.3-1.22-1.52-.13-.22-.01-.34.1-.45.1-.1.22-.26.33-.39.11-.13.14-.22.22-.37.07-.15.04-.28-.02-.39-.06-.11-.5-1.23-.7-1.68-.18-.44-.37-.38-.5-.38l-.43-.01z"/></svg>']
 ];
 var apl=document.getElementById('applaunch');
-LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';b.onclick=function(){openModal(L[1]);};apl.appendChild(b);});
+LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.id='launch_'+L[1];b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';
+  b.onclick=function(){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else openModal(L[1]);};apl.appendChild(b);});
+// ----- Drive: abre as pastas reais quando conectado -----
+function driveOpen(){openModal('driveModal');var box=document.querySelector('#driveModal .folders');var note=document.querySelector('#driveModal .note');
+  fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
+    if(d&&d.conectado&&d.pastas){box.innerHTML=d.pastas.map(function(p){return '<a class="folder" href="'+p.link+'" target="_blank" rel="noopener"><span class="fi"></span>'+esc(p.nome)+'</a>';}).join('');
+      if(note)note.innerHTML='Conectado. <a href="'+d.raiz+'" target="_blank" rel="noopener" style="color:var(--accent)">Abrir no Google Drive</a> · as pastas são criadas automaticamente.';}
+    else if(note){note.innerHTML='Exemplo. Conecte o Google Drive em <b>DOCUMENTOS › Documentos do cedente</b> para abrir as pastas reais.';}
+  }).catch(function(){});}
+// ----- WhatsApp: pop-up flutuante grande que minimiza para dentro do ícone -----
+var waMinimized=false;
+function waOpen(){var m=document.getElementById('whatsappModal');openModal('whatsappModal');m.classList.add('panelmode');m.classList.remove('min');var sh=m.querySelector('.sheet');sh.style.transform='';sh.style.opacity='';waMinimized=false;}
+function waMin(){var m=document.getElementById('whatsappModal');var sh=m.querySelector('.sheet');var ico=document.getElementById('launch_whatsappModal');
+  if(ico){var s=sh.getBoundingClientRect(),i=ico.getBoundingClientRect();var dx=(i.left+i.width/2)-(s.left+s.width/2),dy=(i.top+i.height/2)-(s.top+s.height/2);
+    sh.style.transformOrigin='center';sh.style.transform='translate('+dx+'px,'+dy+'px) scale(.04)';sh.style.opacity='0';}
+  else{sh.style.transform='scale(.04)';sh.style.opacity='0';}
+  m.classList.add('min');waMinimized=true;}
+function waToggle(){var m=document.getElementById('whatsappModal');if(waMinimized){waOpen();}else if(m.classList.contains('open')&&!m.classList.contains('min')){waMin();}else{waOpen();}}
+function waClose(){var m=document.getElementById('whatsappModal');m.classList.remove('open','min','panelmode');var sh=m.querySelector('.sheet');sh.style.transform='';sh.style.opacity='';waMinimized=false;}
 document.getElementById('userAvatar').onclick=function(){openModal('userModal');};
 (function(){try{var u=localStorage.getItem('neg_user');if(u){document.getElementById('luser').value=u;document.getElementById('lremember').checked=true;}}catch(e){}})();
 document.getElementById('enterBtn').onclick=fazLogin;

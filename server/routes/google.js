@@ -145,11 +145,26 @@ async function rootFolder() {
   if (found.length) return found[0];
   return driveCreateFolder(ROOT_NAME, null);
 }
-// pasta do cedente dentro da raiz (ex.: "REPROPEL — 12.345.678/0001-90")
-async function pastaCedente(nome, doc) {
+// Estrutura aprovada pelo Leo: 6 pastas-raiz dentro de "Negocial — Sistema".
+// Por cedente -> subpasta em "Documentos dos cedentes"; por sacado -> subpasta em "Consultas de crédito".
+const ROOT_SUBS = ['Consultas de crédito', 'Documentos dos cedentes', 'Contratos assinados', 'Borderôs', 'Notas fiscais', 'Impostos e conciliação'];
+// cria (ou acha) a raiz e as 6 subpastas; devolve { root, subs: {nome: folder} }
+async function ensureTree() {
   const root = await rootFolder();
-  const label = doc ? (nome + ' — ' + doc) : nome;
-  return ensureFolder(label, root.id);
+  const subs = {};
+  for (const name of ROOT_SUBS) subs[name] = await ensureFolder(name, root.id);
+  return { root, subs };
+}
+function labelPessoa(nome, doc) { return doc ? (String(nome) + ' — ' + String(doc)) : String(nome); }
+// pasta do cedente dentro de "Documentos dos cedentes"
+async function pastaCedente(nome, doc) {
+  const { subs } = await ensureTree();
+  return ensureFolder(labelPessoa(nome, doc), subs['Documentos dos cedentes'].id);
+}
+// pasta do sacado (consultas do Geraldo) dentro de "Consultas de crédito"
+async function pastaSacado(nome, doc) {
+  const { subs } = await ensureTree();
+  return ensureFolder(labelPessoa(nome, doc), subs['Consultas de crédito'].id);
 }
 
 // GET /cedente-contrato?nome=&doc= -> procura o contrato já arquivado na pasta do cedente
@@ -164,8 +179,11 @@ router.get('/cedente-contrato', exigeLogin, async (req, res) => {
     const esc = s => String(s).replace(/'/g, "\\'");
     const roots = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(ROOT_NAME)}'`);
     if (!roots.length) return res.json({ none: true });
-    const label = doc ? (nome + ' — ' + doc) : nome;
-    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${roots[0].id}' in parents`);
+    // "Documentos dos cedentes" dentro da raiz
+    const docCed = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='Documentos dos cedentes' and '${roots[0].id}' in parents`);
+    if (!docCed.length) return res.json({ none: true });
+    const label = labelPessoa(nome, doc);
+    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${docCed[0].id}' in parents`);
     if (!folders.length) return res.json({ none: true });
     const files = await driveFind(`trashed=false and name contains 'ontrato' and '${folders[0].id}' in parents`);
     if (!files.length) return res.json({ none: true });
@@ -174,15 +192,28 @@ router.get('/cedente-contrato', exigeLogin, async (req, res) => {
   } catch (err) { res.json({ none: true }); }
 });
 
-// GET /test -> cria a pasta raiz e devolve o link (prova de conexão)
+// GET /arvore -> garante a estrutura de pastas e devolve os links de cada uma (para o ícone do Drive)
+router.get('/arvore', exigeLogin, async (req, res) => {
+  try {
+    const refresh = await getCfgVal('google_refresh_token');
+    if (!refresh) return res.json({ conectado: false });
+    const { root, subs } = await ensureTree();
+    const pastas = ROOT_SUBS.map(n => ({ nome: n, link: 'https://drive.google.com/drive/folders/' + subs[n].id }));
+    res.json({ conectado: true, raiz: 'https://drive.google.com/drive/folders/' + root.id, pastas });
+  } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
+});
+
+// GET /test -> cria a estrutura inteira e devolve o link da raiz (prova de conexão)
 router.get('/test', exigeLogin, async (req, res) => {
   try {
-    const root = await rootFolder();
+    const { root } = await ensureTree();
     res.json({ ok: true, root, link: 'https://drive.google.com/drive/folders/' + root.id });
   } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
 });
 
 module.exports = router;
 module.exports.accessToken = accessToken;
+module.exports.ensureTree = ensureTree;
 module.exports.pastaCedente = pastaCedente;
+module.exports.pastaSacado = pastaSacado;
 module.exports.ensureFolder = ensureFolder;
