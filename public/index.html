@@ -4619,11 +4619,14 @@ function cadReceitaLote(){
 }
 function cadBuscar(reset){
   if(reset){cadState.offset=0;document.getElementById('cadRows').innerHTML='';}
+  var myseq=cadState.seq=(cadState.seq||0)+1; // evita corrida: só a busca mais recente renderiza
   var q=document.getElementById('cadQ').value.trim(),tipo=document.getElementById('cadTipo').value;
   var ativos=document.getElementById('cadAtivos').classList.contains('on')?'1':'0';
   var url='/api/cadastro/pessoas?ativos='+ativos+'&limit=50&offset='+cadState.offset+(tipo?'&tipo='+tipo:'')+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
+    if(myseq!==cadState.seq)return; // uma busca mais nova começou; descarta este resultado
     if(d.error){toast('Erro: '+d.error);return;}
+    if(reset)document.getElementById('cadRows').innerHTML='';
     cadState.total=d.total;cadState.offset+=d.pessoas.length;var tb=document.getElementById('cadRows');
     d.pessoas.forEach(function(p){var tr=document.createElement('tr');
       var tip=(p.eh_cedente?'<span class="tipb ced">Cedente</span>':'')+(p.eh_sacado?'<span class="tipb sac">Sacado</span>':'');
