@@ -604,6 +604,35 @@ router.patch('/borderos/:id/faturar', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /nf-lote?de=&ate= -> operações (borderôs) da NEGOCIAL no período, para emissão de NF.
+// A NF é por operação; só a Negocial emite NF. Traz cliente e as taxas descontadas no borderô.
+router.get('/nf-lote', exigeLogin, async (req, res) => {
+  try {
+    const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
+    const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
+    const p = []; const where = ['coalesce(b.simulacao,false)=false', 'b.empresa_id=1'];
+    if (de) { p.push(de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
+    if (ate) { p.push(ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
+    const rows = (await query(
+      `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao,
+              p.nome as cliente, p.cpf_cnpj as cliente_doc,
+              coalesce(b.valor_titulos,0) as valor_titulos,
+              coalesce(b.valor_liquido,0) as valor_liquido,
+              coalesce(b.valor_titulos,0)-coalesce(b.valor_liquido,0) as desconto,
+              coalesce(b.perc_desagio,0) as perc_desagio,
+              coalesce(b.perc_comissao,0) as perc_comissao,
+              coalesce(b.perc_iof,0) as perc_iof,
+              b.nota_fiscal,
+              (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos
+         from bordero b
+         left join pessoa p on p.id=b.cedente_id
+        where ${where.join(' and ')}
+        order by b.dt_movimentacao asc nulls last, b.id asc
+        limit 2000`, p)).rows;
+    res.json({ operacoes: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // POST /titulos/:id/cancelar -> cancela um título e recalcula o borderô
 router.post('/titulos/:id/cancelar', async (req, res) => {
   try {

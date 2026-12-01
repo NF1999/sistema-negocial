@@ -1200,6 +1200,50 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
     </div>
 
+    <!-- EMISSÃO DE NOTAS FISCAIS (Betina) -->
+    <div class="screen" id="nflote">
+      <style>
+      #nflote .nfbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+      #nflote .nfbar input[type=date]{padding:8px 10px}
+      #nflote .nfbtn{background:#0f0f0f;color:#F5C518;border:1px solid #F5C518;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+      #nflote .nfbtn:hover{background:#1a1a1a}
+      #nflote table{width:100%;border-collapse:collapse;font-size:13px}
+      #nflote th,#nflote td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left}
+      #nflote th{color:#9a9aa6;font-weight:600}
+      #nflote td.num,#nflote th.num{text-align:right;white-space:nowrap}
+      #nflote tr.rm{opacity:.35}
+      #nflote .nfx{background:none;border:none;color:#e8a0a0;cursor:pointer;font-size:16px;line-height:1}
+      #nflote .nfnf{width:120px;padding:6px 8px}
+      #nflote .jafat{color:#5fcf80;font-size:12px}
+      #nflote .wrapsc{max-height:calc(100vh - 360px);min-height:160px;overflow:auto}
+      </style>
+      <div class="panel">
+        <div class="big">Emissão de notas fiscais</div>
+        <div class="muted" style="margin:4px 0 14px">Operações da <b>Negocial</b> no período (a NF é por operação; só a Negocial emite NF). Todas vêm marcadas — tire da lista o que não for emitir. Mostra o cliente e as taxas descontadas no borderô.</div>
+        <div class="nfbar">
+          <label>Período:</label>
+          <input type="date" id="nfDe"> <span class="muted">até</span> <input type="date" id="nfAte">
+          <button class="nfbtn" onclick="nfLoteBuscar()">Buscar</button>
+          <span id="nfCount" class="muted" style="margin-left:auto"></span>
+        </div>
+        <div class="wrapsc">
+          <table>
+            <thead><tr>
+              <th style="width:34px"><input type="checkbox" id="nfAll" checked onchange="nfToggleAll()"></th>
+              <th>Borderô</th><th>Data</th><th>Cliente</th>
+              <th class="num">Valor dos títulos</th><th class="num">Taxas descontadas</th>
+              <th>Nº da NF</th><th style="width:40px"></th>
+            </tr></thead>
+            <tbody id="nfRows"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;align-items:center">
+          <button class="nfbtn" onclick="nfLoteRegistrar()">Registrar NFs marcadas</button>
+          <span class="muted" style="font-size:12px">A NFS-e é gerada na prefeitura; aqui você guarda o número emitido em cada operação.</span>
+        </div>
+      </div>
+    </div>
+
     <!-- INSTRUÇÕES BANCÁRIAS (CNAB) -->
     <div class="screen" id="instrucoes">
       <style>
@@ -3301,6 +3345,60 @@ function cedArqListar(nome,doc){
         b.onclick=function(){inp.value=c.nome;list.classList.remove('open');cedArqListar(c.nome,c.cpf_cnpj||'');};list.appendChild(b);});
       list.classList.add('open');});},250);});
 })();
+
+// ---- Emissão de NF em lote (Betina) ----
+function openNFLote(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('nflote').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var t=new Date();var y=t.getFullYear(),m=String(t.getMonth()+1).padStart(2,'0');
+  var prim=y+'-'+m+'-01';var hoje=y+'-'+m+'-'+String(t.getDate()).padStart(2,'0');
+  document.getElementById('nfDe').value=prim;document.getElementById('nfAte').value=hoje;
+  nfLoteBuscar();
+}
+function nfLoteBuscar(){
+  var de=document.getElementById('nfDe').value,ate=document.getElementById('nfAte').value;
+  var tb=document.getElementById('nfRows');tb.innerHTML='<tr><td colspan="8" class="muted">Carregando…</td></tr>';
+  fetch('/api/operacoes/nf-lote?de='+encodeURIComponent(de)+'&ate='+encodeURIComponent(ate)).then(function(r){return r.json();}).then(function(d){
+    if(d.error){tb.innerHTML='<tr><td colspan="8" style="color:#e8a0a0">Erro: '+esc(d.error)+'</td></tr>';return;}
+    var arr=d.operacoes||[];
+    if(!arr.length){tb.innerHTML='<tr><td colspan="8" class="muted">Nenhuma operação da Negocial neste período.</td></tr>';document.getElementById('nfCount').textContent='';return;}
+    tb.innerHTML='';
+    arr.forEach(function(o){
+      var tr=document.createElement('tr');tr.dataset.id=o.id;
+      var ja=!!(o.nota_fiscal&&String(o.nota_fiscal).trim());
+      tr.innerHTML=
+        '<td><input type="checkbox" class="nfchk" '+(ja?'':'checked')+'></td>'+
+        '<td>'+esc(o.numero||('#'+o.id))+'</td>'+
+        '<td>'+fmtD(o.dt_movimentacao)+'</td>'+
+        '<td>'+esc(o.cliente||'—')+'</td>'+
+        '<td class="num">R$ '+fmtM(o.valor_titulos)+'</td>'+
+        '<td class="num">R$ '+fmtM(o.desconto)+'</td>'+
+        '<td>'+(ja?'<span class="jafat">emitida: '+esc(o.nota_fiscal)+'</span>':'<input type="text" class="nfnf" placeholder="nº" value="">')+'</td>'+
+        '<td><button class="nfx" title="tirar da lista" onclick="nfRemover(this)">✕</button></td>';
+      tb.appendChild(tr);
+    });
+    var marc=arr.filter(function(o){return !(o.nota_fiscal&&String(o.nota_fiscal).trim());}).length;
+    document.getElementById('nfCount').textContent=arr.length+' operação(ões) · '+marc+' sem NF';
+    document.getElementById('nfAll').checked=marc>0;
+  }).catch(function(e){tb.innerHTML='<tr><td colspan="8" style="color:#e8a0a0">Falha: '+esc(e.message)+'</td></tr>';});
+}
+function nfRemover(btn){var tr=btn.closest('tr');tr.classList.toggle('rm');var c=tr.querySelector('.nfchk');if(c){c.checked=!tr.classList.contains('rm');}}
+function nfToggleAll(){var on=document.getElementById('nfAll').checked;
+  document.querySelectorAll('#nfRows tr').forEach(function(tr){var c=tr.querySelector('.nfchk');if(c&&!tr.classList.contains('rm'))c.checked=on;});}
+function nfLoteRegistrar(){
+  var pend=[];
+  document.querySelectorAll('#nfRows tr').forEach(function(tr){
+    var c=tr.querySelector('.nfchk');var inp=tr.querySelector('.nfnf');
+    if(c&&c.checked&&inp){var nf=inp.value.trim();if(nf)pend.push({id:tr.dataset.id,nf:nf});}
+  });
+  if(!pend.length){toast('Marque as operações e preencha o nº da NF emitida.');return;}
+  if(!confirm('Registrar '+pend.length+' nota(s) fiscal(is) nas operações marcadas?'))return;
+  var ok=0,erros=0,i=0;
+  (function prox(){
+    if(i>=pend.length){toast(ok+' NF(s) registrada(s)'+(erros?', '+erros+' com erro':''));nfLoteBuscar();return;}
+    var it=pend[i++];
+    apiPatch('/api/operacoes/borderos/'+it.id+'/faturar',{nota_fiscal:it.nf},'PATCH').then(function(r){
+      if(r&&!r.error)ok++;else erros++;prox();}).catch(function(){erros++;prox();});
+  })();
+}
 
 var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
@@ -5441,6 +5539,7 @@ var COLAB_ACOES={
        anexo:'(opcional) relação dos títulos autorizados'});}}
  ],
  betina:[
+   {t:'Emitir notas fiscais',diz:'Abri a emissão de NF. Escolha o período — eu trago todas as operações da Negocial já marcadas, com o cliente e as taxas do borderô, e você tira da lista o que não quiser.',run:function(){closeModal();openNFLote();}},
    {t:'Preencher agenda do ano',diz:'Abri a Agenda de pagamentos. Escolha o ano e clique em "Preencher o ano" — eu lanço todas as contas recorrentes, antecipando fins de semana e feriados.',run:function(){closeModal();openAgendaContas();}},
    {t:'Novo pagamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof openDay==='function'){openDay(ds);setTimeout(function(){if(typeof agForm==='function')agForm();},300);}}},
    {t:'Cobrança de vencidos',diz:'Abri a Cobrança de vencidos para você marcar os títulos e eu preparar os envios.',run:function(){closeModal();openCobVenc();}},
