@@ -73,6 +73,7 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
     if (req.query.de) add(`t.dt_vencimento >= $$::date`, String(req.query.de).slice(0, 10));
     if (req.query.ate) add(`t.dt_vencimento <= $$::date`, String(req.query.ate).slice(0, 10));
     if (req.query.so_sem_boleto === '1') cond.push(`(t.nosso_numero is null or t.nosso_numero='')`);
+    if (req.query.so_com_boleto === '1') cond.push(`t.boleto_emitido_em is not null`);
     if (req.query.q) {
       const like = '%' + String(req.query.q).trim() + '%';
       params.push(like);
@@ -124,6 +125,8 @@ router.post('/boletos/emitir', exigeLogin, async (req, res) => {
         await client.query(`update titulo set nosso_numero=$1, banco_id=$2, agencia_id=$3 where id=$4`, [nn, cfg.banco, cfg.agencia, id]);
         t.nosso_numero = nn;
       }
+      // marca que o boleto foi emitido por este sistema (base da 2ª via)
+      await client.query(`update titulo set boleto_emitido_em=coalesce(boleto_emitido_em, now()) where id=$1`, [id]);
       out.push(dadosBoleto(cfg, t));
     }
     await client.query('commit');

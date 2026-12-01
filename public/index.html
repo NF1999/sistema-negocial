@@ -838,7 +838,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button id="cadAtivos" class="toggle-ativos on" onclick="cadToggleAtivos()" title="Mostrar só ativos (clique para incluir inativos)">Ativos</button>
           <button class="mini" onclick="cadBuscar(true)">Buscar</button>
           <button class="mini on" onclick="cadNovo()">+ Novo cadastro</button>
-          <button class="mini" onclick="cadUnificarDup()" title="Junta sacados com o mesmo CNPJ/CPF num único cadastro">⇉ Unificar sacados duplicados</button>
           <button class="mini" onclick="cadReceitaLote()" id="cadRecBtn" title="Consulta a situação de cada sacado PJ na Receita, em blocos, e inativa os que não estiverem ATIVA (sem título em aberto). Reversível.">⚑ Checar sacados na Receita</button>
           <span class="muted" id="cadCount"></span>
           <span class="muted" id="cadRecTxt" style="flex-basis:100%"></span>
@@ -1595,7 +1594,7 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 // ===== MENUS =====
 var MENUS={
  "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
- "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa (CNAB)","Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
+ "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa/Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado","Documentos e cartas"],
  "GRÁFICO":["Liquidez da operação","Em aberto × pagos","Carteira por cedente","Por sacado","Por portador","Por tipo de documento"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
@@ -1610,7 +1609,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -3097,7 +3096,9 @@ function openBoletos(modo){
     ?'Gere o arquivo de remessa CNAB 400 dos boletos emitidos e envie ao Bradesco. Os títulos ficam marcados como enviados.'
     :ret
     ?'Carregue o arquivo de retorno do Bradesco. O sistema confere o que o banco pagou/baixou e dá baixa automática nos títulos — mostrando tudo antes de confirmar.'
-    :'Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras. A 2ª via reimprime um boleto já emitido.';
+    :(BL.modo==='segunda')
+    ?'Reimpressão (2ª via) dos boletos já emitidos por este sistema. Clique em "2ª via" no título para reimprimir.'
+    :'Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras.';
   if(ret){blRetHist();return;}
   if(rem){blRemPrevia();blRemHist();return;}
   var q=document.getElementById('blQual');if(q)q.value=(BL.modo==='segunda')?'0':'1';
@@ -3351,7 +3352,8 @@ function blBuscar(){
   var p=new URLSearchParams();
   var de=document.getElementById('blDe').value;if(de)p.set('de',de);
   var ate=document.getElementById('blAte').value;if(ate)p.set('ate',ate);
-  if(document.getElementById('blQual').value==='1')p.set('so_sem_boleto','1');
+  if(BL.modo==='segunda')p.set('so_com_boleto','1');
+  else if(document.getElementById('blQual').value==='1')p.set('so_sem_boleto','1');
   var q=document.getElementById('blQ').value.trim();if(q)p.set('q',q);
   var tb=document.getElementById('blRows');tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/cobranca/boletos/titulos?'+p.toString()).then(function(r){return r.json();}).then(function(d){
@@ -3367,7 +3369,7 @@ function blGrupos(){
 function blRender(){
   var tb=document.getElementById('blRows');var ts=BL.titulos;
   document.getElementById('blAll').checked=false;
-  if(!ts.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhuma duplicata em aberto com esses filtros.</td></tr>';document.getElementById('blResumo').textContent='—';return;}
+  if(!ts.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">'+(BL.modo==='segunda'?'Nenhum boleto emitido por este sistema com esses filtros.':'Nenhuma duplicata em aberto com esses filtros.')+'</td></tr>';document.getElementById('blResumo').textContent='—';return;}
   tb.innerHTML=blGrupos().map(function(gr){
     var totG=gr.titulos.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
     var head='<tr class="grp"><td><input type="checkbox" class="blgrp" data-bord="'+gr.bordero_id+'" onchange="blMarcarGrupo('+gr.bordero_id+',this.checked)"></td>'+
@@ -4345,7 +4347,10 @@ function renderHomeKpis(){
     if(cards[0]){cards[0].querySelector('.vl').textContent=dMil(k.hoje_v);cards[0].querySelector('.sub').textContent=k.hoje_q+' título(s)';}
     if(cards[1]){cards[1].querySelector('.vl').textContent=dMil(k.amanha_v);cards[1].querySelector('.sub').textContent=k.amanha_q+' título(s)';}
     if(cards[2]){cards[2].querySelector('.vl').textContent=dMil(k.carteira_v);cards[2].querySelector('.sub').textContent='carteira '+empName(currentEmp)+' · '+k.carteira_q+' títulos';}
-    var vk=document.querySelector('.kpi.venc');if(vk){vk.querySelector('.vl').textContent=dMil(k.venc_v);vk.querySelector('.sub').textContent=k.venc_q+' título(s) em aberto';vk.querySelector('.lb').textContent='Vencidos';}
+    var vk=document.querySelector('.kpi.venc');if(vk){
+      if(k.venc&&k.venc[vencIdx]){var vb=k.venc[vencIdx];vk.querySelector('.vl').textContent=dMil(vb.v);vk.querySelector('.sub').textContent=vb.q+' título(s) · venc. até '+vb.short;vk.querySelector('.lb').textContent='Vencidos · '+vb.short;}
+      else{vk.querySelector('.vl').textContent=dMil(k.venc_v);vk.querySelector('.sub').textContent=k.venc_q+' título(s) em aberto';vk.querySelector('.lb').textContent='Vencidos';}
+    }
     return;
   }
   var d=HOMEKPI[currentEmp]||HOMEKPI[1];

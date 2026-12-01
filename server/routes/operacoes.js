@@ -816,8 +816,25 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
         count(*) filter (where ${ab}) as carteira_q,
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento >= current_date),0) as aberto_v,
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) as venc_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date) as venc_q
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date) as venc_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-1),0) as vb0_v,
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-1) as vb0_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-7),0) as vb1_v,
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-7) as vb1_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-15),0) as vb2_v,
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-15) as vb2_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-180),0) as vb3_v,
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-180) as vb3_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365),0) as vb4_v,
+        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365) as vb4_q
       from titulo t ${J} where ${aCond} and coalesce(b.simulacao,false)=false${eCond}`)).rows[0];
+    kpi.venc = [
+      { short: 'ontem', v: +kpi.vb0_v, q: +kpi.vb0_q },
+      { short: '7 dias', v: +kpi.vb1_v, q: +kpi.vb1_q },
+      { short: '15 dias', v: +kpi.vb2_v, q: +kpi.vb2_q },
+      { short: '6 meses', v: +kpi.vb3_v, q: +kpi.vb3_q },
+      { short: '1 ano', v: +kpi.vb4_v, q: +kpi.vb4_q }
+    ];
     // série mensal (12 meses) por mês de vencimento: valor em aberto x valor pago (baixado)
     const serie = (await query(`
       with meses as (

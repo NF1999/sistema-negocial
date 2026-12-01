@@ -223,10 +223,10 @@ router.post('/sacados/receita/processar', exigeLogin, exigeDiretoria, async (req
       if (!r || !r.situacao) { falhas++; await new Promise(x => setTimeout(x, 250)); continue; }
       const inativar = r.situacao !== 'ATIVA';
       await query(
-        `update pessoa set receita_situacao=$1, receita_checada_em=now(),
-            inativo = case when $2 then true else inativo end,
-            obs = case when $2 then concat(coalesce(obs,''),' [inativado ', to_char(now(),'DD/MM/YYYY'), ' — Receita: ', $1, ']') else obs end
-          where id=$3`, [r.situacao, inativar, s.id]);
+        `update pessoa set receita_situacao=$1::text, receita_checada_em=now(),
+            inativo = case when $2::boolean then true else inativo end,
+            obs = case when $2::boolean then concat(coalesce(obs,''),' [inativado ', to_char(now(),'DD/MM/YYYY'), ' — Receita: ', $1::text, ']') else obs end
+          where id=$3::bigint`, [r.situacao, inativar, s.id]);
       if (inativar) inativados++; else mantidos++;
       await new Promise(x => setTimeout(x, 250)); // respeita o limite da BrasilAPI
     }
