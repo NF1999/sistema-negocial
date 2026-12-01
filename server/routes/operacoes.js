@@ -1050,8 +1050,9 @@ router.get('/titulos/consulta', async (req, res) => {
     const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
     if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
     if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
-    // por padrão (sem ciclo nem cobrança escolhidos) esconde as "esconde" (irrecuperáveis)
-    if (!incluirEsc && !sit && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
+    // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
+    // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
+    if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
@@ -1191,6 +1192,9 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
       where.push('(' + c + ')');
     }
     where.push(`b.situacao <> 'C'`);
+    // Pagamento ao cedente é recurso novo: só borderôs a partir de 01/12/2026 (os antigos não têm
+    // como ser preenchidos). Decisão do Leo (01/12).
+    where.push(`b.dt_movimentacao >= '2026-12-01'`);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select b.id, b.numero, b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente, c.cpf_cnpj,
