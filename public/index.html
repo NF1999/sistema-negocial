@@ -1480,7 +1480,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div class="pf"><label>CEP</label><input id="pCep"></div>
           <div class="pf"><label>Cidade</label><input id="pCidade"></div>
           <div class="pf"><label>UF</label><input id="pUf" maxlength="2"></div>
-          <div class="pf"><label>Telefone</label><input id="pTelefone"></div>
+          <div class="pf"><label>Telefone</label><input id="pTelefone" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
           <div class="pf"><label>E-mail</label><input id="pEmail"></div>
           <div class="pf full"><label>Chave PIX</label><input id="pPix"></div>
         </div>
@@ -3333,7 +3333,7 @@ function cedDriveStatus(){
     if(d.conectado){
       dot.className='dot on';st.innerHTML='Conectado'+(d.email?' como <b>'+esc(d.email)+'</b>':'')+'.';
       act.innerHTML='<button class="gbtn" onclick="cedDriveTest()">Testar pasta raiz</button>'+(ehDir!==false?' <button class="gbtn" style="color:#e8a0a0;border-color:#a44" onclick="cedDriveDesconectar()">Desconectar</button>':'');
-      help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Os contratos assinados e as consultas do Geraldo vão para a pasta do respectivo cedente.';
+      help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Na pasta do cedente ficam o contrato de fomento e os <b>Documentos de cedente</b> (Contrato Social, Cartão CNPJ, ID dos sócios etc.). As consultas de crédito do Geraldo sobre um sacado vão para a pasta do <b>sacado</b>.';
     }else if(d.configurado){
       dot.className='dot off';st.textContent='Ainda não conectado.';
       act.innerHTML='<a class="gbtn" href="/api/google/connect">Conectar Google Drive</a>';
@@ -5440,7 +5440,8 @@ function openParametros(){document.querySelectorAll('.screen').forEach(function(
 function paramTab(i){PARAM.cur=i;var e=PARAM.emp[i];if(!e)return;
   document.querySelectorAll('#pTabs .ptab').forEach(function(b){b.classList.toggle('on',+b.dataset.i===i);});
   var set=function(id,v){document.getElementById(id).value=v==null?'':v;};
-  set('pRazao',e.razao_social);set('pFantasia',e.nome_fantasia);set('pCnpj',e.cnpj);set('pEndereco',e.endereco);set('pBairro',e.bairro);set('pCep',e.cep);set('pCidade',e.cidade);set('pUf',e.uf);set('pTelefone',e.telefone);set('pEmail',e.email);set('pPix',e.pix_chave);}
+  set('pRazao',e.razao_social);set('pFantasia',e.nome_fantasia);set('pCnpj',e.cnpj);set('pEndereco',e.endereco);set('pBairro',e.bairro);set('pCep',e.cep);set('pCidade',e.cidade);set('pUf',e.uf);set('pTelefone',e.telefone);set('pEmail',e.email);set('pPix',e.pix_chave);
+  var _pt=document.getElementById('pTelefone');if(_pt)_pt.value=foneFmt(_pt.value);}
 function salvarParametros(){var e=PARAM.emp[PARAM.cur];if(!e)return;
   var val=function(id){return document.getElementById(id).value.trim();};
   var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:val('pEndereco'),bairro:val('pBairro'),cep:val('pCep'),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
