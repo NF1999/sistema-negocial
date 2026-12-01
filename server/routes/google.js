@@ -1,0 +1,166 @@
+'use strict';
+// Integração própria do app com o Google Drive (OAuth 2.0, server-side).
+// Guarda o refresh_token em app_config e cria pastas/arquivos por cedente.
+const express = require('express');
+const { query } = require('../db');
+const { exigeLogin, exigeDiretoria } = require('../auth');
+const router = express.Router();
+
+const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const DRIVE = 'https://www.googleapis.com/drive/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+// drive.file: o app só enxerga os arquivos/pastas que ele mesmo cria (escopo não-restrito)
+const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
+const ROOT_NAME = 'Negocial — Sistema';
+
+function cfg() {
+  return {
+    id: process.env.GOOGLE_CLIENT_ID || '',
+    secret: process.env.GOOGLE_CLIENT_SECRET || '',
+    redirect: process.env.GOOGLE_REDIRECT_URI || 'https://sistema-negocial.onrender.com/api/google/callback'
+  };
+}
+async function getCfgVal(chave) {
+  const r = (await query(`select valor from app_config where chave=$1`, [chave])).rows[0];
+  return r ? r.valor : null;
+}
+async function setCfgVal(chave, valor) {
+  await query(`insert into app_config(chave,valor) values ($1,$2)
+               on conflict (chave) do update set valor=excluded.valor`, [chave, valor]);
+}
+
+// ----- token em memória com validade -----
+let _tok = { access: '', exp: 0 };
+async function accessToken() {
+  if (_tok.access && Date.now() < _tok.exp - 60000) return _tok.access;
+  const c = cfg();
+  const refresh = await getCfgVal('google_refresh_token');
+  if (!c.id || !c.secret) throw new Error('Google não configurado (GOOGLE_CLIENT_ID/SECRET ausentes)');
+  if (!refresh) throw new Error('Google Drive não conectado');
+  const body = new URLSearchParams({
+    client_id: c.id, client_secret: c.secret, refresh_token: refresh, grant_type: 'refresh_token'
+  });
+  const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  const j = await r.json();
+  if (!j.access_token) throw new Error('Falha ao renovar token: ' + (j.error_description || j.error || 'desconhecido'));
+  _tok = { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  return _tok.access;
+}
+
+// ----- OAuth: iniciar e callback (navegação do browser, sem Bearer) -----
+router.get('/connect', (req, res) => {
+  const c = cfg();
+  if (!c.id) return res.status(500).send('Google não configurado. Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Render.');
+  const u = new URL(AUTH_URL);
+  u.searchParams.set('client_id', c.id);
+  u.searchParams.set('redirect_uri', c.redirect);
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('scope', SCOPE);
+  u.searchParams.set('access_type', 'offline');
+  u.searchParams.set('prompt', 'consent');
+  u.searchParams.set('include_granted_scopes', 'true');
+  res.redirect(u.toString());
+});
+
+router.get('/callback', async (req, res) => {
+  try {
+    const c = cfg();
+    const code = req.query.code;
+    if (!code) return res.redirect('/?gdrive=erro');
+    const body = new URLSearchParams({
+      code, client_id: c.id, client_secret: c.secret, redirect_uri: c.redirect, grant_type: 'authorization_code'
+    });
+    const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+    const j = await r.json();
+    if (!j.access_token) return res.redirect('/?gdrive=erro');
+    if (j.refresh_token) await setCfgVal('google_refresh_token', j.refresh_token);
+    _tok = { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+    // descobre o e-mail da conta conectada
+    let email = '';
+    try {
+      const ui = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { Authorization: 'Bearer ' + j.access_token } });
+      const uj = await ui.json(); email = uj.email || '';
+    } catch (e) {}
+    if (email) await setCfgVal('google_email', email);
+    await setCfgVal('google_connected_at', new Date().toISOString());
+    res.redirect('/?gdrive=ok');
+  } catch (err) {
+    res.redirect('/?gdrive=erro');
+  }
+});
+
+// ----- status / desconectar -----
+router.get('/status', exigeLogin, async (req, res) => {
+  try {
+    const c = cfg();
+    const refresh = await getCfgVal('google_refresh_token');
+    res.json({
+      configurado: !!(c.id && c.secret),
+      conectado: !!refresh,
+      email: (await getCfgVal('google_email')) || '',
+      desde: (await getCfgVal('google_connected_at')) || '',
+      redirect: c.redirect
+    });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+router.post('/disconnect', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    await query(`delete from app_config where chave in ('google_refresh_token','google_email','google_connected_at')`);
+    _tok = { access: '', exp: 0 };
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ----- helpers de pasta/arquivo (escopo drive.file) -----
+async function driveFind(q) {
+  const tok = await accessToken();
+  const u = new URL(DRIVE + '/files');
+  u.searchParams.set('q', q);
+  u.searchParams.set('fields', 'files(id,name)');
+  u.searchParams.set('spaces', 'drive');
+  const r = await fetch(u, { headers: { Authorization: 'Bearer ' + tok } });
+  const j = await r.json();
+  return (j.files || []);
+}
+async function driveCreateFolder(name, parentId) {
+  const tok = await accessToken();
+  const meta = { name, mimeType: 'application/vnd.google-apps.folder' };
+  if (parentId) meta.parents = [parentId];
+  const r = await fetch(DRIVE + '/files?fields=id,name', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(meta)
+  });
+  return r.json();
+}
+async function ensureFolder(name, parentId) {
+  const safe = String(name).replace(/'/g, "\\'");
+  const q = `mimeType='application/vnd.google-apps.folder' and trashed=false and name='${safe}'` + (parentId ? ` and '${parentId}' in parents` : '');
+  const found = await driveFind(q);
+  if (found.length) return found[0];
+  return driveCreateFolder(name, parentId);
+}
+async function rootFolder() {
+  const found = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${ROOT_NAME}'`);
+  if (found.length) return found[0];
+  return driveCreateFolder(ROOT_NAME, null);
+}
+// pasta do cedente dentro da raiz (ex.: "REPROPEL — 12.345.678/0001-90")
+async function pastaCedente(nome, doc) {
+  const root = await rootFolder();
+  const label = doc ? (nome + ' — ' + doc) : nome;
+  return ensureFolder(label, root.id);
+}
+
+// GET /test -> cria a pasta raiz e devolve o link (prova de conexão)
+router.get('/test', exigeLogin, async (req, res) => {
+  try {
+    const root = await rootFolder();
+    res.json({ ok: true, root, link: 'https://drive.google.com/drive/folders/' + root.id });
+  } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
+});
+
+module.exports = router;
+module.exports.accessToken = accessToken;
+module.exports.pastaCedente = pastaCedente;
+module.exports.ensureFolder = ensureFolder;

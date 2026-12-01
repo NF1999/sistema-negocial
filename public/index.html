@@ -1146,6 +1146,30 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
     </div>
 
+    <!-- DOCUMENTOS: DOCUMENTOS DO CEDENTE (GOOGLE DRIVE) -->
+    <div class="screen" id="ceddrive">
+      <style>
+      #ceddrive .gcard{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:640px}
+      #ceddrive .gst{display:flex;align-items:center;gap:10px;font-size:14px;margin-bottom:10px}
+      #ceddrive .dot{width:10px;height:10px;border-radius:50%;flex:none}
+      #ceddrive .dot.on{background:#5fcf80}#ceddrive .dot.off{background:#e8a0a0}#ceddrive .dot.warn{background:#f0b24b}
+      #ceddrive .gbtn{display:inline-block;background:#0f0f0f;color:#F5C518;border:1px solid #F5C518;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+      #ceddrive .gbtn:hover{background:#1a1a1a}
+      #ceddrive .ghelp{margin-top:14px;font-size:13px;color:#b9b9c4;line-height:1.7}
+      #ceddrive .ghelp code{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+      #ceddrive ol{margin:8px 0 0 18px;padding:0}#ceddrive ol li{margin-bottom:6px}
+      </style>
+      <div class="panel">
+        <div class="big">Documentos do cedente</div>
+        <div class="muted" style="margin:4px 0 14px">Cada cedente tem uma pasta no Google Drive, com os contratos assinados e as consultas de crédito do Geraldo. A conexão é feita uma vez, pela Diretoria.</div>
+        <div class="gcard">
+          <div class="gst"><span class="dot off" id="gDot"></span><span id="gStatus">Verificando conexão…</span></div>
+          <div id="gActions"></div>
+          <div class="ghelp" id="gHelp"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- INSTRUÇÕES BANCÁRIAS (CNAB) -->
     <div class="screen" id="instrucoes">
       <style>
@@ -1693,12 +1717,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -2835,6 +2859,44 @@ function prPDF(){
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
   w.document.write(html);w.document.close();
 }
+
+// ===== DOCUMENTOS: documentos do cedente (Google Drive) =====
+function openCedDrive(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('ceddrive').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  cedDriveStatus();
+}
+function cedDriveStatus(){
+  var dot=document.getElementById('gDot'),st=document.getElementById('gStatus'),act=document.getElementById('gActions'),help=document.getElementById('gHelp');
+  st.textContent='Verificando conexão…';dot.className='dot warn';act.innerHTML='';help.innerHTML='';
+  fetch('/api/google/status').then(function(r){return r.json();}).then(function(d){
+    if(d.error){dot.className='dot off';st.textContent='Erro: '+d.error;return;}
+    var ehDir=(NEG_USER&&(NEG_USER.nivel==='diretoria'||NEG_USER.diretoria||NEG_USER.perfil==='diretoria'));
+    if(d.conectado){
+      dot.className='dot on';st.innerHTML='Conectado'+(d.email?' como <b>'+esc(d.email)+'</b>':'')+'.';
+      act.innerHTML='<button class="gbtn" onclick="cedDriveTest()">Testar pasta raiz</button>'+(ehDir!==false?' <button class="gbtn" style="color:#e8a0a0;border-color:#a44" onclick="cedDriveDesconectar()">Desconectar</button>':'');
+      help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Os contratos assinados e as consultas do Geraldo vão para a pasta do respectivo cedente.';
+    }else if(d.configurado){
+      dot.className='dot off';st.textContent='Ainda não conectado.';
+      act.innerHTML='<a class="gbtn" href="/api/google/connect">Conectar Google Drive</a>';
+      help.innerHTML='Clique em Conectar e autorize com a conta Google da Negocial. A autorização é feita uma vez.';
+    }else{
+      dot.className='dot off';st.textContent='Conexão ainda não configurada.';
+      help.innerHTML='Para ligar o Drive, a conta Google precisa de uma credencial OAuth. Passo a passo:'+
+        '<ol>'+
+        '<li>Em <code>console.cloud.google.com</code>, crie um projeto (ex.: "Negocial").</li>'+
+        '<li>Em <b>APIs e serviços › Biblioteca</b>, ative a <b>Google Drive API</b>.</li>'+
+        '<li>Em <b>Credenciais › Criar credenciais › ID do cliente OAuth</b>, tipo <b>Aplicativo da Web</b>.</li>'+
+        '<li>Em <b>URIs de redirecionamento autorizados</b>, adicione exatamente:<br><code id="gRedir">'+esc(d.redirect||'')+'</code></li>'+
+        '<li>Copie o <b>ID do cliente</b> e a <b>chave secreta</b> e me avise (ou coloque no Render como <code>GOOGLE_CLIENT_ID</code> e <code>GOOGLE_CLIENT_SECRET</code>).</li>'+
+        '<li>Depois recarregue esta tela e clique em Conectar.</li>'+
+        '</ol>';
+    }
+  }).catch(function(e){dot.className='dot off';st.textContent='Falha: '+e.message;});
+}
+function cedDriveTest(){fetch('/api/google/test').then(function(r){return r.json();}).then(function(d){
+  if(d.error){toast('Erro: '+d.error);return;}toast('Pasta raiz OK');window.open(d.link,'_blank');});}
+function cedDriveDesconectar(){if(!confirm('Desconectar o Google Drive?'))return;
+  apiPatch('/api/google/disconnect',{},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Desconectado');cedDriveStatus();});}
+(function(){try{var p=new URLSearchParams(location.search);if(p.get('gdrive')){var ok=p.get('gdrive')==='ok';setTimeout(function(){if(typeof toast==='function')toast(ok?'Google Drive conectado':'Falha ao conectar o Drive');},1200);history.replaceState(null,'',location.pathname);}}catch(e){}})();
 
 var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
