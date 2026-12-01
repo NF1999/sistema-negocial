@@ -784,6 +784,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="opbar">
           <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
           <select id="dbPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
+          <input id="dbBord" placeholder="nº borderô" style="width:110px" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
           <label class="dbf">baixa de<input type="date" id="dbDeB" onchange="docBaixaBuscar()"></label>
           <label class="dbf">a<input type="date" id="dbAteB" onchange="docBaixaBuscar()"></label>
           <label class="dbf">venc. de<input type="date" id="dbDeV" onchange="docBaixaBuscar()"></label>
@@ -3326,13 +3327,14 @@ function openDocBaixa(){
   document.getElementById('docbx').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   docBaixaBuscar();
 }
-function docBaixaLimpar(){['dbQ','dbDeB','dbAteB','dbDeV','dbAteV'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});docBaixaBuscar();}
+function docBaixaLimpar(){['dbQ','dbBord','dbDeB','dbAteB','dbDeV','dbAteV'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});docBaixaBuscar();}
 function docBaixaBuscar(){
   var q=document.getElementById('dbQ').value.trim(),por=document.getElementById('dbPor').value;
+  var bord=(document.getElementById('dbBord')||{}).value.trim()||'';
   var deb=(document.getElementById('dbDeB')||{}).value||'',ateb=(document.getElementById('dbAteB')||{}).value||'';
   var dev=(document.getElementById('dbDeV')||{}).value||'',atev=(document.getElementById('dbAteV')||{}).value||'';
   var lbl=document.getElementById('dbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(deb?'&deb='+deb:'')+(ateb?'&ateb='+ateb:'')+(dev?'&de='+dev:'')+(atev?'&ate='+atev:'');
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&ordem=recente&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(bord?'&bordero='+encodeURIComponent(bord):'')+(deb?'&deb='+deb:'')+(ateb?'&ateb='+ateb:'')+(dev?'&de='+dev:'')+(atev?'&ate='+atev:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('dbRows');tb.innerHTML='';var arr=d.titulos||[];

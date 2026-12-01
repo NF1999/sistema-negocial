@@ -1396,6 +1396,11 @@ router.get('/titulos/consulta', async (req, res) => {
     const ateB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ateb || '') ? req.query.ateb : null;
     if (deB) { p.push(deB); where.push(`t.dt_baixa >= $${p.length}::date`); }
     if (ateB) { p.push(ateB); where.push(`t.dt_baixa <= $${p.length}::date`); }
+    // filtro por número de borderô
+    if (req.query.bordero) {
+      const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
+      if (!isNaN(bnum)) { p.push(bnum); where.push(`b.numero = $${p.length}`); }
+    }
     // só títulos com baixa parcial (em aberto mas com valor já recebido)
     if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0`);
     // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
@@ -1419,7 +1424,7 @@ router.get('/titulos/consulta', async (req, res) => {
          left join tipo_documento td on td.id = t.tipo_doc_id
          left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
          ${wsql}
-         order by t.dt_vencimento nulls last, t.id
+         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
     )).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
     res.json({ titulos: rows });
