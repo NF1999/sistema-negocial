@@ -107,6 +107,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .col.right #railR .cap{font-size:11px;max-width:84px}
 .folders{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .folder{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel-2);border-radius:10px;padding:11px;font-size:13px}
+.folder,.folder:link,.folder:visited,.folder:hover,.folder:active{color:inherit;text-decoration:none}
 .folder:hover,.folder:active{border-color:var(--accent)}
 .folder .fi{width:17px;height:13px;border-radius:3px 3px 3px 3px;background:var(--accent);flex:none;position:relative}
 .folder .fi::before{content:"";position:absolute;top:-3px;left:0;width:8px;height:3px;border-radius:2px 2px 0 0;background:var(--accent)}
@@ -847,7 +848,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       .tipb{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:4px;border:1px solid}
       .tipb.ced{color:var(--accent);border-color:var(--accent)}
       .tipb.sac{color:#8bd0e0;border-color:#3a6b78}
-      .toggle-ativos{border:1px solid var(--line);background:transparent;color:var(--muted);padding:8px 14px;border-radius:999px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+      .toggle-ativos{border:1px solid var(--line);background:transparent;color:var(--muted);padding:4px 12px;border-radius:999px;font:inherit;font-weight:600;font-size:12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
       .toggle-ativos::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--line)}
       .toggle-ativos.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
       .toggle-ativos.on::before{background:var(--ink)}
@@ -859,10 +860,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="opbar">
           <input id="cadQ" placeholder="nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')cadBuscar(true)">
           <select id="cadTipo" onchange="cadBuscar(true)"><option value="">todos</option><option value="cedente">cedentes</option><option value="sacado">sacados</option></select>
-          <button id="cadAtivos" class="toggle-ativos on" onclick="cadToggleAtivos()" title="Mostrar só ativos (clique para incluir inativos)">Ativos</button>
           <button class="mini" onclick="cadBuscar(true)">Buscar</button>
           <button class="mini on" onclick="cadNovo()">+ Novo cadastro</button>
-          <button class="mini" onclick="cadReceitaLote()" id="cadRecBtn" title="Consulta a situação de cada sacado PJ na Receita, em blocos, e inativa os que não estiverem ATIVA (sem título em aberto). Reversível.">⚑ Checar sacados na Receita</button>
+          <button id="cadAtivos" class="toggle-ativos on" onclick="cadToggleAtivos()" title="Mostrar só ativos (clique para incluir inativos)">Ativos</button>
           <span class="muted" id="cadCount"></span>
           <span class="muted" id="cadRecTxt" style="flex-basis:100%"></span>
         </div>
@@ -2514,7 +2514,7 @@ function rpGerarPDF(){
     '.tots{display:flex;gap:12px;flex-wrap:wrap;padding:16px 22px}.tb{flex:1;min-width:180px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:10px 14px;font-size:14px}.tb b{display:block;font-size:18px;margin-top:2px}'+
     '.ft{padding:0 22px 20px;font-size:11px;color:#555}'+
     '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>'+
-    '<div class="doc"><div class="hd"><div class="nm">Negocial Fomento Mercantil</div><div class="sub">Relação de pendências — documento interno para envio ao cliente</div></div>'+
+    '<div class="doc"><div class="hd"><div class="nm">Negocial Factoring</div><div class="sub">Relação de pendências — documento interno para envio ao cliente</div></div>'+
     '<div class="ttl">RELAÇÃO DE PENDÊNCIAS DO CLIENTE</div>'+
     '<div class="meta"><div><b>Cliente:</b> '+esc(rpSel.nome)+(rpSel.doc?' · '+esc(rpSel.doc):'')+'</div>'+
     '<div><b>Situação:</b> '+stTxt+' · <b>'+rpData.length+'</b> pendência(s) · emitido em '+new Date().toLocaleString('pt-BR')+'</div></div>'+
@@ -2584,7 +2584,7 @@ function rtPDF(){
     'table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:5px 8px;border-bottom:1px solid #eee;text-align:left}th{background:#f6f6f6;color:#333}'+
     'tfoot td{font-weight:800;border-top:2px solid #111;background:#faf3d0}'+
     '.btn{display:block;width:260px;margin:16px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>'+
-    '<div class="doc"><div class="hd"><div class="nm">Negocial Fomento Mercantil</div><div class="sub">Relatório de títulos</div></div>'+
+    '<div class="doc"><div class="hd"><div class="nm">Negocial Factoring</div><div class="sub">Relatório de títulos</div></div>'+
     '<div class="ttl">RELATÓRIO DE TÍTULOS</div>'+
     '<div class="meta"><b>Empresa:</b> '+esc(empTxt.replace("Empresa: ",""))+' &nbsp;·&nbsp; <b>Situação:</b> '+esc(sitTxt.replace("Situação: ",""))+' &nbsp;·&nbsp; <b>Período:</b> '+esc(periodo)+' &nbsp;·&nbsp; <b>'+RT.rows.length+'</b> título(s) &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR')+'</div>'+
     '<table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>'+linhas+'</tbody>'+
@@ -2605,7 +2605,7 @@ function relPDF(o){ // {titulo, metaHtml, headHtml, rowsHtml, footHtml, landscap
     'table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:5px 8px;border-bottom:1px solid #eee;text-align:left}th{background:#f6f6f6;color:#333}'+
     'tfoot td{font-weight:800;border-top:2px solid #111;background:#faf3d0}'+
     '.btn{display:block;width:260px;margin:16px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>'+
-    '<div class="doc"><div class="hd"><div class="nm">Negocial Fomento Mercantil</div><div class="sub">'+esc(o.titulo)+'</div></div>'+
+    '<div class="doc"><div class="hd"><div class="nm">Negocial Factoring</div><div class="sub">'+esc(o.titulo)+'</div></div>'+
     '<div class="ttl">'+esc(o.titulo.toUpperCase())+'</div>'+
     '<div class="meta">'+o.metaHtml+'</div>'+
     '<table><thead>'+o.headHtml+'</thead><tbody>'+o.rowsHtml+'</tbody>'+(o.footHtml||'')+'</table>'+
@@ -5242,12 +5242,12 @@ var COLAB_ACOES={
    {t:'Pedir documentos ao cliente',diz:'Preparei um e-mail pedindo os documentos para a análise. Confere e envia?',run:function(){draftConfirm({
        titulo:'Pedido de documentos',who:'Geraldo · Análise de crédito',
        assunto:'Negocial Fomento — documentos para análise de crédito',
-       texto:'Prezados,\n\nPara darmos andamento à análise de crédito, por gentileza nos enviar:\n\n• Contrato social e última alteração\n• Cartão CNPJ atualizado\n• Faturamento dos últimos 12 meses\n• Relação dos principais sacados\n\nFicamos à disposição.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       texto:'Prezados,\n\nPara darmos andamento à análise de crédito, por gentileza nos enviar:\n\n• Contrato social e última alteração\n• Cartão CNPJ atualizado\n• Faturamento dos últimos 12 meses\n• Relação dos principais sacados\n\nFicamos à disposição.\n\nAtenciosamente,\nNegocial Factoring',
        anexo:'(opcional) checklist de documentos'});}},
    {t:'Avisar autorização ao financeiro',diz:'Preparei o aviso de autorização para o financeiro do sacado. Confere e envia?',run:function(){draftConfirm({
        titulo:'Autorização ao financeiro do sacado',who:'Geraldo · Análise de crédito',
        assunto:'Negocial Fomento — autorização de operação',
-       texto:'Prezados,\n\nInformamos que foi autorizada a operação de antecipação dos títulos abaixo, cedidos à Negocial Fomento Mercantil.\n\nPedimos a confirmação do aceite e os dados atualizados para pagamento.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       texto:'Prezados,\n\nInformamos que foi autorizada a operação de antecipação dos títulos abaixo, cedidos à Negocial Factoring.\n\nPedimos a confirmação do aceite e os dados atualizados para pagamento.\n\nAtenciosamente,\nNegocial Factoring',
        anexo:'(opcional) relação dos títulos autorizados'});}}
  ],
  betina:[
@@ -5255,20 +5255,20 @@ var COLAB_ACOES={
    {t:'Aviso de vencimento ao sacado',diz:'Preparei o aviso de vencimento com o PIX da Negocial. Confere e envia por WhatsApp ou e-mail?',run:function(){draftConfirm({
        titulo:'Aviso de vencimento',who:'Betina · Secretaria',wa:true,
        assunto:'Negocial Fomento — aviso de vencimento',
-       texto:'Olá! Passando para lembrar do vencimento do seu título junto à Negocial Fomento Mercantil.\n\nValor: R$ \nVencimento: \n\nPagamento por PIX (CNPJ): 03.391.803/0001-02\n\nQualquer dúvida estamos à disposição. Obrigado!',
+       texto:'Olá! Passando para lembrar do vencimento do seu título junto à Negocial Factoring.\n\nValor: R$ \nVencimento: \n\nPagamento por PIX (CNPJ): 03.391.803/0001-02\n\nQualquer dúvida estamos à disposição. Obrigado!',
        anexo:'(opcional) boleto em PDF'});}},
    {t:'Confirmar operação ao cedente',diz:'Preparei o aviso de crédito ao cedente. Confere e envia?',run:function(){draftConfirm({
        titulo:'Confirmação de operação ao cedente',who:'Betina · Secretaria',wa:true,
        assunto:'Negocial Fomento — confirmação de operação',
-       texto:'Olá! Confirmamos o processamento do seu borderô na Negocial Fomento Mercantil. O crédito líquido já foi enviado para a sua conta.\n\nBorderô: \nValor líquido: R$ \n\nObrigado pela parceria!',
+       texto:'Olá! Confirmamos o processamento do seu borderô na Negocial Factoring. O crédito líquido já foi enviado para a sua conta.\n\nBorderô: \nValor líquido: R$ \n\nObrigado pela parceria!',
        anexo:'(opcional) comprovante / recibo do borderô'});}}
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Enviar cópias p/ conciliação',diz:'Preparei o e-mail com as cópias para a conciliação bancária. Confere e envia?',run:function(){draftConfirm({
-       titulo:'Cópias para conciliação',who:'Ubaldo · Assessoria contábil',
+   {t:'Conciliação Bancária',diz:'Preparei o e-mail com as cópias para a conciliação bancária. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Conciliação bancária',who:'Ubaldo · Assessoria contábil',
        assunto:'Negocial Fomento — movimentos para conciliação',
-       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Factoring',
        anexo:'planilha da Integração contábil (.xlsx)'});}}
  ]
 };
