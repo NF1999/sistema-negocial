@@ -152,6 +152,28 @@ async function pastaCedente(nome, doc) {
   return ensureFolder(label, root.id);
 }
 
+// GET /cedente-contrato?nome=&doc= -> procura o contrato já arquivado na pasta do cedente
+// (nunca cria nada; devolve {none:true} se não achar ou se o Drive não estiver conectado)
+router.get('/cedente-contrato', exigeLogin, async (req, res) => {
+  try {
+    const nome = String(req.query.nome || '').trim();
+    const doc = String(req.query.doc || '').trim();
+    if (!nome) return res.json({ none: true });
+    const refresh = await getCfgVal('google_refresh_token');
+    if (!refresh) return res.json({ none: true, motivo: 'nao_conectado' });
+    const esc = s => String(s).replace(/'/g, "\\'");
+    const roots = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(ROOT_NAME)}'`);
+    if (!roots.length) return res.json({ none: true });
+    const label = doc ? (nome + ' — ' + doc) : nome;
+    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${roots[0].id}' in parents`);
+    if (!folders.length) return res.json({ none: true });
+    const files = await driveFind(`trashed=false and name contains 'ontrato' and '${folders[0].id}' in parents`);
+    if (!files.length) return res.json({ none: true });
+    const f = files[0];
+    res.json({ link: 'https://drive.google.com/file/d/' + f.id + '/view', nome: f.name });
+  } catch (err) { res.json({ none: true }); }
+});
+
 // GET /test -> cria a pasta raiz e devolve o link (prova de conexão)
 router.get('/test', exigeLogin, async (req, res) => {
   try {

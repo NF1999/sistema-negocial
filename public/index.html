@@ -1616,7 +1616,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <button class="mini" id="caPortalToggle" style="display:none" onclick="portalToggle()">Suspender</button>
       </div>
     </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:14px"><button class="mini" id="caContratoBtn" onclick="cadContrato()" style="display:none">📄 Contrato de factoring</button><span></span><span style="display:flex;gap:8px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></span></div>
   </div>
 </div></div>
 
@@ -2515,13 +2515,14 @@ var DC_MODELOS={
   contrato:'CONTRATO DE FOMENTO MERCANTIL\n\n[MINUTA — rascunho para revisão por advogado antes do uso]\n\nPelo presente instrumento particular, as partes a seguir qualificadas:\n\nFATURIZADORA: {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, doravante denominada FATURIZADORA ou NEGOCIAL.\n\nFATURIZADA (CEDENTE): {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, doravante denominada FATURIZADA ou CEDENTE, neste ato representada por seu(s) sócio(s)/administrador(es).\n\nFIADOR(ES) / DEVEDOR(ES) SOLIDÁRIO(S): _______________________________ (nome, CPF, endereço e, quando casado, cônjuge anuente).\n\ntêm entre si, de forma justa e contratada, o presente Contrato de Fomento Mercantil, que se regerá pelas cláusulas seguintes:\n\nCLÁUSULA 1 — OBJETO. O presente contrato tem por objeto o fomento mercantil na modalidade convencional, compreendendo a compra, pela FATURIZADORA, de direitos creditórios de titularidade da CEDENTE, representados por títulos de crédito e demais documentos, acompanhada da prestação de serviços de gestão e cobrança. A operação não constitui mútuo nem atividade privativa de instituição financeira.\n\nCLÁUSULA 2 — DEFINIÇÕES. Para os fins deste contrato: (a) FATOR DE COMPRA (deságio): valor descontado do título na aquisição; (b) COMISSÃO AD VALOREM: remuneração dos serviços, calculada sobre o valor dos títulos; (c) BORDERÔ / TERMO ADITIVO: documento que formaliza cada compra; (d) SACADO: devedor do título cedido; (e) FIADOR: garantidor solidário das obrigações da CEDENTE.\n\nCLÁUSULA 3 — OPERAÇÃO E BORDERÔ. Cada aquisição será formalizada por borderô ou termo aditivo, que integrará este contrato e indicará os títulos, valores, vencimentos, sacados e o fator aplicado. A seleção e a recusa de títulos são de critério exclusivo da FATURIZADORA.\n\nCLÁUSULA 4 — PREÇO E REMUNERAÇÃO. O preço de cada compra observará o fator de compra (deságio) e a comissão ad valorem ajustados no respectivo borderô. Os tributos incidentes (IOF, ISS e outros) serão suportados na forma da legislação.\n\nCLÁUSULA 5 — ENTREGA E ENDOSSO DOS TÍTULOS. A CEDENTE entregará os títulos devidamente endossados à FATURIZADORA, acompanhados das notas fiscais e dos comprovantes de entrega da mercadoria ou da prestação do serviço. Os títulos escriturais serão objeto de registro.\n\nCLÁUSULA 6 — PAGAMENTO. O valor líquido de cada operação será creditado pela FATURIZADORA à CEDENTE por PIX ou TED, exclusivamente em conta bancária de titularidade da própria CEDENTE, vedado o pagamento em conta de terceiros.\n\nCLÁUSULA 7 — NOTIFICAÇÃO DO SACADO. A cessão será comunicada ao sacado, inclusive por meio eletrônico, nos termos do art. 290 do Código Civil, obrigando-se o sacado a pagar unicamente à FATURIZADORA.\n\nCLÁUSULA 8 — DECLARAÇÕES E GARANTIAS DA CEDENTE. A CEDENTE declara e garante a existência, a legitimidade e a higidez dos créditos cedidos (art. 295 do Código Civil), respondendo pela sua existência, e se obriga a não ceder títulos simulados, incobráveis ou sem lastro (duplicata \"fria\").\n\nCLÁUSULA 9 — RECOMPRA E DIREITO DE REGRESSO. A operação é realizada com direito de regresso. Em caso de vício do título, exceção oponível pelo sacado ou inadimplemento, a CEDENTE obriga-se a recomprar os títulos no prazo de _____ dias, acrescidos de multa de _____% e juros de _____% ao mês, sem prejuízo da execução das garantias.\n\nCLÁUSULA 10 — GARANTIAS. As obrigações da CEDENTE são garantidas pelo(s) FIADOR(ES) e devedor(es) solidário(s) acima qualificado(s), com anuência do(s) respectivo(s) cônjuge(s), podendo ser exigidas notas promissórias. O limite da fiança é de _______________ (a definir: valor fixo ou proporcional ao movimento).\n\nCLÁUSULA 11 — TÍTULO EXECUTIVO EXTRAJUDICIAL. Este contrato, juntamente com os borderôs e demais documentos que o integram, constitui título executivo extrajudicial, nos termos do art. 784 do Código de Processo Civil (Lei 13.105/2015).\n\nCLÁUSULA 12 — PREVENÇÃO À LAVAGEM DE DINHEIRO (PLD/COAF). As partes obrigam-se ao cumprimento da Lei 9.613/1998 e das resoluções do COAF, inclusive quanto a procedimentos de conhecimento do cliente (KYC) e à declaração de origem lícita dos recursos.\n\nCLÁUSULA 13 — PROTEÇÃO DE DADOS (LGPD). O tratamento de dados pessoais de sacados, sócios e fiadores observará a Lei 13.709/2018, limitado às finalidades deste contrato, assegurados os direitos dos titulares e a responsabilidade das partes.\n\nCLÁUSULA 14 — ASSINATURA ELETRÔNICA E COMUNICAÇÕES. As partes reconhecem a validade da assinatura eletrônica (certificado ICP-Brasil ou plataforma idônea) e admitem as comunicações por e-mail, desde que haja comprovante de envio.\n\nCLÁUSULA 15 — VIGÊNCIA E RESCISÃO. O contrato vigora por prazo indeterminado, podendo ser denunciado por qualquer das partes mediante aviso prévio de 30 (trinta) dias. Rescinde-se de pleno direito em caso de recuperação judicial, falência ou descumprimento de qualquer cláusula, preservadas as operações em curso.\n\nCLÁUSULA 16 — DISPOSIÇÕES GERAIS E FORO. A tolerância não implica novação. Este instrumento representa o acordo integral entre as partes. Fica eleito o foro da Comarca de Salvador/BA para dirimir as questões oriundas deste contrato.\n\nE, por estarem assim justas e contratadas, as partes firmam o presente instrumento.\n\n{data}'
 };
 var DC_TITULOS={cessao:'Carta de cessão de crédito',confissao:'Confissão de dívida',endosso:'Carta de endosso',contrato:'Contrato de fomento mercantil'};
-function openRelCartas(tipo){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+function openRelCartas(tipo,cedente){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   DC.sel=null;DC.dados=null;DC.titSel={};DC.editado={};
   if(tipo){var ts=document.getElementById('dcTipo');if(ts)ts.value=tipo;}
   document.getElementById('dcCedInput').value='';document.getElementById('dcCedInfo').textContent='';
   document.getElementById('dcPdfBtn').disabled=true;document.getElementById('dcTitBox').innerHTML='Escolha um cedente para listar os títulos em aberto.';
   var db=document.getElementById('dcBord');if(db){db.style.display='none';db.value='';}
   dcResetTexto();dcTipoMuda();
+  if(cedente&&cedente.id){DC.sel={id:cedente.id};document.getElementById('dcCedInput').value=cedente.nome||'';dcCarrega();}
 }
 function dcTipo(){return document.getElementById('dcTipo').value;}
 function dcResetTexto(){document.getElementById('dcTexto').value=DC_MODELOS[dcTipo()];DC.editado[dcTipo()]=false;}
@@ -4095,6 +4096,7 @@ function cadEditar(id){
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
     cadSet('caCep',p.cep);cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
+    document.getElementById('caContratoBtn').style.display=p.eh_cedente?'':'none';
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
     document.getElementById('caInativo').checked=!!p.inativo;
     cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
@@ -4108,6 +4110,16 @@ function cadEditar(id){
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
     openModal('cadModal');
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+function cadContrato(){
+  if(!caId){toast('Salve o cadastro primeiro');return;}
+  if(!document.getElementById('caCed').checked){toast('Disponível para cedentes');return;}
+  var nome=document.getElementById('caNome').value.trim();var doc=document.getElementById('caDoc').value.trim();
+  // tenta abrir o contrato já pronto no Drive; se não houver (ou Drive não conectado), abre o gerador
+  fetch('/api/google/cedente-contrato?nome='+encodeURIComponent(nome)+'&doc='+encodeURIComponent(doc)).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.link){window.open(d.link,'_blank');toast('Abrindo contrato no Google Drive');return;}
+    closeModal();openRelCartas('contrato',{id:caId,nome:nome});
+  }).catch(function(){closeModal();openRelCartas('contrato',{id:caId,nome:nome});});
 }
 function renderCaPortal(portal){
   var sec=document.getElementById('caPortal');
@@ -4141,6 +4153,7 @@ function portalToggle(){
 }
 function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
+  var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
   ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
