@@ -28,10 +28,17 @@ self.addEventListener('fetch', (e) => {
       const cached = await caches.match(req);
       if (cached) return cached;
       if (req.mode === 'navigate') {
-        return (await caches.match('/index.html'))
-            || (await caches.match('/app.html'))
-            || new Response('<!doctype html><meta charset="utf-8"><body style="background:#111;color:#eee;font-family:sans-serif;text-align:center;padding:40px"><h2>Reconectando ao servidor…</h2><p>Recarregue em alguns segundos.</p><script>setTimeout(function(){location.reload()},4000)</script>',
-                 { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+        return new Response(
+          '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iniciando…</title></head>' +
+          '<body style="background:#0f0f0f;color:#e8e8e8;font-family:Arial,Helvetica,sans-serif;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center">' +
+          '<div style="max-width:420px;padding:28px">' +
+          '<div style="width:46px;height:46px;border:4px solid #333;border-top-color:#F5C518;border-radius:50%;margin:0 auto 20px;animation:sp 1s linear infinite"></div>' +
+          '<h2 style="color:#F5C518;margin:0 0 10px">Iniciando o sistema…</h2>' +
+          '<p style="line-height:1.6;color:#cfcfcf">O servidor estava em repouso e está ligando. No primeiro acesso leva cerca de <b>30 segundos</b> — depois fica rápido. Entra sozinho assim que ficar pronto.</p>' +
+          '<style>@keyframes sp{to{transform:rotate(360deg)}}</style>' +
+          '<script>(function(){var t=0;function chk(){t++;fetch("/api/health",{cache:"no-store"}).then(function(r){if(r.ok){location.reload();}else{setTimeout(chk,3000);}}).catch(function(){setTimeout(chk,3000);});}setTimeout(chk,2500);})();</script>' +
+          '</div></body></html>',
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
       return new Response('', { status: 504 });
     })
