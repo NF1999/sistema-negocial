@@ -1039,13 +1039,14 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #relcartas textarea{width:100%;min-height:150px;resize:vertical}
       </style>
       <div class="panel">
-        <div class="big">Documentos e cartas</div>
-        <div class="muted" style="margin:4px 0 12px">Modelos prontos: carta de cessão de crédito, confissão de dívida e carta de endosso. Escolha o cedente, revise o texto e gere o PDF (papel timbrado preto/amarelo).</div>
+        <div class="big">Contratos e cartas</div>
+        <div class="muted" style="margin:4px 0 12px">Modelos prontos: contrato de fomento mercantil, carta de cessão de crédito, confissão de dívida e carta de endosso. Escolha o tipo e o cedente, revise o texto e gere o PDF (papel timbrado preto/amarelo).</div>
         <div class="opbar">
           <select id="dcTipo" onchange="dcTipoMuda()">
             <option value="cessao">Carta de cessão de crédito</option>
             <option value="confissao">Confissão de dívida</option>
             <option value="endosso">Carta de endosso</option>
+            <option value="contrato">Contrato de fomento mercantil</option>
           </select>
           <div class="ced-wrap"><input id="dcCedInput" placeholder="cedente — nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="dcCedList"></div></div>
           <select id="dcBord" onchange="dcBordMuda()" style="display:none"><option value="">Borderô: todos</option></select>
@@ -1064,6 +1065,40 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <div id="dcTitBox" class="muted" style="font-size:13px">Escolha um cedente para listar os títulos em aberto.</div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- DOCUMENTOS: MANUAL DO SISTEMA -->
+    <div class="screen" id="manual">
+      <style>
+      #manual .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #manual .opbar input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit;min-width:260px;flex:1}
+      #manual .msec{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+      #manual .mhd{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;user-select:none}
+      #manual .mhd:hover{background:rgba(245,197,24,.06)}
+      #manual .mhd .mk{font-weight:700;letter-spacing:.5px}
+      #manual .mhd .mc{margin-left:auto;color:#9a9aa5;font-size:12px}
+      #manual .mhd .car{color:#F5C518;transition:transform .15s}
+      #manual .msec.open .car{transform:rotate(90deg)}
+      #manual .mbody{display:none;padding:2px 14px 12px}
+      #manual .msec.open .mbody{display:block}
+      #manual .mrow{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+      #manual .mrow:last-child{border-bottom:0}
+      #manual .mrow .mn{min-width:200px;font-weight:600;color:#e7e7ee}
+      #manual .mrow .md{color:#b9b9c4;flex:1}
+      #manual .mrow.hide{display:none}
+      #manual .msec.hide{display:none}
+      </style>
+      <div class="panel">
+        <div class="big">Manual do sistema</div>
+        <div class="muted" style="margin:4px 0 12px">O que faz cada botão, menu por menu. Clique num título para abrir. Use a busca para achar uma função pelo nome. O PDF sai em papel timbrado para impressão ou arquivo.</div>
+        <div class="opbar">
+          <input id="manQ" placeholder="buscar função… (ex.: borderô, boleto, pendência)" oninput="manFiltra()" autocomplete="off">
+          <button class="mini" onclick="manToggleAll(true)">Abrir tudo</button>
+          <button class="mini" onclick="manToggleAll(false)">Fechar tudo</button>
+          <button class="mini on" onclick="manPDF()">Gerar PDF</button>
+        </div>
+        <div id="manBox"></div>
       </div>
     </div>
 
@@ -1600,9 +1635,9 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
 var MENUS={
  "OPERAÇÕES":["Novo borderô","Movimentação de borderô","Baixa / liquidação","Prorrogação de título","Pendências do cliente","Pagamento ao cedente","Consulta de títulos","Simulador de borderô","Simulações salvas"],
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa/Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
- "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado","Documentos e cartas"],
+ "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado"],
  "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
- "DOCUMENTOS":["Comprovantes de liquidação","Contrato de factoring","Nota promissória","Recibo","Termo aditivo","Duplicata","Carta de confirmação","Documentos do cliente"],
+ "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Documentos do cedente","Manual do sistema"],
  "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
@@ -1614,12 +1649,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -2386,11 +2421,13 @@ var DC={sel:null,dados:null,titSel:{},editado:{}};
 var DC_MODELOS={
   cessao:'Pelo presente instrumento particular de CESSÃO DE CRÉDITOS, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco} (CEDENTE), cede e transfere a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj} (CESSIONÁRIA), em caráter irrevogável e irretratável, a totalidade dos direitos creditórios representados pelos títulos abaixo, com todos os seus acessórios e garantias:\n\n{titulos}\n\nTotal cedido: {total}\n\nO(a) CEDENTE declara que os créditos ora cedidos são líquidos, certos e de sua legítima titularidade, respondendo pela existência e legitimidade do crédito.\n\n{data}',
   confissao:'Pelo presente instrumento, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, declara e CONFESSA dever a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, a importância de {total}, referente às operações e títulos abaixo relacionados:\n\n{titulos}\n\nO(a) devedor(a) reconhece a dívida acima como líquida, certa e exigível, comprometendo-se a liquidá-la nos termos ajustados entre as partes.\n\n{data}',
-  endosso:'{empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, na qualidade de endossatária, declara haver recebido por ENDOSSO de {cedente}, CNPJ/CPF {cedente_cnpj}, com endereço em {cedente_endereco}, os títulos abaixo relacionados, passando a deter a titularidade dos respectivos créditos:\n\n{titulos}\n\nTotal: {total}\n\n{data}'
+  endosso:'{empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, na qualidade de endossatária, declara haver recebido por ENDOSSO de {cedente}, CNPJ/CPF {cedente_cnpj}, com endereço em {cedente_endereco}, os títulos abaixo relacionados, passando a deter a titularidade dos respectivos créditos:\n\n{titulos}\n\nTotal: {total}\n\n{data}',
+  contrato:'CONTRATO DE FOMENTO MERCANTIL\n\n[MINUTA — rascunho para revisão por advogado antes do uso]\n\nPelo presente instrumento particular, as partes a seguir qualificadas:\n\nFATURIZADORA: {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, doravante denominada FATURIZADORA ou NEGOCIAL.\n\nFATURIZADA (CEDENTE): {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, doravante denominada FATURIZADA ou CEDENTE, neste ato representada por seu(s) sócio(s)/administrador(es).\n\nFIADOR(ES) / DEVEDOR(ES) SOLIDÁRIO(S): _______________________________ (nome, CPF, endereço e, quando casado, cônjuge anuente).\n\ntêm entre si, de forma justa e contratada, o presente Contrato de Fomento Mercantil, que se regerá pelas cláusulas seguintes:\n\nCLÁUSULA 1 — OBJETO. O presente contrato tem por objeto o fomento mercantil na modalidade convencional, compreendendo a compra, pela FATURIZADORA, de direitos creditórios de titularidade da CEDENTE, representados por títulos de crédito e demais documentos, acompanhada da prestação de serviços de gestão e cobrança. A operação não constitui mútuo nem atividade privativa de instituição financeira.\n\nCLÁUSULA 2 — DEFINIÇÕES. Para os fins deste contrato: (a) FATOR DE COMPRA (deságio): valor descontado do título na aquisição; (b) COMISSÃO AD VALOREM: remuneração dos serviços, calculada sobre o valor dos títulos; (c) BORDERÔ / TERMO ADITIVO: documento que formaliza cada compra; (d) SACADO: devedor do título cedido; (e) FIADOR: garantidor solidário das obrigações da CEDENTE.\n\nCLÁUSULA 3 — OPERAÇÃO E BORDERÔ. Cada aquisição será formalizada por borderô ou termo aditivo, que integrará este contrato e indicará os títulos, valores, vencimentos, sacados e o fator aplicado. A seleção e a recusa de títulos são de critério exclusivo da FATURIZADORA.\n\nCLÁUSULA 4 — PREÇO E REMUNERAÇÃO. O preço de cada compra observará o fator de compra (deságio) e a comissão ad valorem ajustados no respectivo borderô. Os tributos incidentes (IOF, ISS e outros) serão suportados na forma da legislação.\n\nCLÁUSULA 5 — ENTREGA E ENDOSSO DOS TÍTULOS. A CEDENTE entregará os títulos devidamente endossados à FATURIZADORA, acompanhados das notas fiscais e dos comprovantes de entrega da mercadoria ou da prestação do serviço. Os títulos escriturais serão objeto de registro.\n\nCLÁUSULA 6 — PAGAMENTO. O valor líquido de cada operação será creditado pela FATURIZADORA à CEDENTE por PIX ou TED, exclusivamente em conta bancária de titularidade da própria CEDENTE, vedado o pagamento em conta de terceiros.\n\nCLÁUSULA 7 — NOTIFICAÇÃO DO SACADO. A cessão será comunicada ao sacado, inclusive por meio eletrônico, nos termos do art. 290 do Código Civil, obrigando-se o sacado a pagar unicamente à FATURIZADORA.\n\nCLÁUSULA 8 — DECLARAÇÕES E GARANTIAS DA CEDENTE. A CEDENTE declara e garante a existência, a legitimidade e a higidez dos créditos cedidos (art. 295 do Código Civil), respondendo pela sua existência, e se obriga a não ceder títulos simulados, incobráveis ou sem lastro (duplicata \"fria\").\n\nCLÁUSULA 9 — RECOMPRA E DIREITO DE REGRESSO. A operação é realizada com direito de regresso. Em caso de vício do título, exceção oponível pelo sacado ou inadimplemento, a CEDENTE obriga-se a recomprar os títulos no prazo de _____ dias, acrescidos de multa de _____% e juros de _____% ao mês, sem prejuízo da execução das garantias.\n\nCLÁUSULA 10 — GARANTIAS. As obrigações da CEDENTE são garantidas pelo(s) FIADOR(ES) e devedor(es) solidário(s) acima qualificado(s), com anuência do(s) respectivo(s) cônjuge(s), podendo ser exigidas notas promissórias. O limite da fiança é de _______________ (a definir: valor fixo ou proporcional ao movimento).\n\nCLÁUSULA 11 — TÍTULO EXECUTIVO EXTRAJUDICIAL. Este contrato, juntamente com os borderôs e demais documentos que o integram, constitui título executivo extrajudicial, nos termos do art. 784 do Código de Processo Civil (Lei 13.105/2015).\n\nCLÁUSULA 12 — PREVENÇÃO À LAVAGEM DE DINHEIRO (PLD/COAF). As partes obrigam-se ao cumprimento da Lei 9.613/1998 e das resoluções do COAF, inclusive quanto a procedimentos de conhecimento do cliente (KYC) e à declaração de origem lícita dos recursos.\n\nCLÁUSULA 13 — PROTEÇÃO DE DADOS (LGPD). O tratamento de dados pessoais de sacados, sócios e fiadores observará a Lei 13.709/2018, limitado às finalidades deste contrato, assegurados os direitos dos titulares e a responsabilidade das partes.\n\nCLÁUSULA 14 — ASSINATURA ELETRÔNICA E COMUNICAÇÕES. As partes reconhecem a validade da assinatura eletrônica (certificado ICP-Brasil ou plataforma idônea) e admitem as comunicações por e-mail, desde que haja comprovante de envio.\n\nCLÁUSULA 15 — VIGÊNCIA E RESCISÃO. O contrato vigora por prazo indeterminado, podendo ser denunciado por qualquer das partes mediante aviso prévio de 30 (trinta) dias. Rescinde-se de pleno direito em caso de recuperação judicial, falência ou descumprimento de qualquer cláusula, preservadas as operações em curso.\n\nCLÁUSULA 16 — DISPOSIÇÕES GERAIS E FORO. A tolerância não implica novação. Este instrumento representa o acordo integral entre as partes. Fica eleito o foro da Comarca de Salvador/BA para dirimir as questões oriundas deste contrato.\n\nE, por estarem assim justas e contratadas, as partes firmam o presente instrumento.\n\n{data}'
 };
-var DC_TITULOS={cessao:'Carta de cessão de crédito',confissao:'Confissão de dívida',endosso:'Carta de endosso'};
-function openRelCartas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+var DC_TITULOS={cessao:'Carta de cessão de crédito',confissao:'Confissão de dívida',endosso:'Carta de endosso',contrato:'Contrato de fomento mercantil'};
+function openRelCartas(tipo){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   DC.sel=null;DC.dados=null;DC.titSel={};DC.editado={};
+  if(tipo){var ts=document.getElementById('dcTipo');if(ts)ts.value=tipo;}
   document.getElementById('dcCedInput').value='';document.getElementById('dcCedInfo').textContent='';
   document.getElementById('dcPdfBtn').disabled=true;document.getElementById('dcTitBox').innerHTML='Escolha um cedente para listar os títulos em aberto.';
   var db=document.getElementById('dcBord');if(db){db.style.display='none';db.value='';}
@@ -2399,8 +2436,15 @@ function openRelCartas(){document.querySelectorAll('.screen').forEach(function(s
 function dcTipo(){return document.getElementById('dcTipo').value;}
 function dcResetTexto(){document.getElementById('dcTexto').value=DC_MODELOS[dcTipo()];DC.editado[dcTipo()]=false;}
 function dcTipoMuda(){
-  document.getElementById('dcTitLabel').textContent='Títulos ('+({cessao:'cessão',confissao:'dívida',endosso:'endosso'}[dcTipo()])+')';
-  if(!DC.editado[dcTipo()])document.getElementById('dcTexto').value=DC_MODELOS[dcTipo()];else document.getElementById('dcTexto').value=DC.editado[dcTipo()];
+  var t=dcTipo();
+  if(t==='contrato'){
+    document.getElementById('dcTitLabel').textContent='Títulos (não usados no contrato)';
+    if(DC.dados)document.getElementById('dcTitBox').innerHTML='<span class="muted">O contrato de fomento mercantil é o acordo-mãe entre a Negocial e o cedente; não lista títulos. Reveja o texto, preencha fiador(es) e valores em branco (prazos, multa, limite de fiança) e gere o PDF.</span>';
+  }else{
+    document.getElementById('dcTitLabel').textContent='Títulos ('+({cessao:'cessão',confissao:'dívida',endosso:'endosso'}[t])+')';
+    if(DC.dados)dcRenderTit();
+  }
+  if(!DC.editado[t])document.getElementById('dcTexto').value=DC_MODELOS[t];else document.getElementById('dcTexto').value=DC.editado[t];
 }
 (function(){var tm=null,inp=document.getElementById('dcCedInput');if(!inp)return;
   inp.addEventListener('input',function(){DC.sel=null;document.getElementById('dcPdfBtn').disabled=true;clearTimeout(tm);
@@ -2419,7 +2463,9 @@ function dcCarrega(){
   fetch('/api/operacoes/relatorios/carta-dados/'+DC.sel.id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}DC.dados=d;DC.titSel={};(d.titulos||[]).forEach(function(t){DC.titSel[t.id]=true;});
     document.getElementById('dcCedInfo').innerHTML='<b>'+esc(d.cedente.nome)+'</b>'+(d.cedente.cpf_cnpj?' · '+esc(d.cedente.cpf_cnpj):'')+' · '+(d.titulos.length)+' título(s) em aberto · total R$ '+fmtM(d.total_aberto);
-    dcFillBord();dcRenderTit();document.getElementById('dcPdfBtn').disabled=false;
+    if(dcTipo()==='contrato'){var db=document.getElementById('dcBord');if(db){db.style.display='none';}dcTipoMuda();}
+    else{dcFillBord();dcRenderTit();}
+    document.getElementById('dcPdfBtn').disabled=false;
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function dcFillBord(){
@@ -2493,10 +2539,134 @@ function dcPDF(){
         '<div class="nm">'+emp+'</div><div class="tg">'+esc(tag)+'</div>'+
       '</div><div class="rule"></div>'+
       '<div class="bd">'+corpo+'</div>'+
-      '<div class="sig"><div class="s">'+ced+'<br><span style="color:#666">Cedente</span></div><div class="s">'+assina+'<br><span style="color:#666">'+emp+'</span></div></div>'+
+      (dcTipo()==='contrato'
+        ? '<div class="sig" style="gap:24px"><div class="s">'+ced+'<br><span style="color:#666">Cedente (Faturizada)</span></div><div class="s">&nbsp;<br><span style="color:#666">Fiador(es)</span></div><div class="s">'+emp+'<br><span style="color:#666">Faturizadora</span></div></div>'
+        : '<div class="sig"><div class="s">'+ced+'<br><span style="color:#666">Cedente</span></div><div class="s">'+assina+'<br><span style="color:#666">'+emp+'</span></div></div>')+
       '<div class="ft"><span class="dot"></span><span><b>'+emp+'</b>'+(pix?' &nbsp;·&nbsp; '+pix:'')+'</span></div>'+
     '</div></div>'+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
+  w.document.write(html);w.document.close();
+}
+
+// ===== DOCUMENTOS: manual do sistema =====
+var MAN_DATA=[
+ {k:'INÍCIO',itens:[
+   ['Dashboard inicial','Visão geral do dia: carteira em aberto, vencidos, gráficos e atalhos. Mostra só valores ativos e separa sempre Negocial e NF (nunca somadas).'],
+   ['Vencidos (card)','Os 4 botões de cima filtram os vencidos por faixa de atraso; o gráfico guarda a última faixa escolhida.'],
+   ['Calendário / agenda','Clique no dia para abrir a agenda daquele dia (avisos e compromissos).'],
+   ['Colaboradores (rail direito)','Betina (secretária), Geraldo (crédito) e Ubaldo (contábil): cada um com ações prontas e um campo de conversa.'],
+   ['Atalhos (menu esquerdo)','Atalhos trocáveis para as funções mais usadas, além de Google Drive e Thunderbird.']
+ ]},
+ {k:'OPERAÇÕES',itens:[
+   ['Novo borderô','Lança uma nova operação: escolhe o cedente, adiciona os títulos, e as taxas (deságio e ad valorem) são calculadas ao lançar cada título, como na Cuper.'],
+   ['Movimentação de borderô','Abre um borderô já lançado para alterar: baixar taxa para NF, corrigir ou cancelar título.'],
+   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver; gera o comprovante.'],
+   ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
+   ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
+   ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
+   ['Consulta de títulos','Busca títulos por cedente, sacado, borderô, período e situação.'],
+   ['Simulador de borderô','Simula uma operação; a simulação pode virar borderô.'],
+   ['Simulações salvas','Lista as simulações guardadas para retomar ou converter em borderô.']
+ ]},
+ {k:'COBRANÇA',itens:[
+   ['Emissão de boletos','Gera boletos (Bradesco) dos títulos em carteira; o CEP do sacado precisa estar correto.'],
+   ['Segunda via de boleto','Reimprime (2ª via) apenas os boletos já emitidos por este sistema.'],
+   ['Remessa/Retorno (CNAB)','Gera o arquivo de remessa para o banco e processa o arquivo de retorno, numa só tela.'],
+   ['Instruções bancárias','Envia instruções ao banco (protesto, baixa, alteração) via CNAB.'],
+   ['Cobrança de vencidos','Duplicatas e cheques devolvidos: busca por período, marca títulos e envia por e-mail/WhatsApp com log. Junta Negocial e NF (exceção à regra de separação).']
+ ]},
+ {k:'RELATÓRIOS',itens:[
+   ['Operações / borderôs','Relação de borderôs por período, cedente e empresa.'],
+   ['Títulos','Relação de títulos com filtros de carteira e situação.'],
+   ['Pendências por cliente','Relação de pendências de um cedente, com valores e motivos.'],
+   ['Risco','Exposição por cedente/sacado.'],
+   ['Agentes e comissões','Comissões de agentes (uso básico).'],
+   ['Financeiro / Cedente','No modelo Financeiro Analítico da Cuper (paisagem, uma linha), com IOF e IOF adicional separados, pendência, recompra e juros.'],
+   ['Financeiro / Sacado','Por sacado, com juros atualizados e taxa editável.']
+ ]},
+ {k:'GRÁFICO',itens:[
+   ['Em aberto × pagos','Compara o que está em aberto com o que já foi pago.'],
+   ['Operação por mês','Volume, receita, taxa média e prazo médio por mês (12 meses).'],
+   ['Receita por mês','Receita (deságio) mês a mês.'],
+   ['Evolução da carteira','Carteira e vencidos ao fim de cada mês.'],
+   ['Inadimplência','Percentual vencido sobre a carteira (exclui irrecuperáveis).'],
+   ['Recompras','Recompras por mês.'],
+   ['Carteira por cedente / Por sacado / Por portador / Por tipo de documento','Composição da carteira por cada dimensão.'],
+   ['Liquidez da operação','Relação entre aberto e vencido. Todos os gráficos veem só ativos, guardam a última opção e separam Negocial/NF.']
+ ]},
+ {k:'DOCUMENTOS',itens:[
+   ['Comprovantes de liquidação','Reimprime o comprovante de qualquer título já liquidado.'],
+   ['Contratos e cartas','Gera, em papel timbrado, o Contrato de fomento mercantil, a carta de cessão, a confissão de dívida e a carta de endosso. Escolhe o cedente, revisa o texto e emite o PDF.'],
+   ['Nota promissória','Emite promissória do valor total do borderô para o cedente, individual por sacado, ou para um sacado específico do borderô.'],
+   ['Documentos do cedente','Pasta do cedente no Google Drive: contratos assinados e consultas de crédito do Geraldo.'],
+   ['Manual do sistema','Este manual.']
+ ]},
+ {k:'UTILITÁRIOS',itens:[
+   ['Cadastro de cedentes e sacados','Cadastro único: o cedente também vira sacado automaticamente. Botão Receita checa a situação do CNPJ.'],
+   ['Cadastro de título','Edita os dados de um título.'],
+   ['Avalistas e sócios','Fiadores e sócios ligados ao cedente.'],
+   ['Bancos e portadores','Bancos, carteiras e portadores (carteira, acordo, irrecuperáveis).'],
+   ['Colaboradores (nome e foto)','Edita nome e foto de Betina, Geraldo e Ubaldo.'],
+   ['Taxas e coeficientes','Tabelas de taxa e coeficientes da operação.'],
+   ['Limites e restrições','Limites de crédito e restrições por cliente.'],
+   ['Usuários e permissões','Usuários e níveis de acesso (Diretoria/Cedente).'],
+   ['Parâmetros da empresa','Dados da Negocial e da NF (CNPJ, PIX, endereço).'],
+   ['Integração contábil','Exportação para a conciliação do Ubaldo.'],
+   ['Feriados','Calendário de feriados para cálculo de prazos.'],
+   ['Backup','Cópia de segurança dos dados.']
+ ]}
+];
+function openManual(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('manual').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var q=document.getElementById('manQ');if(q)q.value='';manRender();}
+function manRender(){
+  var box=document.getElementById('manBox');if(!box)return;
+  box.innerHTML=MAN_DATA.map(function(sec,i){
+    var rows=sec.itens.map(function(it){return '<div class="mrow"><div class="mn">'+esc(it[0])+'</div><div class="md">'+esc(it[1])+'</div></div>';}).join('');
+    return '<div class="msec'+(i===0?' open':'')+'" data-k="'+esc(sec.k)+'"><div class="mhd" onclick="manTog(this)"><span class="car">▶</span><span class="mk">'+esc(sec.k)+'</span><span class="mc">'+sec.itens.length+' função(ões)</span></div><div class="mbody">'+rows+'</div></div>';
+  }).join('');
+}
+function manTog(hd){hd.parentNode.classList.toggle('open');}
+function manToggleAll(v){document.querySelectorAll('#manBox .msec').forEach(function(s){s.classList.toggle('open',v);});}
+function manFiltra(){
+  var q=(document.getElementById('manQ').value||'').trim().toLowerCase();
+  document.querySelectorAll('#manBox .msec').forEach(function(sec){
+    var any=false;
+    sec.querySelectorAll('.mrow').forEach(function(r){
+      var hit=!q||r.textContent.toLowerCase().indexOf(q)>=0;r.classList.toggle('hide',!hit);if(hit)any=true;
+    });
+    var khit=!q||sec.getAttribute('data-k').toLowerCase().indexOf(q)>=0;
+    if(khit)sec.querySelectorAll('.mrow').forEach(function(r){r.classList.remove('hide');});
+    sec.classList.toggle('hide',!(any||khit));
+    if(q&&(any||khit))sec.classList.add('open');
+  });
+}
+function manPDF(){
+  var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  var emp=(typeof NEG_EMP!=='undefined'&&NEG_EMP&&NEG_EMP.nome)?esc(NEG_EMP.nome):'Negocial';
+  var secs=MAN_DATA.map(function(sec){
+    var rows=sec.itens.map(function(it){return '<tr><td class="mn">'+esc(it[0])+'</td><td>'+esc(it[1])+'</td></tr>';}).join('');
+    return '<h2>'+esc(sec.k)+'</h2><table class="mt">'+rows+'</table>';
+  }).join('');
+  var d=new Date();var dt=d.toLocaleDateString('pt-BR');
+  var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Manual do sistema — '+emp+'</title>'+
+    '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:12px;line-height:1.55;margin:0;background:#fff;padding:12mm}'+
+    '.frame{border:3px solid #F5C518;padding:6px}.inner{border:1px solid #0f0f0f;padding:24px 28px}'+
+    '.hd{background:#0f0f0f;border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:12px}'+
+    '.hd .nm{font-size:20px;font-weight:800;color:#F5C518}.hd .tg{margin-left:auto;color:#F5C518;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px}'+
+    'h2{color:#0f0f0f;border-bottom:3px solid #F5C518;padding-bottom:4px;margin:22px 0 8px;font-size:15px}'+
+    'table.mt{width:100%;border-collapse:collapse;margin-bottom:6px}'+
+    '.mt td{border-bottom:1px solid #ddd;padding:6px 8px;vertical-align:top}'+
+    '.mt td.mn{width:34%;font-weight:700;color:#0f0f0f}'+
+    '.intro{margin:14px 0 4px;color:#333}'+
+    '.btn{display:block;width:260px;margin:18px auto 24px;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
+    '@media print{.btn{display:none}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>'+
+    '<div class="frame"><div class="inner">'+
+      '<div class="hd"><svg viewBox="0 0 32 32" width="28" height="28"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>'+
+      '<div class="nm">'+emp+'</div><div class="tg">Manual do sistema</div></div>'+
+      '<div class="intro">Guia de uso — o que faz cada botão. Emitido em '+dt+'.</div>'+
+      secs+
+    '</div></div><button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
   w.document.write(html);w.document.close();
 }
 
