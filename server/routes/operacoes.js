@@ -301,19 +301,28 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
               (current_date - t.dt_vencimento) as dias_atraso,
-              t.situacao, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              t.situacao, t.tipo_doc_id, td.descricao as tipo_doc,
+              b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               s.nome as sacado
          from titulo t
          join bordero b on b.id = t.bordero_id
          join empresa e on e.id = b.empresa_id
          left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
         where b.cedente_id = $1 and t.situacao in ('N','P')
           and t.dt_vencimento < current_date${empCond}
         order by t.dt_vencimento, t.id
         limit 500`, p)).rows;
     const total = rows.reduce((a, r) => a + Number(r.valor_titulo || 0), 0);
-    const juros = Number((await query(`select coalesce(taxa_juros,0) as j from pessoa where id=$1`, [id])).rows[0]?.j || 0);
-    res.json({ titulos: rows, total, taxa_juros: juros });
+    const ced = (await query(`select coalesce(taxa_juros,0) as j, coalesce(taxa_prorroga,0) as pr, coalesce(taxa_despesa,0) as desp from pessoa where id=$1`, [id])).rows[0] || {};
+    // por tipo de documento: tarifa (taxa_despesa) e juros de prorrogação específicos do cedente, se cadastrados
+    const tarPorTipo = {}, jurosPorTipo = {};
+    try {
+      (await query(`select tipo_doc_id, coalesce(taxa_despesa,0) as tarifa, coalesce(taxa_prorroga,0) as pr from pessoa_taxa_tipo where pessoa_id=$1`, [id])).rows
+        .forEach(r => { tarPorTipo[r.tipo_doc_id] = Number(r.tarifa) || 0; if (Number(r.pr)) jurosPorTipo[r.tipo_doc_id] = Number(r.pr); });
+    } catch (e) { /* tabela pode não existir em bases antigas */ }
+    const jurosPref = Number(ced.pr) || Number(ced.j) || 0; // prorrogação de preferência, senão juros
+    res.json({ titulos: rows, total, taxa_juros: jurosPref, taxa_juros_base: Number(ced.j) || 0, taxa_despesa: Number(ced.desp) || 0, tarifa_por_tipo: tarPorTipo, juros_por_tipo: jurosPorTipo });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -337,6 +346,7 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     if (!titulos.length) return res.status(400).json({ error: 'Lance ao menos um título' });
     const recompraIds = Array.isArray(req.body.recompra_ids) ? req.body.recompra_ids.map(Number).filter(Boolean) : [];
     const recompraJuros = Math.max(0, Number(req.body.recompra_juros) || 0);
+    const recompraTaxas = Math.max(0, Number(req.body.recompra_taxas) || 0); // tarifas de título na recompra (por título, editáveis)
     const pendenciaIds = Array.isArray(req.body.pendencia_ids) ? req.body.pendencia_ids.map(Number).filter(Boolean) : [];
     const simulacao = req.body.simulacao === true;
     for (const t of titulos) {
@@ -407,8 +417,9 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       }
       for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
     }
-    // juros de atualização da recompra entram no total da recompra
-    const recompraComJuros = Math.round((recompraTotal + recompraJuros) * 100) / 100;
+    // juros de atualização + tarifas de título entram no total da recompra; "juros de recompra" guarda o total de encargos
+    const recompraEncargos = Math.round((recompraJuros + recompraTaxas) * 100) / 100;
+    const recompraComJuros = Math.round((recompraTotal + recompraEncargos) * 100) / 100;
 
     // pendências do cliente abatidas direto no borderô
     let pendNet = 0; // >0 reduz o que paga ao cedente (cedente deve); <0 aumenta (factoring deve)
@@ -427,7 +438,7 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
     }
 
     await client.query(`update bordero set valor_recompra=$1, valor_recompra_juros=$2, valor_pendencias=$3 where id=$4`,
-      [recompraComJuros, recompraJuros, pendNet, bId]);
+      [recompraComJuros, recompraEncargos, pendNet, bId]);
     await recalcBordero(bId, client.query.bind(client));
     // líquido a pagar = líquido dos títulos - recompra(+juros) - pendências; se zero (ou negativo), baixa automática
     const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0];
@@ -797,10 +808,11 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
     if (sit === 'ativos') where.push(`t.situacao in ('N','P')`);
     else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
     if (req.query.sitcob) { p.push(Number(req.query.sitcob)); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+    const dcol = req.query.data === 'emissao' ? 't.dt_digitacao' : 't.dt_vencimento';
     const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
     const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
-    if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
-    if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
+    if (deV) { p.push(deV); where.push(`${dcol} >= $${p.length}::date`); }
+    if (ateV) { p.push(ateV); where.push(`${dcol} <= $${p.length}::date`); }
     const q = String(req.query.q || '').trim();
     if (q) {
       const alvo = por === 'sacado' ? 's' : 'c'; const like = '%' + q + '%'; const dig = q.replace(/\D/g, '');
@@ -811,7 +823,7 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, coalesce(nullif(t.valor_liquido,0),t.valor_titulo) as valor_liquido,
-              t.dt_vencimento::text as dt_vencimento, t.situacao, t.nosso_numero,
+              t.dt_vencimento::text as dt_vencimento, t.dt_digitacao::text as dt_emissao, t.situacao, t.nosso_numero,
               b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, sc.nome as situacao_cobranca
          from titulo t
@@ -950,28 +962,88 @@ router.get('/relatorios/risco', exigeLogin, async (req, res) => {
 router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
   try {
     const where = ['coalesce(b.simulacao,false) = false', `b.situacao <> 'C'`]; const p = [];
+    const dcol = req.query.por === 'emissao' ? 'b.dt_digitacao' : 'b.dt_movimentacao';
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`${dcol} >= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`${dcol} <= $${p.length}::date`); }
     const q = String(req.query.q || '').trim();
     if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
     const rows = (await query(
-      `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao, b.empresa_id, e.nome_fantasia as empresa,
+      `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao, b.dt_digitacao::text as dt_digitacao, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente,
               coalesce(b.valor_titulos,0) as bruto, coalesce(b.valor_f_compra,0) as desagio,
-              coalesce(b.valor_comissao,0) as advalorem, coalesce(b.valor_iof,0) as iof,
-              coalesce(b.valor_despesa,0) as despesa, coalesce(b.valor_liquido,0) as liquido,
+              coalesce(b.valor_comissao,0) as advalorem,
+              -- IOF adicional = 0,38% x (valor - fator - ad valorem), somado por título; base = IOF total - adicional
+              (select coalesce(sum(round((coalesce(t.valor_titulo,0) - coalesce(t.valor_f_compra,0) - coalesce(t.valor_comissao,0)) * coalesce(b.perc_iof_adicional,0)/100.0, 2)),0)
+                 from titulo t where t.bordero_id=b.id) as iof_adic,
+              coalesce(b.valor_iof,0) as iof_total,
+              coalesce(b.valor_despesa,0) as despesa,
+              coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
+              coalesce(b.valor_pendencias,0) as pendencias,
+              coalesce(b.valor_liquido,0) as liquido,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos
          from bordero b join empresa e on e.id=b.empresa_id left join pessoa c on c.id=b.cedente_id
         where ${where.join(' and ')}
-        order by b.dt_movimentacao desc nulls last, b.id desc limit 3000`, p)).rows;
+        order by ${dcol} desc nulls last, b.id desc limit 3000`, p)).rows
+      .map(r => { const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0; return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT }; });
     const t = rows.reduce((a, r) => {
       a.bruto += Number(r.bruto) || 0; a.desagio += Number(r.desagio) || 0; a.advalorem += Number(r.advalorem) || 0;
-      a.iof += Number(r.iof) || 0; a.despesa += Number(r.despesa) || 0; a.liquido += Number(r.liquido) || 0; a.qtd += Number(r.qtd_titulos) || 0;
+      a.iof_base += Number(r.iof_base) || 0; a.iof_adic += Number(r.iof_adic) || 0; a.iof_total += Number(r.iof_total) || 0;
+      a.despesa += Number(r.despesa) || 0; a.recompra += Number(r.recompra) || 0; a.recompra_juros += Number(r.recompra_juros) || 0;
+      a.pendencias += Number(r.pendencias) || 0; a.liquido += Number(r.liquido) || 0; a.qtd += Number(r.qtd_titulos) || 0;
       return a;
-    }, { bruto: 0, desagio: 0, advalorem: 0, iof: 0, despesa: 0, liquido: 0, qtd: 0 });
+    }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0 });
     const receita = t.desagio + t.advalorem + t.despesa;
-    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof: t.iof, despesa: t.despesa, liquido: t.liquido, receita, truncado: rows.length >= 3000 } });
+    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, truncado: rows.length >= 3000 } });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /relatorios/financeiro-sacado -> relação por título do que o sacado deve (foco no sacado).
+//   Juros de atualização são calculados no cliente (taxa editável). Filtros: empresa, sacado (q),
+//   cedente (cedente opcional, vazio = todos), situação (ativos/N/P/B/C/todos), cobrança (sitcob),
+//   período por vencimento (padrão) ou emissão (por=emissao), de/ate.
+router.get('/relatorios/financeiro-sacado', exigeLogin, async (req, res) => {
+  try {
+    const where = []; const p = [];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
+    // sacado em foco (q)
+    const q = String(req.query.q || '').trim();
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `s.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    // cedente opcional (nome ou cnpj); vazio = todos
+    const ced = String(req.query.cedente || '').trim();
+    if (ced) { const like = '%' + ced + '%'; const dig = ced.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    const sit = req.query.situacao || 'ativos';
+    if (sit === 'ativos') where.push(`t.situacao in ('N','P')`);
+    else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+    if (req.query.sitcob) { p.push(Number(req.query.sitcob)); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+    const dcol = req.query.por === 'emissao' ? 't.dt_digitacao' : 't.dt_vencimento';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`${dcol} >= $${p.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`${dcol} <= $${p.length}::date`); }
+    const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.dt_digitacao::text as dt_emissao,
+              t.situacao, greatest(current_date - t.dt_vencimento, 0) as dias_atraso,
+              b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              c.nome as cedente, coalesce(c.taxa_juros,0) as cedente_juros,
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, td.descricao as tipo_doc,
+              sc.nome as situacao_cobranca
+         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+         ${wsql}
+         order by s.nome, t.dt_vencimento, t.id
+         limit 3000`, p)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+    // taxa de juros sugerida (padrão): a mais comum entre os cedentes do resultado
+    const freq = {};
+    rows.forEach(r => { const j = Number(r.cedente_juros) || 0; if (j > 0) freq[j] = (freq[j] || 0) + 1; });
+    let sugerida = 0, best = 0;
+    Object.keys(freq).forEach(k => { if (freq[k] > best) { best = freq[k]; sugerida = Number(k); } });
+    const totalOriginal = rows.reduce((a, r) => a + (Number(r.valor_titulo) || 0), 0);
+    res.json({ titulos: rows, taxa_juros_sugerida: sugerida, resumo: { qtd: rows.length, valor_original: totalOriginal, truncado: rows.length >= 3000 } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
