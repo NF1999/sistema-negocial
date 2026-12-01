@@ -802,7 +802,10 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     const ab = `t.situacao in ('N','P')`;
-    // KPIs: vence hoje, amanhã, carteira em aberto, e buckets de vencidos
+    // Gráficos/INÍCIO enxergam só cedentes e sacados ativos (e títulos em carteira+ativos).
+    const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
+    const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
+    // KPIs: vence hoje, amanhã, carteira em aberto, líquido da carteira, e vencidos
     const kpi = (await query(`
       select
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento = current_date),0) as hoje_v,
@@ -811,9 +814,10 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
         count(*) filter (where ${ab} and t.dt_vencimento = current_date+1) as amanha_q,
         coalesce(sum(t.valor_titulo) filter (where ${ab}),0) as carteira_v,
         count(*) filter (where ${ab}) as carteira_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento >= current_date),0) as aberto_v,
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) as venc_v,
         count(*) filter (where ${ab} and t.dt_vencimento < current_date) as venc_q
-      from titulo t join bordero b on b.id=t.bordero_id where coalesce(b.simulacao,false)=false${eCond}`)).rows[0];
+      from titulo t ${J} where ${aCond} and coalesce(b.simulacao,false)=false${eCond}`)).rows[0];
     // série mensal (12 meses) por mês de vencimento: valor em aberto x valor pago (baixado)
     const serie = (await query(`
       with meses as (
@@ -824,32 +828,43 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
         select to_char(t.dt_vencimento,'YYYY-MM') ym,
                coalesce(sum(t.valor_titulo) filter (where ${ab}),0) aberto,
                coalesce(sum(t.valor_titulo) filter (where t.situacao='B'),0) pagos
-        from titulo t join bordero b on b.id=t.bordero_id
-        where coalesce(b.simulacao,false)=false${eCond}
+        from titulo t ${J}
+        where ${aCond} and coalesce(b.simulacao,false)=false${eCond}
           and t.dt_vencimento >= date_trunc('month',current_date) - interval '11 month'
         group by 1
       )
       select m.ym, m.rot, coalesce(a.aberto,0) aberto, coalesce(a.pagos,0) pagos
       from meses m left join agg a on a.ym=m.ym order by m.ym`)).rows;
-    // concentração: top sacados e top cedentes por valor em aberto
+    // concentração por sacado e por cedente (valor em aberto)
     const topSac = (await query(`
       select s.nome, coalesce(sum(t.valor_titulo),0) v
-      from titulo t join bordero b on b.id=t.bordero_id left join pessoa s on s.id=t.sacado_id
-      where ${ab} and coalesce(b.simulacao,false)=false${eCond}
+      from titulo t ${J}
+      where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
       group by s.nome order by v desc nulls last limit 6`)).rows;
     const topCed = (await query(`
       select c.nome, coalesce(sum(t.valor_titulo),0) v
-      from titulo t join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id
-      where ${ab} and coalesce(b.simulacao,false)=false${eCond}
+      from titulo t ${J}
+      where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
       group by c.nome order by v desc nulls last limit 6`)).rows;
+    // concentração por portador (carteira/acordo/irrecuperável...) e por tipo de documento
+    const topPort = (await query(`
+      select coalesce(pr.descricao,'(sem portador)') nome, coalesce(sum(t.valor_titulo),0) v
+      from titulo t ${J} left join portador pr on pr.id=t.portador_id
+      where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
+      group by 1 order by v desc nulls last limit 6`)).rows;
+    const topTipo = (await query(`
+      select coalesce(td.descricao,'(sem tipo)') nome, coalesce(sum(t.valor_titulo),0) v
+      from titulo t ${J} left join tipo_documento td on td.id=t.tipo_doc_id
+      where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
+      group by 1 order by v desc nulls last limit 6`)).rows;
     // vencidos em aberto (lista) - maiores atrasos recentes
     const vencidos = (await query(`
       select t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
              (current_date - t.dt_vencimento) as dias_atraso, s.nome as sacado, b.empresa_id
-      from titulo t join bordero b on b.id=t.bordero_id left join pessoa s on s.id=t.sacado_id
-      where ${ab} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
+      from titulo t ${J}
+      where ${ab} and ${aCond} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
       order by t.dt_vencimento desc limit 12`)).rows;
-    res.json({ kpi, serie, topSacados: topSac, topCedentes: topCed, vencidos });
+    res.json({ kpi, serie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

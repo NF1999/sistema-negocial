@@ -1608,7 +1608,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){showHome();toast('Gráfico: '+o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa (CNAB)'){openBoletos('remessa');} else if(o==='Retorno (CNAB)'){openBoletos('retorno');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='RELATÓRIOS'&&o==='Documentos e cartas'){openRelCartas();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -4261,10 +4261,23 @@ function lineChart(){var S=LINESETS[lineMode]||LINESETS.m6;var w=520,h=190,pl=34
   var dots='';aberto.forEach(function(v,i){dots+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3" fill="#F5C518"/>';});
   document.getElementById('lineChart').innerHTML='<svg viewBox="0 0 '+w+' '+h+'" style="width:100%;height:auto">'+grid+'<path d="'+path(aberto,true)+'" fill="rgba(245,197,24,.14)"/><path d="'+path(aberto,false)+'" fill="none" stroke="#F5C518" stroke-width="2.5"/><path d="'+path(pagos,false)+'" fill="none" stroke="#5aa0e6" stroke-width="2.5"/>'+dots+lbl+'</svg>';}
 var barMode='sacado';
+var BARMETA={
+  sacado:{cap:'Concentração por sacado',sub:'% da carteira · maiores devedores',src:'topSacados'},
+  cedente:{cap:'Concentração por cedente',sub:'% da carteira · maiores cedentes',src:'topCedentes'},
+  portador:{cap:'Carteira por portador',sub:'% da carteira · por portador',src:'topPortadores'},
+  tipodoc:{cap:'Por tipo de documento',sub:'% da carteira · por tipo',src:'topTipoDoc'}
+};
+// troca o modo da concentração, atualiza títulos, salva a escolha e redesenha
+function setBarMode(m){
+  if(!BARMETA[m])m='sacado';barMode=m;
+  var bc=document.getElementById('barChart');if(bc){var box=bc.parentElement;var cap=box.querySelector('.chart-cap'),sub=box.querySelector('.chart-sub');if(cap)cap.textContent=BARMETA[m].cap;if(sub)sub.textContent=BARMETA[m].sub;}
+  barChart();
+}
 function barChart(){
   var data,out='';
-  if(DASH&&(DASH.topSacados||DASH.topCedentes)){
-    var arr=(barMode==='cedente'?DASH.topCedentes:DASH.topSacados)||[];
+  var meta=BARMETA[barMode]||BARMETA.sacado;
+  if(DASH&&DASH[meta.src]){
+    var arr=DASH[meta.src]||[];
     var carteira=(DASH.kpi&&+DASH.kpi.carteira_v)||arr.reduce(function(a,x){return a+(+x.v||0);},0)||1;
     data=arr.map(function(x){return [x.nome||'—', Math.round((+x.v||0)/carteira*100)];});
     if(!data.length){document.getElementById('barChart').innerHTML='<div class="muted" style="padding:14px">Sem títulos em aberto.</div>';return;}
@@ -4293,6 +4306,16 @@ function loadDashboard(){
     if(d.error){return;}DASH=d;
     buildLineSets(d.serie||[]);lineChart();barChart();renderHomeKpis();renderVencidos();
   }).catch(function(){});
+}
+// Menu GRÁFICO -> leva ao INÍCIO e foca/ajusta o gráfico escolhido
+function openGrafico(o){
+  showHome();
+  function foco(id){var el=document.getElementById(id);if(el&&el.scrollIntoView)try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}}
+  var barMap={'Carteira por cedente':['cedente',1],'Por sacado':['sacado',0],'Por portador':['portador',2],'Por tipo de documento':['tipodoc',3]};
+  if(o==='Em aberto × pagos'){foco('lineChart');}
+  else if(barMap[o]){var m=barMap[o];if(window._barMenu)window._barMenu.set(m[1]);else setBarMode(m[0]);foco('barChart');}
+  else if(o==='Liquidez da operação'){foco('lineChart');var k=DASH&&DASH.kpi;if(k&&+k.carteira_v){var pct=Math.round(+k.venc_v/+k.carteira_v*100);toast('Liquidez — a vencer '+dMil(k.aberto_v)+' · vencido '+dMil(k.venc_v)+' ('+pct+'% da carteira)');}else{toast('Gráfico: '+o);}}
+  else{toast('Gráfico: '+o);}
 }
 function renderHomeKpis(){
   var cards=document.querySelectorAll('#home .kpis .kpi');
@@ -4330,16 +4353,22 @@ function renderVencidos(){
 
 // ===== setinhas (opções) nos cards do dashboard =====
 (function(){
- function mkMenu(anchor,opts,cb,start){
+ function mkMenu(anchor,opts,cb,start,key){
    var cur=start||0;
+   // lembra a última opção escolhida pelo usuário neste gráfico
+   if(key){try{var sv=localStorage.getItem(key);if(sv!==null){var n=parseInt(sv,10);if(n>=0&&n<opts.length)cur=n;}}catch(e){}}
    var sel=document.createElement('button');sel.className='cardsel';sel.innerHTML='<span class="selcap"></span><span>▾</span>';
    var menu=document.createElement('div');menu.className='cardmenu';
    function setCap(){sel.querySelector('.selcap').textContent=opts[cur].short||opts[cur].label;}
+   function mark(){menu.querySelectorAll('button').forEach(function(x,j){x.classList.toggle('on',j===cur);});}
    opts.forEach(function(o,i){var ob=document.createElement('button');ob.textContent=o.label;if(i===cur)ob.classList.add('on');
-     ob.onclick=function(e){e.stopPropagation();cur=i;menu.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});ob.classList.add('on');menu.classList.remove('open');setCap();cb(o,i);};
+     ob.onclick=function(e){e.stopPropagation();cur=i;mark();menu.classList.remove('open');setCap();if(key){try{localStorage.setItem(key,i);}catch(e){}}cb(o,i);};
      menu.appendChild(ob);});
    sel.onclick=function(e){e.stopPropagation();var was=menu.classList.contains('open');document.querySelectorAll('.cardmenu.open').forEach(function(m){m.classList.remove('open')});if(!was)menu.classList.add('open');};
    setCap();anchor.appendChild(sel);anchor.appendChild(menu);
+   // aplica a opção lembrada (ou a inicial) já no carregamento
+   anchor._selMenu={set:function(i){if(i<0||i>=opts.length)return;cur=i;mark();setCap();if(key){try{localStorage.setItem(key,i);}catch(e){}}cb(opts[i],i);}};
+   if(cur!==(start||0))cb(opts[cur],cur);
  }
  document.addEventListener('click',function(){document.querySelectorAll('.cardmenu.open').forEach(function(m){m.classList.remove('open')});});
 
@@ -4348,7 +4377,7 @@ function renderVencidos(){
  if(vk){mkMenu(vk,[
    {label:'Vencidos ontem'},{label:'Vencidos há 7 dias'},{label:'Vencidos há 15 dias'},
    {label:'Vencidos há 6 meses'},{label:'Vencidos há 1 ano'}
- ],function(o,i){vencIdx=i;renderHomeKpis();},1);}
+ ],function(o,i){vencIdx=i;renderHomeKpis();},1,'g_venc');}
  renderHomeKpis();
 
  // Títulos em aberto x pagos: 1 / 3 / 6 meses / 1 ano
@@ -4356,15 +4385,18 @@ function renderVencidos(){
  if(lc){var lbox=lc.parentElement;mkMenu(lbox,[
    {label:'Último mês',k:'m1'},{label:'Últimos 3 meses',k:'m3'},
    {label:'Últimos 6 meses',k:'m6'},{label:'Último ano',k:'y1'}
- ],function(o){lineMode=o.k;lineChart();},2);}
+ ],function(o){lineMode=o.k;lineChart();},2,'g_line');}
 
  // Concentração por sacado <-> por cedente
  var bc=document.getElementById('barChart');
- if(bc){var box=bc.parentElement,capEl=box.querySelector('.chart-cap'),subEl=box.querySelector('.chart-sub');
+ if(bc){var box=bc.parentElement;
   mkMenu(box,[
    {label:'Concentração por sacado',short:'por sacado'},
-   {label:'Concentração por cedente',short:'por cedente'}
-  ],function(o,i){barMode=i===1?'cedente':'sacado';capEl.textContent=o.label;if(subEl)subEl.textContent=i===1?'% da carteira · maiores cedentes':'% da carteira · maiores devedores';barChart();},0);}
+   {label:'Concentração por cedente',short:'por cedente'},
+   {label:'Carteira por portador',short:'por portador'},
+   {label:'Por tipo de documento',short:'por tipo'}
+  ],function(o,i){setBarMode(['sacado','cedente','portador','tipodoc'][i]||'sacado');},0,'g_bar');
+  window._barMenu=box._selMenu;}
 
  // Tabela Títulos vencidos (ontem / 7 / 15 dias / 1 mês)
  var h3=Array.prototype.filter.call(document.querySelectorAll('#home h3'),function(h){return /vencidos/i.test(h.textContent);})[0];
