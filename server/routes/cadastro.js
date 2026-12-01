@@ -69,8 +69,14 @@ router.get('/pessoas/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const p = (await query(
-      `select p.*, r.descricao as restricao, ${ATIVO_EXPR} as ativo from pessoa p
-         left join restricao r on r.id = p.restricao_id where p.id = $1`, [id])).rows[0];
+      `select p.*, r.descricao as restricao, ${ATIVO_EXPR} as ativo,
+              rf.nome as resp_financeiro_link_nome, rf.cpf_cnpj as resp_financeiro_link_doc,
+              fi.nome as fiador_link_nome, fi.cpf_cnpj as fiador_link_doc
+         from pessoa p
+         left join restricao r on r.id = p.restricao_id
+         left join pessoa rf on rf.id = p.resp_financeiro_id
+         left join pessoa fi on fi.id = p.fiador_id
+        where p.id = $1`, [id])).rows[0];
     if (!p) return res.status(404).json({ error: 'Cadastro não encontrado' });
     p.status_label = STATUS[p.status] || p.status;
     // resumo de operação
@@ -131,7 +137,8 @@ router.patch('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (re
 });
 
 const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', 'telefone', 'celular',
-  'socio_responsavel', 'resp_financeiro_nome', 'resp_financeiro_cpf', 'fiador_nome', 'fiador_cpf',
+  'socio_responsavel', 'resp_financeiro_id', 'fiador_id',
+  'resp_financeiro_nome', 'resp_financeiro_cpf', 'fiador_nome', 'fiador_cpf',
   'endereco', 'cep', 'cidade', 'uf', 'status', 'restricao_id', 'eh_cedente', 'eh_sacado', 'limite', 'limite_sacado',
   'taxa_fator', 'taxa_comissao', 'taxa_juros', 'taxa_prorroga', 'prazo_maximo', 'prazo_minimo',
   'float_padrao', 'taxa_despesa', 'inativo', 'obs', 'mostra_taxas_pdf',

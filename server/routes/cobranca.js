@@ -74,6 +74,9 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
     if (req.query.ate) add(`t.dt_vencimento <= $$::date`, String(req.query.ate).slice(0, 10));
     if (req.query.so_sem_boleto === '1') cond.push(`(t.nosso_numero is null or t.nosso_numero='')`);
     if (req.query.so_com_boleto === '1') cond.push(`t.boleto_emitido_em is not null`);
+    // dispensados ("não emitir pelo sistema"): só aparecem quando pedidos; nas demais listas, ficam de fora
+    if (req.query.dispensados === '1') cond.push(`coalesce(t.boleto_dispensado,false) = true`);
+    else cond.push(`coalesce(t.boleto_dispensado,false) = false`);
     if (req.query.q) {
       const like = '%' + String(req.query.q).trim() + '%';
       params.push(like);
@@ -82,7 +85,7 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
     const rows = (await query(
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
-              t.nosso_numero, td.descricao as tipo_doc,
+              t.nosso_numero, coalesce(t.boleto_dispensado,false) as boleto_dispensado, td.descricao as tipo_doc,
               s.nome as sacado, s.cpf_cnpj as sacado_doc,
               ced.nome as cedente, ced.cpf_cnpj as cedente_doc, b.id as bordero_id, b.numero as bordero_numero
          from titulo t
@@ -126,13 +129,35 @@ router.post('/boletos/emitir', exigeLogin, async (req, res) => {
         t.nosso_numero = nn;
       }
       // marca que o boleto foi emitido por este sistema (base da 2ª via)
-      await client.query(`update titulo set boleto_emitido_em=coalesce(boleto_emitido_em, now()) where id=$1`, [id]);
+      await client.query(`update titulo set boleto_emitido_em=coalesce(boleto_emitido_em, now()), boleto_dispensado=false, boleto_dispensado_em=null where id=$1`, [id]);
       out.push(dadosBoleto(cfg, t));
     }
     await client.query('commit');
     res.json({ ok: true, boletos: out, conta: contaPub(cfg) });
   } catch (e) { await client.query('rollback'); res.status(500).json({ error: String(e.message || e) }); }
   finally { client.release(); }
+});
+
+// POST /boletos/dispensar { titulo_ids } -> marca "não emitir pelo sistema" (tira da lista de emissão)
+router.post('/boletos/dispensar', exigeLogin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um título' });
+    const r = await query(`update titulo set boleto_dispensado=true, boleto_dispensado_em=now()
+                             where id = any($1::bigint[]) and coalesce(boleto_emitido_em,null) is null returning id`, [ids]);
+    res.json({ ok: true, dispensados: r.rows.length });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/estornar-dispensa { titulo_ids } -> desfaz a dispensa; o título volta para a lista
+router.post('/boletos/estornar-dispensa', exigeLogin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um título' });
+    const r = await query(`update titulo set boleto_dispensado=false, boleto_dispensado_em=null
+                             where id = any($1::bigint[]) returning id`, [ids]);
+    res.json({ ok: true, estornados: r.rows.length });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
 // GET /boletos/:id/dados -> dados completos para renderizar/2ª via (precisa já ter nosso número)

@@ -1380,9 +1380,15 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const c = (await query(
-      `select id, nome, nome_fantasia, cpf_cnpj, pessoa_fisica, endereco, cep, cidade, uf,
-              resp_financeiro_nome, resp_financeiro_cpf, fiador_nome, fiador_cpf
-         from pessoa where id=$1 and eh_cedente`, [id])).rows[0];
+      `select p.id, p.nome, p.nome_fantasia, p.cpf_cnpj, p.pessoa_fisica, p.endereco, p.cep, p.cidade, p.uf,
+              coalesce(rf.nome, p.resp_financeiro_nome) as resp_financeiro_nome,
+              coalesce(rf.cpf_cnpj, p.resp_financeiro_cpf) as resp_financeiro_cpf,
+              coalesce(fi.nome, p.fiador_nome) as fiador_nome,
+              coalesce(fi.cpf_cnpj, p.fiador_cpf) as fiador_cpf
+         from pessoa p
+         left join pessoa rf on rf.id = p.resp_financeiro_id
+         left join pessoa fi on fi.id = p.fiador_id
+        where p.id=$1 and p.eh_cedente`, [id])).rows[0];
     if (!c) return res.status(404).json({ error: 'Cedente não encontrado' });
     const emp = (await query(`select nome_fantasia, razao_social, cnpj from empresa where oficial = true order by id limit 1`)).rows[0] || {};
     const titulos = (await query(
