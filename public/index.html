@@ -193,6 +193,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .cadgrid .field input,.cadgrid .field select{width:100%;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:8px 10px;font:inherit}
 .cadsep{grid-column:span 2;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--accent);border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
 .ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer}
+.docrow{display:flex;flex-wrap:wrap;gap:8px}
+.docck{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer;border-radius:8px;padding:7px 11px;user-select:none;transition:background .12s,border-color .12s}
+.docck input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+.docck.req{color:#d8c36a;background:rgba(245,197,24,.09);border:1px solid rgba(245,197,24,.35)}
+.docck.req:has(input:checked){color:var(--ink);background:var(--accent);border-color:var(--accent);font-weight:600}
+.docck.opt{color:#8fb4e0;background:transparent;border:1px solid var(--line)}
+.docck.opt:has(input:checked){color:#eaf2fb;background:rgba(74,140,224,.22);border-color:rgba(74,140,224,.6)}
 @media(max-width:560px){.cadgrid{grid-template-columns:1fr}.cadsep{grid-column:span 2}}
 #opDetRows .rowac{white-space:nowrap}
 #opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
@@ -1948,7 +1955,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
       <div class="field"><label>Telefone</label><input id="caTel"></div>
       <div class="field"><label>Celular</label><input id="caCel"></div>
-      <div class="field" style="grid-column:span 2"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
+      <div class="field"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
       <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
       <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" maxlength="9" placeholder="00000-000"></div>
       <div class="field"><label>Cidade</label><input id="caCidade"></div>
@@ -1982,14 +1989,28 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field" style="grid-column:span 2"><label>Observações</label><input id="caObs"></div>
     </div>
     <div id="caPortal" class="cadsep" style="display:none">
-      <div style="font-size:13px;color:var(--accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Portal do cedente</div>
-      <div id="caPortalInfo" class="muted" style="font-size:13px;margin-bottom:10px"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
         <button class="mini" id="caPortalBtn" onclick="portalLiberar()">Liberar acesso</button>
         <button class="mini" id="caPortalToggle" style="display:none" onclick="portalToggle()">Suspender</button>
+        <button class="mini" id="caContratoBtn" onclick="cadContrato()">📄 Contrato de factoring</button>
+        <button class="mini" id="caDocsBtn" onclick="caAbrirDocs()">📁 Documentos de cedente</button>
+      </div>
+      <div id="caPortalInfo" class="muted" style="font-size:13px;margin-bottom:10px"></div>
+      <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 6px">Documentos obrigatórios (mantidos na empresa)</div>
+      <div class="docrow">
+        <label class="docck req"><input type="checkbox" id="caDocContratoSocial">Contrato Social e Alterações</label>
+        <label class="docck req"><input type="checkbox" id="caDocContratoFomento">Contrato Fomento</label>
+        <label class="docck req"><input type="checkbox" id="caDocIdSocios">ID dos sócios</label>
+        <label class="docck req"><input type="checkbox" id="caDocCartaoCnpj">Cartão CNPJ</label>
+      </div>
+      <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px">Documentos complementares (opcionais)</div>
+      <div class="docrow">
+        <label class="docck opt"><input type="checkbox" id="caDocComprovEndereco">Comprovante de Endereço da empresa</label>
+        <label class="docck opt"><input type="checkbox" id="caDocMovFinanceira">Movimentação Financeira</label>
+        <label class="docck opt"><input type="checkbox" id="caDocIdRepresentante">ID Representante</label>
       </div>
     </div>
-    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:14px"><button class="mini" id="caContratoBtn" onclick="cadContrato()" style="display:none">📄 Contrato de factoring</button><span></span><span style="display:flex;gap:8px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></span></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:14px"><span style="display:flex;gap:8px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></span></div>
   </div>
 </div></div>
 
@@ -4614,6 +4635,7 @@ function cadEditar(id){
     var ttm={};(d.taxas_tipo||[]).forEach(function(x){ttm[x.tipo_doc_id]=x;});caTtRender(ttm);
     ['caLimite','caLimiteSac'].forEach(bindMoney);
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
+    caSetDocs(p);
     openModal('cadModal');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
@@ -4626,6 +4648,17 @@ function cadContrato(){
     if(d&&d.link){window.open(d.link,'_blank');toast('Abrindo contrato no Google Drive');return;}
     closeModal();openRelCartas('contrato',{id:caId,nome:nome});
   }).catch(function(){closeModal();openRelCartas('contrato',{id:caId,nome:nome});});
+}
+var CA_DOCS=[['caDocContratoSocial','doc_contrato_social'],['caDocContratoFomento','doc_contrato_fomento'],['caDocIdSocios','doc_id_socios'],['caDocCartaoCnpj','doc_cartao_cnpj'],['caDocComprovEndereco','doc_comprov_endereco'],['caDocMovFinanceira','doc_mov_financeira'],['caDocIdRepresentante','doc_id_representante']];
+function caSetDocs(p){CA_DOCS.forEach(function(x){var el=document.getElementById(x[0]);if(el)el.checked=!!(p&&p[x[1]]);});}
+function caDocsColeta(){var o={};CA_DOCS.forEach(function(x){var el=document.getElementById(x[0]);o[x[1]]=!!(el&&el.checked);});return o;}
+function caAbrirDocs(){
+  var nome=(document.getElementById('caNome').value||'').trim();
+  if(!nome){toast('Informe o nome do cedente');return;}
+  var doc=(document.getElementById('caDoc').value||'').trim();
+  closeModal();openCedDrive();
+  var q=document.getElementById('cedArqQ');if(q)q.value=nome;
+  cedArqListar(nome,doc);
 }
 function renderCaPortal(portal){
   var sec=document.getElementById('caPortal');
@@ -4666,7 +4699,7 @@ function cadNovo(){
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
   caTtRender({});['caLimite','caLimiteSac'].forEach(bindMoney);
-  renderCaPortal(null);
+  renderCaPortal(null);caSetDocs(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
 }
@@ -4687,6 +4720,7 @@ function cadSalvar(){
     limite:cadMoney('caLimite'),limite_sacado:cadMoney('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
     taxas_tipo:caTtCollect(),
     obs:document.getElementById('caObs').value};
+  Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
@@ -4845,14 +4879,27 @@ function nbAplicaTaxaTipo(){
   nbCedFloat=pick('float_padrao',+c.float_padrao||0);nbRecTaxaJuros=pick('taxa_juros',+c.taxa_juros||0);
 }
 var nbRecDisp={count:0,total:0}, nbPendDisp={count:0,total:0};
+var nbDocsPend=null;
+var NB_DOCS_LABEL={doc_contrato_social:'Contrato Social e Alterações',doc_contrato_fomento:'Contrato Fomento',doc_id_socios:'ID dos sócios',doc_cartao_cnpj:'Cartão CNPJ'};
+function nbAvisaDocsCedente(c){
+  var falta=[];Object.keys(NB_DOCS_LABEL).forEach(function(k){if(c&&c[k]===false)falta.push(NB_DOCS_LABEL[k]);});
+  nbDocsPend=falta.length?falta:null;nbAvisoUpd();
+}
 function nbAvisoUpd(){
   var el=document.getElementById('nbAviso');if(!el)return;
   var partes=[];
   if(nbRecDisp.count>0)partes.push('<b>'+nbRecDisp.count+'</b> título(s) vencido(s) para recompra (R$ '+fmtM(nbRecDisp.total)+')');
   if(nbPendDisp.count>0)partes.push('<b>'+nbPendDisp.count+'</b> pendência(s) a descontar (R$ '+fmtM(nbPendDisp.total)+')');
-  if(!partes.length){el.style.display='none';el.innerHTML='';return;}
+  var docHtml='';
+  if(nbDocsPend&&nbDocsPend.length){
+    docHtml='📄 <b>Pendências de cadastro:</b> faltam documentos obrigatórios deste cedente — '+nbDocsPend.join(', ')+'. Regularize no cadastro do cedente (botão Documentos de cedente).';
+  }
+  if(!partes.length&&!docHtml){el.style.display='none';el.innerHTML='';return;}
   el.style.display='';
-  el.innerHTML='⚠ Atenção: este cedente tem '+partes.join(' e ')+'. Revise nos botões abaixo antes de gravar o borderô.';
+  var txt=[];
+  if(partes.length)txt.push('⚠ Atenção: este cedente tem '+partes.join(' e ')+'. Revise nos botões abaixo antes de gravar o borderô.');
+  if(docHtml)txt.push(docHtml);
+  el.innerHTML=txt.join('<br>');
 }
 var nbModo='bordero';
 function openNovoBordero(modo){
@@ -5117,7 +5164,7 @@ function nbLimpar(){document.getElementById('nbRows').innerHTML='';document.getE
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
   document.getElementById('nbRecCnt').textContent='';document.getElementById('nbPendCnt').textContent='';
-  nbRecDisp={count:0,total:0};nbPendDisp={count:0,total:0};nbAvisoUpd();
+  nbRecDisp={count:0,total:0};nbPendDisp={count:0,total:0};nbDocsPend=null;nbAvisoUpd();
   var jt=document.getElementById('nbRecJurosTaxa');if(jt)jt.value='0';
   nbAddRow();nbRecalc();}
 function nbGravar(){
@@ -5159,7 +5206,7 @@ function nbGravar(){
         b.onclick=function(){inp.value=c.nome;nbCedId=c.id;
           nbCedData=c;nbAplicaTaxaTipo();
           document.querySelectorAll('#nbRows .nbFl').forEach(function(i){if(!i.value||i.value==='0')i.value=nbCedFloat;});
-          list.classList.remove('open');nbCarregaRecompra(c.id);nbCarregaPendencias(c.id);nbRecalc();toast('Dados do cedente carregados (taxas e float)');};
+          list.classList.remove('open');nbCarregaRecompra(c.id);nbCarregaPendencias(c.id);nbRecalc();toast('Dados do cedente carregados (taxas e float)');nbAvisaDocsCedente(c);};
         list.appendChild(b);});
       if(arr.length)list.classList.add('open');else list.classList.remove('open');}).catch(function(){});},250);});
   document.addEventListener('click',function(e){if(!e.target.closest('#novobord .ced-wrap')){var l=document.getElementById('nbCedList');if(l)l.classList.remove('open');}});

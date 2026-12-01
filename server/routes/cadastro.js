@@ -134,7 +134,9 @@ const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', '
   'socio_responsavel', 'endereco', 'cep', 'cidade', 'uf', 'status', 'restricao_id', 'eh_cedente', 'eh_sacado', 'limite', 'limite_sacado',
   'taxa_fator', 'taxa_comissao', 'taxa_juros', 'taxa_prorroga', 'prazo_maximo', 'prazo_minimo',
   'float_padrao', 'taxa_despesa', 'inativo', 'obs', 'mostra_taxas_pdf',
-  'banco_nome', 'agencia', 'conta', 'pix_chave'];
+  'banco_nome', 'agencia', 'conta', 'pix_chave',
+  'doc_contrato_social', 'doc_contrato_fomento', 'doc_id_socios', 'doc_cartao_cnpj',
+  'doc_comprov_endereco', 'doc_mov_financeira', 'doc_id_representante'];
 
 // GET /api/cadastro/cnpj/:cnpj -> consulta dados públicos na Receita (via BrasilAPI)
 // Envia só o CNPJ (identificador público da empresa) ao serviço — nenhum dado do usuário.
