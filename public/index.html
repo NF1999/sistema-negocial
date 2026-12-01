@@ -4751,7 +4751,7 @@ var LAUNCH=[
 ];
 var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.id='launch_'+L[1];b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';
-  b.onclick=function(){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')mlOpen();else openModal(L[1]);};apl.appendChild(b);});
+  b.onclick=function(ev){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')tbMail(ev);else openModal(L[1]);};apl.appendChild(b);});
 // ----- Drive: abre as pastas reais quando conectado -----
 function driveOpen(){openModal('driveModal');var box=document.querySelector('#driveModal .folders');var note=document.querySelector('#driveModal .note');
   fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
@@ -4773,6 +4773,11 @@ function waClose(){var m=document.getElementById('whatsappModal');m.classList.re
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
+// Abre o Thunderbird do NF3-PC pelo atalho de protocolo registrado no Windows.
+// Shift+clique no ícone abre o cliente embutido (fallback, p/ máquina sem Thunderbird).
+function tbMail(ev){if(ev&&ev.shiftKey){mlOpen();return;}try{window.location.href='negocial-thunderbird:open';}catch(e){mlOpen();}}
+// Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
+function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
 function mlOpen(){openModal('mailModal');var sel=document.getElementById('mlAcct');
   document.getElementById('mlReader').innerHTML='<div class="mlmsg">Carregando…</div>';
   fetch('/api/mail/accounts').then(function(r){return r.json();}).then(function(d){
