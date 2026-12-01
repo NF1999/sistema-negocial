@@ -10,6 +10,7 @@ const agenda = require('./routes/agenda');
 const cobranca = require('./routes/cobranca');
 const google = require('./routes/google');
 const mail = require('./routes/mail');
+const config = require('./routes/config');
 const { comUsuario, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
@@ -28,6 +29,7 @@ app.use('/api/agenda', agenda);
 app.use('/api/cobranca', cobranca);
 app.use('/api/google', google);
 app.use('/api/mail', mail);
+app.use('/api/config', config);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 

@@ -1380,6 +1380,40 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="tot" id="simTot"></div>
       </div>
     </div>
+    <!-- UTILITÁRIOS: Parâmetros da empresa -->
+    <div class="screen" id="parametros">
+      <style>
+      #parametros .pcard{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:720px}
+      #parametros .ptabs{display:flex;gap:8px;margin-bottom:16px}
+      #parametros .ptab{background:#0f0f0f;border:1px solid var(--line);color:var(--soft);border-radius:999px;padding:8px 20px;font:inherit;font-weight:600;cursor:pointer}
+      #parametros .ptab.on{background:var(--accent);color:#0f0f0f;border-color:var(--accent)}
+      #parametros .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      #parametros .pf{display:flex;flex-direction:column;gap:4px}
+      #parametros .pf.full{grid-column:1/-1}
+      #parametros .pf label{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+      #parametros .pf input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:9px 11px;font:inherit;font-size:13px}
+      #parametros .pbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Parâmetros da empresa</h2>
+      <div class="muted" style="margin:4px 0 14px">Dados da Negocial e da NF usados em PDFs, boletos e cartas. Só a Diretoria altera.</div>
+      <div class="pcard">
+        <div class="ptabs" id="pTabs"></div>
+        <div class="pgrid">
+          <div class="pf full"><label>Razão social</label><input id="pRazao"></div>
+          <div class="pf"><label>Nome fantasia</label><input id="pFantasia"></div>
+          <div class="pf"><label>CNPJ</label><input id="pCnpj" placeholder="(deixe vazio se não tiver)"></div>
+          <div class="pf full"><label>Endereço</label><input id="pEndereco"></div>
+          <div class="pf"><label>Bairro</label><input id="pBairro"></div>
+          <div class="pf"><label>CEP</label><input id="pCep"></div>
+          <div class="pf"><label>Cidade</label><input id="pCidade"></div>
+          <div class="pf"><label>UF</label><input id="pUf" maxlength="2"></div>
+          <div class="pf"><label>Telefone</label><input id="pTelefone"></div>
+          <div class="pf"><label>E-mail</label><input id="pEmail"></div>
+          <div class="pf full"><label>Chave PIX</label><input id="pPix"></div>
+        </div>
+        <div class="pbtns"><button class="mini on" onclick="salvarParametros()">Salvar</button></div>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -1774,12 +1808,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive','parametros'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive','parametros'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -4778,6 +4812,22 @@ function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje
 function tbMail(ev){if(ev&&ev.shiftKey){mlOpen();return;}try{window.location.href='negocial-thunderbird:open';}catch(e){mlOpen();}}
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
 function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
+// ===== UTILITÁRIOS: Parâmetros da empresa =====
+var PARAM={emp:[],cur:0};
+function openParametros(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('parametros').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  fetch('/api/config/empresas').then(function(r){return r.json();}).then(function(d){PARAM.emp=d.empresas||[];
+    var tabs=document.getElementById('pTabs');tabs.innerHTML=PARAM.emp.map(function(e,i){return '<button class="ptab'+(i===0?' on':'')+'" data-i="'+i+'" onclick="paramTab('+i+')">'+esc(e.nome_fantasia||('Empresa '+e.id))+'</button>';}).join('');
+    if(PARAM.emp.length)paramTab(0);
+  }).catch(function(){toast('Falha ao carregar parâmetros');});}
+function paramTab(i){PARAM.cur=i;var e=PARAM.emp[i];if(!e)return;
+  document.querySelectorAll('#pTabs .ptab').forEach(function(b){b.classList.toggle('on',+b.dataset.i===i);});
+  var set=function(id,v){document.getElementById(id).value=v==null?'':v;};
+  set('pRazao',e.razao_social);set('pFantasia',e.nome_fantasia);set('pCnpj',e.cnpj);set('pEndereco',e.endereco);set('pBairro',e.bairro);set('pCep',e.cep);set('pCidade',e.cidade);set('pUf',e.uf);set('pTelefone',e.telefone);set('pEmail',e.email);set('pPix',e.pix_chave);}
+function salvarParametros(){var e=PARAM.emp[PARAM.cur];if(!e)return;
+  var val=function(id){return document.getElementById(id).value.trim();};
+  var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:val('pEndereco'),bairro:val('pBairro'),cep:val('pCep'),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
+  toast('Salvando…');
+  apiPatch('/api/config/empresas/'+e.id,body,'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Parâmetros salvos');Object.assign(e,body);}).catch(function(err){toast('Falha: '+err.message);});}
 function mlOpen(){openModal('mailModal');var sel=document.getElementById('mlAcct');
   document.getElementById('mlReader').innerHTML='<div class="mlmsg">Carregando…</div>';
   fetch('/api/mail/accounts').then(function(r){return r.json();}).then(function(d){
