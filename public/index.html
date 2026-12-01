@@ -1451,6 +1451,73 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="muted" style="margin:4px 0 14px">Padrão de cada tipo de documento: taxa, prazo e se emite boleto. A taxa específica de cada cedente continua no cadastro. Só a Diretoria altera.</div>
       <table><thead><tr><th>Tipo de documento</th><th>Taxa padrão (%)</th><th>Prazo (dias)</th><th>Emite boleto</th><th></th></tr></thead><tbody id="txRows"></tbody></table>
     </div>
+    <!-- UTILITÁRIOS: Limites e restrições -->
+    <div class="screen" id="limites">
+      <style>
+      #limites .lcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:620px}
+      #limites .novo{display:flex;gap:10px;align-items:flex-end;margin-bottom:12px}
+      #limites input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+      #limites table{width:100%;border-collapse:collapse;font-size:13px}
+      #limites th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+      #limites td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+      #limites .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11.5px;cursor:pointer}
+      #limites .tag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Limites e restrições</h2>
+      <div class="muted" style="margin:4px 0 14px">Tipos de restrição usados no cadastro dos clientes (ex.: Serasa, protesto, cheque devolvido). O limite de crédito de cada cliente é definido no cadastro dele.</div>
+      <div class="lcard">
+        <div class="novo"><input id="resNova" placeholder="Nova restrição (ex.: Protesto)" style="flex:1"><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px" onclick="resNovo()">Adicionar</button></div>
+        <table><thead><tr><th>Restrição</th><th>Em uso</th><th></th></tr></thead><tbody id="resRows"></tbody></table>
+      </div>
+    </div>
+    <!-- UTILITÁRIOS: Bancos e portadores -->
+    <div class="screen" id="bancos">
+      <style>
+      #bancos .bpwrap{display:flex;gap:18px;flex-wrap:wrap}
+      #bancos .bpcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:14px;flex:1;min-width:360px}
+      #bancos h3{font-size:14px;margin:0 0 10px}
+      #bancos table{width:100%;border-collapse:collapse;font-size:12.5px}
+      #bancos th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:6px;font-size:10.5px;text-transform:uppercase}
+      #bancos td{padding:6px;border-bottom:1px solid var(--line)}
+      #bancos input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit;font-size:12px;width:100%}
+      #bancos .novo{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+      #bancos .novo input{width:auto;flex:1;min-width:70px}
+      #bancos .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11px;cursor:pointer}
+      #bancos .add{background:var(--accent);color:#0f0f0f;border:0;font-weight:700}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Bancos e portadores</h2>
+      <div class="muted" style="margin:4px 0 14px">Bancos (código, nome, CNAB, conta contábil) e portadores (carteira, acordo, irrecuperáveis). Só a Diretoria altera.</div>
+      <div class="bpwrap">
+        <div class="bpcard">
+          <h3>Bancos</h3>
+          <table><thead><tr><th style="width:56px">Cód.</th><th>Nome</th><th style="width:90px">CNAB</th><th style="width:90px">Conta</th><th style="width:60px"></th></tr></thead><tbody id="bkRows"></tbody></table>
+          <div class="novo"><input id="bkId" placeholder="Cód." style="max-width:70px"><input id="bkNome" placeholder="Nome"><input id="bkCnab" placeholder="CNAB" style="max-width:90px"><input id="bkConta" placeholder="Conta" style="max-width:90px"><button class="mini add" onclick="bkNovo()">Adicionar</button></div>
+        </div>
+        <div class="bpcard">
+          <h3>Portadores</h3>
+          <table><thead><tr><th style="width:56px">Cód.</th><th>Descrição</th><th style="width:110px">Tipo</th><th style="width:60px"></th></tr></thead><tbody id="ptRows"></tbody></table>
+          <div class="novo"><input id="ptId" placeholder="Cód." style="max-width:70px"><input id="ptDesc" placeholder="Descrição"><input id="ptTipo" placeholder="Tipo" style="max-width:110px"><button class="mini add" onclick="ptNovo()">Adicionar</button></div>
+        </div>
+      </div>
+    </div>
+    <!-- UTILITÁRIOS: Feriados -->
+    <div class="screen" id="feriados">
+      <style>
+      #feriados .fcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:560px}
+      #feriados .novo{display:flex;gap:8px;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap}
+      #feriados input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+      #feriados table{width:100%;border-collapse:collapse;font-size:13px}
+      #feriados th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:7px;font-size:11px;text-transform:uppercase}
+      #feriados td{padding:7px;border-bottom:1px solid var(--line)}
+      #feriados .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11.5px;cursor:pointer}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Feriados</h2>
+      <div class="muted" style="margin:4px 0 14px">Calendário de feriados usado no cálculo de prazos e vencimentos. <span id="ferAnoLbl"></span></div>
+      <div class="fcard">
+        <div class="novo"><div style="display:flex;flex-direction:column;gap:4px"><label style="font-size:10px;text-transform:uppercase;color:var(--muted)">Data</label><input type="date" id="ferData"></div><div style="display:flex;flex-direction:column;gap:4px;flex:1"><label style="font-size:10px;text-transform:uppercase;color:var(--muted)">Descrição</label><input id="ferDesc" placeholder="ex.: Independência" style="width:100%"></div><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px" onclick="ferNovo()">Adicionar</button></div>
+        <table><thead><tr><th style="width:120px">Data</th><th>Descrição</th><th style="width:60px"></th></tr></thead><tbody id="ferRows"></tbody></table>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -1845,12 +1912,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive','parametros','usuarios','taxas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive','parametros','usuarios','taxas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -4882,6 +4949,51 @@ function txSalvar(id,btn){var tr=btn.closest('tr');
   var body={descricao:tr.querySelector('.txD').value.trim(),taxa:+tr.querySelector('.txT').value||0,qtd_dias:parseInt(tr.querySelector('.txQ').value,10)||0,emitir_boleto:tr.querySelector('.txB').checked};
   toast('Salvando…');
   apiPatch('/api/config/tipos/'+id,body,'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Tipo salvo');}).catch(function(e){toast('Falha: '+e.message);});}
+// ===== UTILITÁRIOS: Limites e restrições =====
+function openLimites(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('limites').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});resCarrega();}
+function resCarrega(){var tb=document.getElementById('resRows');tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:12px">Carregando…</td></tr>';
+  fetch('/api/config/restricoes').then(function(r){return r.json();}).then(function(d){
+    if(d.error){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:12px">'+esc(d.error)+'</td></tr>';return;}
+    var rs=d.restricoes||[];if(!rs.length){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:12px">Nenhuma restrição cadastrada.</td></tr>';return;}
+    tb.innerHTML=rs.map(function(r){
+      return '<tr data-id="'+r.id+'"><td><input class="resD" value="'+esc(r.descricao||'')+'" style="width:100%"></td>'+
+        '<td>'+(r.em_uso>0?('<span class="tag">'+r.em_uso+' cliente(s)</span>'):'<span class="muted">—</span>')+'</td>'+
+        '<td style="white-space:nowrap"><button class="mini" onclick="resSalvar('+r.id+',this)">Salvar</button> '+
+        (r.em_uso>0?'':'<button class="mini" onclick="resExcluir('+r.id+',this)">Excluir</button>')+'</td></tr>';
+    }).join('');
+  }).catch(function(){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:12px">Falha ao carregar.</td></tr>';});}
+function resNovo(){var d=document.getElementById('resNova').value.trim();if(!d){toast('Informe a restrição');return;}
+  apiPatch('/api/config/restricoes',{descricao:d},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Restrição criada');document.getElementById('resNova').value='';resCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function resSalvar(id,btn){var d=btn.closest('tr').querySelector('.resD').value.trim();if(!d){toast('Informe a descrição');return;}
+  apiPatch('/api/config/restricoes/'+id,{descricao:d},'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Restrição salva');}).catch(function(e){toast('Falha: '+e.message);});}
+function resExcluir(id,btn){var nome=btn.closest('tr').querySelector('.resD').value;if(!confirm('Excluir a restrição "'+nome+'"?'))return;
+  apiPatch('/api/config/restricoes/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Restrição excluída');resCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+// ===== UTILITÁRIOS: Bancos e portadores =====
+function openBancos(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('bancos').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});bpCarrega();}
+function bpCarrega(){var bk=document.getElementById('bkRows'),pt=document.getElementById('ptRows');bk.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Carregando…</td></tr>';pt.innerHTML='';
+  fetch('/api/config/bancos').then(function(r){return r.json();}).then(function(d){
+    if(d.error){bk.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">'+esc(d.error)+'</td></tr>';return;}
+    var bs=d.bancos||[];bk.innerHTML=bs.length?bs.map(function(b){return '<tr data-id="'+esc(b.id)+'"><td>'+esc(b.id)+'</td><td><input class="bkN" value="'+esc(b.nome||'')+'"></td><td><input class="bkC" value="'+esc(b.cnab||'')+'"></td><td><input class="bkK" value="'+esc(b.conta_contabil||'')+'"></td><td><button class="mini" onclick="bkSalvar(\''+esc(b.id)+'\',this)">Salvar</button></td></tr>';}).join(''):'<tr><td colspan="5" class="muted" style="padding:10px">Nenhum banco.</td></tr>';
+    var ps=d.portadores||[];pt.innerHTML=ps.length?ps.map(function(p){return '<tr data-id="'+esc(p.id)+'"><td>'+esc(p.id)+'</td><td><input class="ptD" value="'+esc(p.descricao||'')+'"></td><td><input class="ptT" value="'+esc(p.tipo||'')+'"></td><td><button class="mini" onclick="ptSalvar(\''+esc(p.id)+'\',this)">Salvar</button></td></tr>';}).join(''):'<tr><td colspan="4" class="muted" style="padding:10px">Nenhum portador.</td></tr>';
+  }).catch(function(){bk.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
+function bkNovo(){var id=document.getElementById('bkId').value.trim(),nome=document.getElementById('bkNome').value.trim();if(!id||!nome){toast('Informe código e nome');return;}
+  apiPatch('/api/config/bancos',{id:id,nome:nome,cnab:document.getElementById('bkCnab').value.trim(),conta_contabil:document.getElementById('bkConta').value.trim()},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Banco adicionado');['bkId','bkNome','bkCnab','bkConta'].forEach(function(i){document.getElementById(i).value='';});bpCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function bkSalvar(id,btn){var tr=btn.closest('tr');apiPatch('/api/config/bancos/'+encodeURIComponent(id),{nome:tr.querySelector('.bkN').value.trim(),cnab:tr.querySelector('.bkC').value.trim(),conta_contabil:tr.querySelector('.bkK').value.trim()},'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Banco salvo');}).catch(function(e){toast('Falha: '+e.message);});}
+function ptNovo(){var id=document.getElementById('ptId').value.trim(),d=document.getElementById('ptDesc').value.trim();if(!id||!d){toast('Informe código e descrição');return;}
+  apiPatch('/api/config/portadores',{id:id,descricao:d,tipo:document.getElementById('ptTipo').value.trim()},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Portador adicionado');['ptId','ptDesc','ptTipo'].forEach(function(i){document.getElementById(i).value='';});bpCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function ptSalvar(id,btn){var tr=btn.closest('tr');apiPatch('/api/config/portadores/'+encodeURIComponent(id),{descricao:tr.querySelector('.ptD').value.trim(),tipo:tr.querySelector('.ptT').value.trim()},'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Portador salvo');}).catch(function(e){toast('Falha: '+e.message);});}
+// ===== UTILITÁRIOS: Feriados =====
+function openFeriados(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('feriados').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});ferCarrega();}
+function ferCarrega(){var tb=document.getElementById('ferRows');tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Carregando…</td></tr>';
+  fetch('/api/config/feriados').then(function(r){return r.json();}).then(function(d){
+    if(d.error){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">'+esc(d.error)+'</td></tr>';return;}
+    var fs=d.feriados||[];if(!fs.length){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Nenhum feriado cadastrado.</td></tr>';return;}
+    tb.innerHTML=fs.map(function(f){return '<tr><td>'+fmtD(f.data)+'</td><td>'+esc(f.descricao||'—')+'</td><td><button class="mini" onclick="ferExcluir(\''+f.data+'\')">Excluir</button></td></tr>';}).join('');
+  }).catch(function(){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
+function ferNovo(){var data=document.getElementById('ferData').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(data)){toast('Escolha a data');return;}
+  apiPatch('/api/config/feriados',{data:data,descricao:document.getElementById('ferDesc').value.trim()},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado salvo');document.getElementById('ferData').value='';document.getElementById('ferDesc').value='';ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function ferExcluir(data){if(!confirm('Excluir o feriado de '+fmtD(data)+'?'))return;
+  apiPatch('/api/config/feriados/'+data,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado excluído');ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 // ===== UTILITÁRIOS: Usuários e permissões =====
 function openUsuarios(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('usuarios').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});usuCarrega();}
 function usuDataHora(iso){if(!iso)return '—';var d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('pt-BR');}

@@ -62,6 +62,118 @@ router.put('/tipos/:id', exigeLogin, exigeDiretoria, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// ===== Limites e restrições: tipos de restrição (os limites por cliente ficam no cadastro) =====
+router.get('/restricoes', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(
+      `select r.id, r.descricao, (select count(*)::int from pessoa p where p.restricao_id=r.id) as em_uso
+         from restricao r order by r.descricao`)).rows;
+    res.json({ restricoes: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.post('/restricoes', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const d = String(req.body.descricao || '').trim();
+    if (!d) return res.status(400).json({ error: 'Informe a descrição' });
+    const ex = (await query('select id from restricao where lower(descricao)=lower($1)', [d])).rows[0];
+    if (ex) return res.status(409).json({ error: 'Já existe uma restrição com esse nome' });
+    const r = (await query('insert into restricao (id, descricao) values ((select coalesce(max(id),0)+1 from restricao), $1) returning id', [d])).rows[0];
+    res.json({ ok: true, id: r.id });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.put('/restricoes/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const d = String(req.body.descricao || '').trim();
+    if (!d) return res.status(400).json({ error: 'Informe a descrição' });
+    const r = (await query('update restricao set descricao=$1 where id=$2 returning id', [d, Number(req.params.id)])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Restrição não encontrada' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.delete('/restricoes/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const uso = (await query('select count(*)::int as n from pessoa where restricao_id=$1', [id])).rows[0].n;
+    if (uso > 0) return res.status(409).json({ error: 'Restrição em uso por ' + uso + ' cliente(s); não dá para excluir' });
+    await query('delete from restricao where id=$1', [id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Bancos e portadores =====
+router.get('/bancos', exigeLogin, async (req, res) => {
+  try {
+    const bancos = (await query(`select id, nome, cnab, conta_contabil from banco order by id`)).rows;
+    const portadores = (await query(`select id, descricao, tipo from portador order by id`)).rows;
+    res.json({ bancos, portadores });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.post('/bancos', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = String(req.body.id || '').trim();
+    const nome = String(req.body.nome || '').trim();
+    if (!id || !nome) return res.status(400).json({ error: 'Informe o código e o nome do banco' });
+    const ex = (await query('select id from banco where id=$1', [id])).rows[0];
+    if (ex) return res.status(409).json({ error: 'Já existe banco com esse código' });
+    await query(`insert into banco (id, nome, cnab, conta_contabil) values ($1,$2,$3,$4)`,
+      [id, nome, req.body.cnab || null, req.body.conta_contabil || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.put('/bancos/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const r = (await query(`update banco set nome=coalesce($2,nome), cnab=$3, conta_contabil=$4 where id=$1 returning id`,
+      [String(req.params.id), req.body.nome != null ? String(req.body.nome).trim() : null, req.body.cnab || null, req.body.conta_contabil || null])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Banco não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.post('/portadores', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = String(req.body.id || '').trim();
+    const descricao = String(req.body.descricao || '').trim();
+    if (!id || !descricao) return res.status(400).json({ error: 'Informe o código e a descrição' });
+    const ex = (await query('select id from portador where id=$1', [id])).rows[0];
+    if (ex) return res.status(409).json({ error: 'Já existe portador com esse código' });
+    await query(`insert into portador (id, descricao, tipo) values ($1,$2,$3)`, [id, descricao, req.body.tipo || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.put('/portadores/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const r = (await query(`update portador set descricao=coalesce($2,descricao), tipo=$3 where id=$1 returning id`,
+      [String(req.params.id), req.body.descricao != null ? String(req.body.descricao).trim() : null, req.body.tipo || null])).rows[0];
+    if (!r) return res.status(404).json({ error: 'Portador não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Feriados (calendário para cálculo de prazos) =====
+router.get('/feriados', exigeLogin, async (req, res) => {
+  try {
+    const ano = Number(req.query.ano) || null;
+    const rows = (await query(
+      `select to_char(data,'YYYY-MM-DD') as data, descricao from feriado` +
+      (ano ? ` where extract(year from data)=$1` : '') + ` order by data`, ano ? [ano] : [])).rows;
+    res.json({ feriados: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.post('/feriados', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const data = String(req.body.data || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return res.status(400).json({ error: 'Data inválida (AAAA-MM-DD)' });
+    await query(`insert into feriado (data, descricao) values ($1::date,$2)
+                 on conflict (data) do update set descricao=excluded.descricao`, [data, String(req.body.descricao || '').trim() || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.delete('/feriados/:data', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    await query(`delete from feriado where data=$1::date`, [String(req.params.data)]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // ===== Usuários e permissões (só Diretoria) =====
 const auth = require('../auth');
 
