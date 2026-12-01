@@ -192,6 +192,48 @@ router.get('/cedente-contrato', exigeLogin, async (req, res) => {
   } catch (err) { res.json({ none: true }); }
 });
 
+// GET /cedente-arquivos?nome=&doc= -> lista os arquivos da pasta do cedente (Documentos do cedente)
+// Não cria nada; devolve {conectado:false} ou {pasta:null} se a pasta ainda não existir.
+async function driveListarPasta(folderId) {
+  const tok = await accessToken();
+  const u = new URL(DRIVE + '/files');
+  u.searchParams.set('q', `trashed=false and '${folderId}' in parents`);
+  u.searchParams.set('fields', 'files(id,name,mimeType,modifiedTime,size)');
+  u.searchParams.set('orderBy', 'folder,modifiedTime desc');
+  u.searchParams.set('spaces', 'drive');
+  const r = await fetch(u, { headers: { Authorization: 'Bearer ' + tok } });
+  const j = await r.json();
+  return (j.files || []);
+}
+router.get('/cedente-arquivos', exigeLogin, async (req, res) => {
+  try {
+    const nome = String(req.query.nome || '').trim();
+    const doc = String(req.query.doc || '').trim();
+    if (!nome) return res.json({ arquivos: [] });
+    const refresh = await getCfgVal('google_refresh_token');
+    if (!refresh) return res.json({ conectado: false, arquivos: [] });
+    const esc = s => String(s).replace(/'/g, "\\'");
+    const roots = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(ROOT_NAME)}'`);
+    if (!roots.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
+    const docCed = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='Documentos dos cedentes' and '${roots[0].id}' in parents`);
+    if (!docCed.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
+    const label = labelPessoa(nome, doc);
+    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${docCed[0].id}' in parents`);
+    if (!folders.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
+    const folderId = folders[0].id;
+    const raw = await driveListarPasta(folderId);
+    const isFolder = m => m === 'application/vnd.google-apps.folder';
+    const arquivos = raw.map(f => ({
+      id: f.id, nome: f.name, pasta: isFolder(f.mimeType),
+      modificado: f.modifiedTime || null, tamanho: f.size ? Number(f.size) : null,
+      link: isFolder(f.mimeType)
+        ? 'https://drive.google.com/drive/folders/' + f.id
+        : 'https://drive.google.com/file/d/' + f.id + '/view'
+    }));
+    res.json({ conectado: true, pasta_link: 'https://drive.google.com/drive/folders/' + folderId, arquivos });
+  } catch (err) { res.status(400).json({ error: String(err.message || err), arquivos: [] }); }
+});
+
 // GET /arvore -> garante a estrutura de pastas e devolve os links de cada uma (para o ícone do Drive)
 router.get('/arvore', exigeLogin, async (req, res) => {
   try {

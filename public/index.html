@@ -1187,6 +1187,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div id="gActions"></div>
           <div class="ghelp" id="gHelp"></div>
         </div>
+
+        <div class="gcard" id="cedArqCard" style="margin-top:16px;max-width:640px">
+          <div style="font-weight:600;margin-bottom:10px">Arquivos de um cedente</div>
+          <div class="ced-wrap" style="position:relative;max-width:420px">
+            <input type="text" id="cedArqQ" placeholder="digite o nome ou CNPJ do cedente" autocomplete="off" style="width:100%" onkeydown="if(event.key==='Enter'){document.getElementById('cedArqList').classList.remove('open');}">
+            <div class="ced-list" id="cedArqList"></div>
+          </div>
+          <div id="cedArqSel" class="muted" style="margin:10px 0;font-size:13px"></div>
+          <div id="cedArqFiles"></div>
+        </div>
       </div>
     </div>
 
@@ -3221,6 +3231,9 @@ function prPDF(){
 // ===== DOCUMENTOS: documentos do cedente (Google Drive) =====
 function openCedDrive(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('ceddrive').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   cedDriveStatus();
+  var q=document.getElementById('cedArqQ');if(q)q.value='';
+  var sel=document.getElementById('cedArqSel');if(sel)sel.textContent='';
+  var box=document.getElementById('cedArqFiles');if(box)box.innerHTML='';
 }
 function cedDriveStatus(){
   var dot=document.getElementById('gDot'),st=document.getElementById('gStatus'),act=document.getElementById('gActions'),help=document.getElementById('gHelp');
@@ -3255,6 +3268,39 @@ function cedDriveTest(){fetch('/api/google/test').then(function(r){return r.json
 function cedDriveDesconectar(){if(!confirm('Desconectar o Google Drive?'))return;
   apiPatch('/api/google/disconnect',{},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Desconectado');cedDriveStatus();});}
 (function(){try{var p=new URLSearchParams(location.search);if(p.get('gdrive')){var ok=p.get('gdrive')==='ok';setTimeout(function(){if(typeof toast==='function')toast(ok?'Google Drive conectado':'Falha ao conectar o Drive');},1200);history.replaceState(null,'',location.pathname);}}catch(e){}})();
+
+// ---- Documentos do cedente: busca de cedente + listagem dos arquivos do Drive ----
+function fmtTam(n){if(!n&&n!==0)return '';if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(0)+' KB';return (n/1048576).toFixed(1)+' MB';}
+function cedArqListar(nome,doc){
+  var sel=document.getElementById('cedArqSel'),box=document.getElementById('cedArqFiles');
+  sel.textContent='Pasta de '+nome+(doc?' ('+doc+')':'')+' — carregando…';box.innerHTML='';
+  fetch('/api/google/cedente-arquivos?nome='+encodeURIComponent(nome)+'&doc='+encodeURIComponent(doc||'')).then(function(r){return r.json();}).then(function(d){
+    if(d.conectado===false){sel.innerHTML='<span style="color:#e8a0a0">Google Drive não está conectado.</span>';return;}
+    if(d.error){sel.innerHTML='<span style="color:#e8a0a0">Erro: '+esc(d.error)+'</span>';return;}
+    if(!d.pasta_link && (!d.arquivos||!d.arquivos.length)){sel.innerHTML='Ainda não há pasta no Drive para <b>'+esc(nome)+'</b> (ela é criada no primeiro contrato/consulta arquivado).';return;}
+    sel.innerHTML='Pasta de <b>'+esc(nome)+'</b>'+(doc?' ('+esc(doc)+')':'')+' · <a class="gbtn" style="padding:4px 10px;font-size:12px" href="'+esc(d.pasta_link)+'" target="_blank">Abrir no Drive</a>';
+    var arr=d.arquivos||[];
+    if(!arr.length){box.innerHTML='<div class="muted" style="font-size:13px">Pasta vazia.</div>';return;}
+    var html='<table style="width:100%;border-collapse:collapse;font-size:13px">';
+    arr.forEach(function(f){
+      var ic=f.pasta?'📁':'📄';
+      var dt=f.modificado?new Date(f.modificado).toLocaleDateString('pt-BR'):'';
+      html+='<tr style="border-bottom:1px solid var(--line)">'+
+        '<td style="padding:7px 6px">'+ic+' <a href="'+esc(f.link)+'" target="_blank" style="color:#F5C518;text-decoration:none">'+esc(f.nome)+'</a></td>'+
+        '<td style="padding:7px 6px;color:#9a9aa6;white-space:nowrap">'+esc(dt)+'</td>'+
+        '<td style="padding:7px 6px;color:#9a9aa6;white-space:nowrap;text-align:right">'+(f.pasta?'':fmtTam(f.tamanho))+'</td></tr>';
+    });
+    html+='</table>';box.innerHTML=html;
+  }).catch(function(e){sel.innerHTML='<span style="color:#e8a0a0">Falha: '+esc(e.message)+'</span>';});
+}
+(function(){var tm=null,inp=document.getElementById('cedArqQ');if(!inp)return;
+  inp.addEventListener('input',function(){clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('cedArqList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo=cedente&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+        b.onclick=function(){inp.value=c.nome;list.classList.remove('open');cedArqListar(c.nome,c.cpf_cnpj||'');};list.appendChild(b);});
+      list.classList.add('open');});},250);});
+})();
 
 var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
@@ -5004,14 +5050,53 @@ var ic={
  boletos:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5v14M7 5v14M10 5v14M13 5v14M16 5v14M20 5v14"/></svg>',
  cobranca:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>'
 };
-var SHORTCUTS=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadastro","cadastro"],["Vencidos","vencidos"],["Boletos","boletos"],["Cobrança","cobranca"]];
+var SHORTCUTS=JSON.parse(localStorage.getItem('nb_atalhos')||'null')||[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadastro","cadastro"],["Consulta de Títulos","consulta"],["Boletos","boletos"],["Cobrança","cobranca"]];
+// Catálogo de destinos que um atalho pode apontar
+var ATALHO_OPCOES=[["Borderô","bordero"],["Simulador de borderô","simula"],["Cadastro","cadastro"],["Consulta de Títulos","consulta"],["Vencidos","vencidos"],["Boletos","boletos"],["Cobrança","cobranca"],["Pendências do cliente","pendencias"],["Gráficos","grafico"]];
+function abrirAtalho(dest){
+  if(dest==='bordero')return openNovoBordero();
+  if(dest==='simula')return openSimulador();
+  if(dest==='cadastro')return openCadastro();
+  if(dest==='consulta')return openConsulta();
+  if(dest==='cobranca'||dest==='vencidos')return openCobVenc();
+  if(dest==='boletos')return openBoletos('emitir');
+  if(dest==='pendencias')return openPendencias();
+  if(dest==='grafico')return openGrafico();
+  toast('Atalho: '+dest);
+}
+function salvarAtalhos(){try{localStorage.setItem('nb_atalhos',JSON.stringify(SHORTCUTS));}catch(e){}}
+function trocarAtalho(idx){
+  var atual=SHORTCUTS[idx]?SHORTCUTS[idx][1]:'';
+  var linhas=ATALHO_OPCOES.map(function(o,i){return (i+1)+') '+o[0];}).join('\n');
+  var r=prompt('Escolha o atalho para esta posição:\n'+linhas,'');
+  if(r===null)return; var n=parseInt(r,10);
+  if(!n||n<1||n>ATALHO_OPCOES.length){toast('Opção inválida');return;}
+  SHORTCUTS[idx]=[ATALHO_OPCOES[n-1][0],ATALHO_OPCOES[n-1][1]];
+  salvarAtalhos();renderRailL();toast('Atalho trocado para '+ATALHO_OPCOES[n-1][0]);
+}
+function addAtalho(){
+  if(SHORTCUTS.length>=8){toast('Máximo de 8 atalhos');return;}
+  var linhas=ATALHO_OPCOES.map(function(o,i){return (i+1)+') '+o[0];}).join('\n');
+  var r=prompt('Adicionar atalho:\n'+linhas,'');
+  if(r===null)return; var n=parseInt(r,10);
+  if(!n||n<1||n>ATALHO_OPCOES.length){toast('Opção inválida');return;}
+  SHORTCUTS.push([ATALHO_OPCOES[n-1][0],ATALHO_OPCOES[n-1][1]]);
+  salvarAtalhos();renderRailL();toast(ATALHO_OPCOES[n-1][0]+' adicionado');
+}
+var icDefault='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
 var railL=document.getElementById('railL');
-SHORTCUTS.forEach(function(s){var b=document.createElement('button');b.className='railbtn';
-  b.innerHTML='<span class="circ">'+ic[s[1]]+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
-  b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();toast('Trocar este atalho (exemplo)');return;}if(s[1]==='bordero'){openNovoBordero();return;}if(s[1]==='simula'){openSimulador();return;}if(s[1]==='cadastro'){openCadastro();return;}if(s[1]==='cobranca'||s[1]==='vencidos'){openCobVenc();return;}if(s[1]==='boletos'){openBoletos('emitir');return;}toast(s[0]);};
-  railL.appendChild(b);});
-var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
-var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=function(){toast('Personalizar atalhos');};railL.appendChild(addS);
+function renderRailL(){
+  railL.innerHTML='';
+  SHORTCUTS.forEach(function(s,idx){var b=document.createElement('button');b.className='railbtn';
+    b.innerHTML='<span class="circ">'+(ic[s[1]]||icDefault)+'<span class="edit" title="trocar atalho">✎</span></span><span class="cap">'+s[0]+'</span>';
+    b.querySelector('.circ').onclick=function(e){
+      if(e.target.closest('.edit')){e.stopPropagation();trocarAtalho(idx);return;}
+      abrirAtalho(s[1]);};
+    railL.appendChild(b);});
+  var sep=document.createElement('div');sep.className='railsep';railL.appendChild(sep);
+  var addS=document.createElement('button');addS.className='railbtn railadd';addS.innerHTML='<span class="circ">+</span><span class="cap">Adicionar</span>';addS.onclick=addAtalho;railL.appendChild(addS);
+}
+renderRailL();
 
 // ===== COLABORADORES (rail direita) =====
 var TEAM=[
@@ -5071,21 +5156,19 @@ function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.len
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
-// Abre o Thunderbird do NF3-PC pelo atalho de protocolo registrado no Windows.
-// Shift+clique no ícone abre o cliente embutido (fallback, p/ máquina sem Thunderbird).
+// O e-mail abre em QUALQUER computador sem configurar nada no PC: por padrão
+// usa o cliente embutido do sistema (IMAP/SMTP configurado uma vez, do lado do servidor).
+// Shift+clique tenta abrir o Thunderbird instalado (protocolo registrado no NF3-PC do Leo).
 function tbMail(ev){
-  if(ev&&ev.shiftKey){mlOpen();return;}
-  var jaOk=false;try{jaOk=localStorage.getItem('emailThunderbird')==='1';}catch(e){}
-  var abriu=false,marcou=function(){abriu=true;};
-  window.addEventListener('blur',marcou);
-  try{window.location.href='negocial-thunderbird:open';}catch(e){}
-  setTimeout(function(){
-    window.removeEventListener('blur',marcou);
-    if(abriu||document.hidden){try{localStorage.setItem('emailThunderbird','1');}catch(e){}return;}
-    // o protocolo não abriu nada neste computador: cai no cliente embutido
-    mlOpen();
-    if(!jaOk)toast('Thunderbird não está configurado neste computador — abri o e-mail aqui no sistema. (Segure Shift no ícone para usar o modo sistema sempre.)');
-  }, jaOk?2600:1300);
+  if(ev&&ev.shiftKey){
+    var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
+    try{window.location.href='negocial-thunderbird:open';}catch(e){}
+    setTimeout(function(){window.removeEventListener('blur',marcou);
+      if(!(abriu||document.hidden)){mlOpen();toast('Thunderbird não está neste computador — abri o e-mail aqui no sistema.');}
+    },1300);
+    return;
+  }
+  mlOpen();
 }
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
 function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
@@ -5462,7 +5545,13 @@ function refreshEmpContext(){
   if(document.getElementById('docbx').classList.contains('on'))docBaixaBuscar();
   if(document.getElementById('novobord').classList.contains('on')){var l=document.getElementById('nbEmpLabel');if(l){l.textContent=empName(currentEmp);l.className='emp e'+currentEmp;}if(nbCedId)nbCarregaRecompra(nbCedId);}
 }
-document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){toast('Cobrança preparada p/ '+b.dataset.avisar+': e-mail enviado e WhatsApp Web aberto com o texto pronto (exemplo)');}});
+document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){
+  // "Avisar" na tela inicial NÃO envia automático ao sacado: abre a Cobrança de vencidos
+  // (já filtrada pelo sacado) para você conferir e disparar e-mail/WhatsApp de lá.
+  if(typeof openCobVenc==='function'){openCobVenc();
+    setTimeout(function(){var q=document.getElementById('cvQ');if(q){q.value=b.dataset.avisar||'';if(typeof cvBuscar==='function')cvBuscar();}},200);
+  }else{toast('Abrindo Cobrança para '+(b.dataset.avisar||''));}
+}});
 
 // ===== charts =====
 var LINESETS={

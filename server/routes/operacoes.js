@@ -1720,7 +1720,9 @@ router.get('/pendencias', async (req, res) => {
     const empresa = req.query.empresa ? Number(req.query.empresa) : null;
     const sentido = (req.query.sentido === 'C' || req.query.sentido === 'F') ? req.query.sentido : null;
     const q = String(req.query.q || '').trim();
-    const where = [PEND_ATIVO];
+    // Pendências aparecem SEMPRE, mesmo de cedente inativo: a pendência em aberto
+    // é a própria razão para ainda constar. (Não aplicar o filtro de "Ativos" aqui.)
+    const where = [];
     const p = [];
     if (status) { p.push(status); where.push(`pe.status = $${p.length}`); }
     if (empresa) { p.push(empresa); where.push(`pe.empresa_id = $${p.length}`); }
