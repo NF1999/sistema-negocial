@@ -1,0 +1,26 @@
+name: keep-awake
+
+# Mantém o web service do Render acordado (plano Free dorme após ~15 min).
+# Faz um ping leve em /api/health a cada 10 min durante o horário de uso (BRT),
+# para não consumir à toa as horas gratuitas do Render de madrugada.
+# BRT = UTC-3. A janela abaixo cobre ~06:00–23:59 de Brasília.
+
+on:
+  schedule:
+    - cron: '*/10 9-23 * * *'   # 06:00–20:59 BRT
+    - cron: '*/10 0-2 * * *'    # 21:00–23:59 BRT
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acordar o sistema
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://sistema-negocial.onrender.com/api/health || echo 000)
+            echo "tentativa $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "não respondeu 200 após 3 tentativas (pode estar acordando); não falha o workflow"
