@@ -769,14 +769,23 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #docbx .wrapsc{max-height:calc(100vh - 375px);min-height:220px;margin-bottom:18px;overflow:auto}
       #docbx table{width:100%;border-collapse:collapse}#docbx th,#docbx td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
       #docbx th{color:#9a9aa5;font-weight:600}#docbx .num{text-align:right}#docbx .muted{color:#9a9aa5}
+      #docbx .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #docbx .opbar input,#docbx .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #docbx .dbf{display:flex;align-items:center;gap:6px;font-size:12px;color:#9a9aa5}
+      #docbx .dbf input{padding:7px 9px}
       </style>
       <div class="panel">
         <div class="big">Comprovantes de liquidação <span id="dbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="muted" style="margin:4px 0 12px">Títulos já baixados da empresa selecionada no topo. Reimprima o comprovante em PDF quando o cliente pedir.</div>
         <div class="opbar">
-          <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
+          <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
           <select id="dbPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
+          <label class="dbf">baixa de<input type="date" id="dbDeB" onchange="docBaixaBuscar()"></label>
+          <label class="dbf">a<input type="date" id="dbAteB" onchange="docBaixaBuscar()"></label>
+          <label class="dbf">venc. de<input type="date" id="dbDeV" onchange="docBaixaBuscar()"></label>
+          <label class="dbf">a<input type="date" id="dbAteV" onchange="docBaixaBuscar()"></label>
           <button class="mini" onclick="docBaixaBuscar()">Buscar</button>
+          <button class="mini" onclick="docBaixaLimpar()">Limpar</button>
           <span class="muted" id="dbCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Baixa<span class="arr">↕</span></th><th></th></tr></thead><tbody id="dbRows"></tbody></table></div>
@@ -1031,12 +1040,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #relcartas .ced-list{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);background:#14141a;border:1px solid var(--line);border-radius:10px;max-height:240px;overflow:auto;display:none}
       #relcartas .ced-list.open{display:block}#relcartas .ced-list button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:8px 12px;cursor:pointer;font:inherit}
       #relcartas .ced-list button:hover{background:rgba(245,197,24,.12)}
-      #relcartas .cartbox{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}@media(max-width:820px){#relcartas .cartbox{grid-template-columns:1fr}}
-      #relcartas .cartcard{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:14px}
+      #relcartas .cartbox{display:flex;flex-direction:column;gap:14px}
+      #relcartas .cartcard{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:16px}
       #relcartas .ctit{font-size:13px;color:#9a9aa5;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
       #relcartas .titrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
       #relcartas .titrow:last-child{border-bottom:0}
-      #relcartas textarea{width:100%;min-height:150px;resize:vertical}
+      #relcartas #dcTitBox{max-height:300px;overflow:auto}
+      #relcartas textarea{width:100%;min-height:420px;resize:vertical;line-height:1.6}
       </style>
       <div class="panel">
         <div class="big">Contratos e cartas</div>
@@ -2131,6 +2141,7 @@ function pendComprovante(id){
       '.row .k{color:#555}.row .v{font-weight:700;text-align:right}'+
       '.tot{margin-top:14px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;font-size:18px;font-weight:800}'+
       '.ft{padding:0 22px 22px;font-size:12px;color:#555}.sign{margin-top:48px;text-align:center}.sign .ln{border-top:1px solid #111;width:300px;margin:0 auto;padding-top:6px}'+
+      '.decl{margin-top:16px;padding:12px 14px;background:#faf7ea;border-left:4px solid #F5C518;font-size:13px;line-height:1.65;text-align:justify}'+
       '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
       '@media print{.btn{display:none}}</style></head><body>'+
       '<div class="doc"><div class="hd"><div class="nm">'+esc(c.nome_fantasia||c.razao_social||'')+'</div><div class="sub">'+esc(c.razao_social||'')+(c.cnpj?' · CNPJ '+esc(c.cnpj):'')+'</div></div>'+
@@ -3017,10 +3028,13 @@ function openDocBaixa(){
   document.getElementById('docbx').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   docBaixaBuscar();
 }
+function docBaixaLimpar(){['dbQ','dbDeB','dbAteB','dbDeV','dbAteV'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});docBaixaBuscar();}
 function docBaixaBuscar(){
   var q=document.getElementById('dbQ').value.trim(),por=document.getElementById('dbPor').value;
+  var deb=(document.getElementById('dbDeB')||{}).value||'',ateb=(document.getElementById('dbAteB')||{}).value||'';
+  var dev=(document.getElementById('dbDeV')||{}).value||'',atev=(document.getElementById('dbAteV')||{}).value||'';
   var lbl=document.getElementById('dbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'');
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(deb?'&deb='+deb:'')+(ateb?'&ateb='+ateb:'')+(dev?'&de='+dev:'')+(atev?'&ate='+atev:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('dbRows');tb.innerHTML='';var arr=d.titulos||[];
@@ -3055,6 +3069,7 @@ function comprovante(id){
       '.row .k{color:#555}.row .v{font-weight:700;text-align:right}'+
       '.tot{margin-top:14px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;font-size:18px;font-weight:800}'+
       '.ft{padding:0 22px 22px;font-size:12px;color:#555}.sign{margin-top:48px;text-align:center}.sign .ln{border-top:1px solid #111;width:300px;margin:0 auto;padding-top:6px}'+
+      '.decl{margin-top:16px;padding:12px 14px;background:#faf7ea;border-left:4px solid #F5C518;font-size:13px;line-height:1.65;text-align:justify}'+
       '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
       '@media print{.btn{display:none}}</style></head><body>'+
       '<div class="doc"><div class="hd"><div><div class="nm">'+esc(c.nome_fantasia||c.razao_social)+'</div><div class="sub">'+esc(c.razao_social)+' · CNPJ '+esc(c.cnpj||'')+'</div></div></div>'+
@@ -3068,10 +3083,14 @@ function comprovante(id){
       (Number(c.juros)?'<div class="row"><span class="k">Juros</span><span class="v">'+m(c.juros)+'</span></div>':'')+
       (Number(c.multa)?'<div class="row"><span class="k">Multa</span><span class="v">'+m(c.multa)+'</span></div>':'')+
       '<div class="row"><span class="k">Data do pagamento</span><span class="v">'+dt(c.dt_baixa)+'</span></div>'+
-      '<div class="tot"><span>Valor recebido</span><span>'+m(c.valor_baixa)+'</span></div>'+
+      '<div class="tot"><span>'+(c.parcial?'Valor recebido (parcial)':'Valor recebido')+'</span><span>'+m(c.valor_baixa)+'</span></div>'+
+      (c.parcial?'<div class="row"><span class="k">Saldo devedor</span><span class="v">'+m(c.saldo_devedor)+'</span></div>':'')+
       (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
+      '<div class="decl">'+(c.parcial
+        ? 'Declaro, para os devidos fins, que recebi em '+dt(c.dt_baixa)+' o valor de '+m(c.valor_baixa)+' em pagamento parcial do título acima, permanecendo em aberto o saldo de '+m(c.saldo_devedor)+'.'
+        : 'Declaro, para os devidos fins, que o título acima, pago em '+dt(c.dt_baixa)+', encontra-se integralmente quitado perante '+esc(c.nome_fantasia||c.razao_social)+', não restando qualquer dívida, saldo ou pendência a ele relativa.')+'</div>'+
       '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social)+'</div></div>'+
-      '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'. Quitação do título acima nas condições descritas.</div></div>'+
+      '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'.</div></div>'+
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
       '</body></html>';
     w.document.write(html);w.document.close();

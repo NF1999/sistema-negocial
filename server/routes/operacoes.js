@@ -1287,6 +1287,13 @@ router.get('/titulos/consulta', async (req, res) => {
     const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
     if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
     if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
+    // período por data de baixa/pagamento (deb/ateb)
+    const deB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.deb || '') ? req.query.deb : null;
+    const ateB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ateb || '') ? req.query.ateb : null;
+    if (deB) { p.push(deB); where.push(`t.dt_baixa >= $${p.length}::date`); }
+    if (ateB) { p.push(ateB); where.push(`t.dt_baixa <= $${p.length}::date`); }
+    // só títulos com baixa parcial (em aberto mas com valor já recebido)
+    if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0`);
     // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
     // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
     if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
