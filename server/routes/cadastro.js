@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { query } = require('../db');
+const { query, pool } = require('../db');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
@@ -234,6 +234,89 @@ router.post('/pessoas', async (req, res) => {
     await salvarTaxasTipo(r.id, b.taxas_tipo);
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Unificação de sacados duplicados (mesmo CNPJ/CPF) =====
+// Canônico do grupo: preferir quem também é cedente, depois quem tem mais títulos, depois menor id.
+// Move títulos (sacado e endossante) e fiador para o canônico; completa contatos vazios do canônico;
+// os duplicados esvaziados saem da lista de sacados (eh_sacado=false, inativo=true) — reversível.
+const SQL_GRUPOS_DUP = `
+  with norm as (
+    select id, nome, cpf_cnpj, eh_cedente, eh_sacado,
+           regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') as doc
+      from pessoa where eh_sacado = true
+  ),
+  grp as (
+    select doc from norm where length(doc) >= 11 group by doc having count(*) > 1
+  )
+  select n.doc, n.id, n.nome, n.cpf_cnpj, n.eh_cedente,
+         (select count(*) from titulo t where t.sacado_id = n.id) as qtd_titulos
+    from norm n join grp g on g.doc = n.doc
+   order by n.doc, n.eh_cedente desc, qtd_titulos desc, n.id`;
+
+// GET: prévia — quantos grupos e quantos cadastros entram na unificação
+router.get('/sacados/duplicados', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(SQL_GRUPOS_DUP, [])).rows;
+    const grupos = {};
+    for (const r of rows) { (grupos[r.doc] = grupos[r.doc] || []).push(r); }
+    const docs = Object.keys(grupos);
+    const amostra = docs.slice(0, 8).map(doc => {
+      const g = grupos[doc]; const canon = g[0];
+      return { doc, cpf_cnpj: canon.cpf_cnpj, manter: { id: canon.id, nome: canon.nome, qtd_titulos: Number(canon.qtd_titulos) },
+        unificar: g.slice(1).map(x => ({ id: x.id, nome: x.nome, qtd_titulos: Number(x.qtd_titulos) })) };
+    });
+    res.json({ grupos: docs.length, cadastros_duplicados: rows.length - docs.length, cadastros_envolvidos: rows.length, amostra });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST: aplica a unificação. body opcional { limite } p/ processar em lotes (0/omitido = todos).
+router.post('/sacados/unificar', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const rows = (await client.query(SQL_GRUPOS_DUP, [])).rows;
+    const grupos = {};
+    for (const r of rows) { (grupos[r.doc] = grupos[r.doc] || []).push(r); }
+    let docs = Object.keys(grupos);
+    const limite = Number(req.body && req.body.limite) || 0;
+    if (limite > 0) docs = docs.slice(0, limite);
+    await client.query('begin');
+    let gruposFeitos = 0, cadastrosUnificados = 0, titulosMovidos = 0;
+    for (const doc of docs) {
+      const g = grupos[doc]; const canon = g[0]; const dups = g.slice(1); if (!dups.length) continue;
+      const dupIds = dups.map(d => d.id);
+      // move títulos (como sacado e como endossante) e fiador para o canônico
+      const mv = await client.query(`update titulo set sacado_id=$1 where sacado_id = any($2::bigint[])`, [canon.id, dupIds]);
+      titulosMovidos += mv.rowCount || 0;
+      await client.query(`update titulo set endossante_id=$1 where endossante_id = any($2::bigint[])`, [canon.id, dupIds]);
+      await client.query(`update fiador set fiador_id=$1 where fiador_id = any($2::bigint[])`, [canon.id, dupIds]);
+      // completa no canônico os contatos que estiverem vazios, usando o 1º duplicado que tiver
+      await client.query(`
+        update pessoa p set
+          email = coalesce(nullif(p.email,''), d.email),
+          celular = coalesce(nullif(p.celular,''), d.celular),
+          telefone = coalesce(nullif(p.telefone,''), d.telefone),
+          endereco = coalesce(nullif(p.endereco,''), d.endereco),
+          cep = coalesce(nullif(p.cep,''), d.cep),
+          cidade = coalesce(nullif(p.cidade,''), d.cidade),
+          uf = coalesce(nullif(p.uf,''), d.uf)
+        from (
+          select max(nullif(email,'')) email, max(nullif(celular,'')) celular, max(nullif(telefone,'')) telefone,
+                 max(nullif(endereco,'')) endereco, max(nullif(cep,'')) cep, max(nullif(cidade,'')) cidade, max(nullif(uf,'')) uf
+          from pessoa where id = any($2::bigint[])
+        ) d
+        where p.id = $1`, [canon.id, dupIds]);
+      // duplicados saem da lista de sacados; se não forem cedentes, ficam inativos (reversível)
+      await client.query(`update pessoa set eh_sacado=false,
+          inativo = case when eh_cedente then inativo else true end,
+          obs = concat(coalesce(obs,''), ' [unificado no sacado #', $1::text, ' em ', to_char(now(),'DD/MM/YYYY'), ']')
+        where id = any($2::bigint[])`, [canon.id, dupIds]);
+      gruposFeitos++; cadastrosUnificados += dupIds.length;
+    }
+    await client.query('commit');
+    res.json({ ok: true, grupos_unificados: gruposFeitos, cadastros_unificados: cadastrosUnificados, titulos_movidos: titulosMovidos });
+  } catch (err) { await client.query('rollback'); res.status(500).json({ error: String(err.message || err) }); }
+  finally { client.release(); }
 });
 
 module.exports = router;

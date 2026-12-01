@@ -832,6 +832,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button id="cadAtivos" class="toggle-ativos on" onclick="cadToggleAtivos()" title="Mostrar só ativos (clique para incluir inativos)">Ativos</button>
           <button class="mini" onclick="cadBuscar(true)">Buscar</button>
           <button class="mini on" onclick="cadNovo()">+ Novo cadastro</button>
+          <button class="mini" onclick="cadUnificarDup()" title="Junta sacados com o mesmo CNPJ/CPF num único cadastro">⇉ Unificar sacados duplicados</button>
           <span class="muted" id="cadCount"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Tipo</th><th>Status</th><th>Restrição</th><th>Situação</th><th></th></tr></thead><tbody id="cadRows"></tbody></table></div>
@@ -867,7 +868,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="cvf"><label>Tipo</label><select id="cvTipo"><option value="">Todos</option><option value="2">Duplicata</option><option value="1">Cheque</option><option value="3">Nota promissória</option><option value="4">Depósito bancário</option></select></div>
         <div class="cvf"><label>Situação de cobrança</label><select id="cvSit"><option value="">Todas</option></select></div>
         <div class="cvf"><label>Atraso mín. (dias)</label><input type="number" id="cvAtraso" min="0" style="width:100px" placeholder="0"></div>
-        <div class="cvf"><label>Busca (sacado/cedente/nº)</label><input type="text" id="cvQ" placeholder="nome ou número" style="min-width:190px"></div>
+        <div class="cvf" style="flex:1;min-width:320px"><label>Busca (sacado/cedente/nº)</label>
+          <div class="ced-wrap" style="position:relative"><input type="text" id="cvQ" placeholder="digite o nome do sacado/cedente ou o número" autocomplete="off" style="width:100%" onkeydown="if(event.key==='Enter'){document.getElementById('cvQList').classList.remove('open');cvBuscar();}"><div class="ced-list" id="cvQList"></div></div>
+        </div>
         <button class="cvbtn" onclick="cvBuscar()">Buscar</button>
       </div>
       <div class="cvresumo" id="cvResumo" style="display:none"></div>
@@ -1566,6 +1569,7 @@ function fazLogin(){
      setToken(x.d.token);NEG_USER=x.d.usuario;
      try{document.getElementById('lremember').checked?localStorage.setItem('neg_user',login):localStorage.removeItem('neg_user');}catch(e){}
      document.getElementById('lpass').value='';document.getElementById('login').classList.add('hide');mostraUsuario();
+     if(typeof loadDashboard==='function')loadDashboard();
      if(NEG_USER.trocar_senha){abreTrocaSenha(true);}
    }).catch(function(e){btn.disabled=false;btn.textContent='Entrar';toast('Falha: '+e.message);});
 }
@@ -1602,7 +1606,7 @@ function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clear
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});}
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
 function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
@@ -2944,10 +2948,29 @@ function openCobVenc(){
   if(sel&&sel.options.length<=1){
     fetch('/api/operacoes/situacoes-cobranca?todas=1').then(function(r){return r.json();}).then(function(d){
       (d.situacoes||d||[]).forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.nome;sel.appendChild(o);});
-    }).catch(function(){});
-  }
-  if(!document.getElementById('cvBody').children.length)cvBuscar();
+      cvPreCarteira();if(!document.getElementById('cvBody').children.length)cvBuscar();
+    }).catch(function(){if(!document.getElementById('cvBody').children.length)cvBuscar();});
+  } else { cvPreCarteira(); if(!document.getElementById('cvBody').children.length)cvBuscar(); }
 }
+// deixa "Em carteira" pré-marcado na situação de cobrança (só na 1ª vez, respeita escolha do usuário)
+function cvPreCarteira(){
+  var sel=document.getElementById('cvSit');if(!sel||sel.dataset.pre==='1')return;
+  for(var i=0;i<sel.options.length;i++){if(/em\s*carteira/i.test(sel.options[i].textContent)){sel.value=sel.options[i].value;break;}}
+  sel.dataset.pre='1';
+}
+// sugestões ao digitar na busca de cobrança de vencidos (sacado ou cedente, conforme "Cobrar")
+(function(){var tm=null,inp=document.getElementById('cvQ');if(!inp)return;
+  inp.addEventListener('input',function(){clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('cvQList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){var tipo=(document.getElementById('cvAlvo').value==='cedente')?'cedente':'sacado';
+      fetch('/api/cadastro/pessoas?tipo='+tipo+'&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+        var arr=d.pessoas||[];if(!arr.length){list.classList.remove('open');return;}
+        list.innerHTML='';arr.forEach(function(c){var btn=document.createElement('button');btn.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+          btn.onclick=function(){inp.value=c.nome;list.classList.remove('open');cvBuscar();};list.appendChild(btn);});
+        list.classList.add('open');}).catch(function(){});},250);
+  });
+  document.addEventListener('click',function(e){if(!e.target.closest('#cobvenc .ced-wrap')){var l=document.getElementById('cvQList');if(l)l.classList.remove('open');}});
+})();
 function cvMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function cvData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function cvDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
@@ -3500,6 +3523,21 @@ function openCadastro(){
   if(!document.getElementById('cadRows').children.length)cadBuscar(true);
 }
 function cadToggleAtivos(){document.getElementById('cadAtivos').classList.toggle('on');cadBuscar(true);}
+function cadUnificarDup(){
+  toast('Verificando duplicados…');
+  fetch('/api/cadastro/sacados/duplicados').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    if(!d.grupos){toast('Nenhum sacado duplicado encontrado.');return;}
+    var ex=(d.amostra||[]).slice(0,3).map(function(a){return '• '+a.manter.nome+' ('+a.cpf_cnpj+'): '+(a.unificar.length+1)+' cadastros';}).join('\n');
+    if(!confirm('Encontrei '+d.grupos+' CNPJ/CPF com cadastro de sacado repetido ('+d.cadastros_duplicados+' cadastros a unificar).\n\n'+ex+'\n\nOs títulos vão para um único cadastro e os repetidos saem da lista (reversível). Unificar agora?'))return;
+    toast('Unificando… pode levar alguns segundos.');
+    apiPatch('/api/cadastro/sacados/unificar',{},'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}
+      toast(r.grupos_unificados+' grupos unificados · '+r.cadastros_unificados+' cadastros · '+r.titulos_movidos+' títulos movidos');
+      cadBuscar(true);
+    }).catch(function(e){toast('Falha: '+e.message);});
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
 function cadBuscar(reset){
   if(reset){cadState.offset=0;document.getElementById('cadRows').innerHTML='';}
   var q=document.getElementById('cadQ').value.trim(),tipo=document.getElementById('cadTipo').value;
@@ -4181,7 +4219,7 @@ document.getElementById('empresa').addEventListener('click',function(e){var b=e.
   currentEmp=b.dataset.emp==='NF'?2:1;
   document.getElementById('empr').textContent=b.dataset.emp+' · 27 nov 2026';
   syncOpEmp();
-  if(typeof renderHomeKpis==='function')renderHomeKpis();
+  if(typeof loadDashboard==='function')loadDashboard();
   refreshEmpContext();
   toast('Empresa: '+b.dataset.emp);});
 // quando troca a empresa no cabeçalho, recarrega a tela de OPERAÇÕES que estiver aberta (menos Consulta/Pendências, que cruzam)
@@ -4212,8 +4250,19 @@ function lineChart(){var S=LINESETS[lineMode]||LINESETS.m6;var w=520,h=190,pl=34
   var dots='';aberto.forEach(function(v,i){dots+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="3" fill="#F5C518"/>';});
   document.getElementById('lineChart').innerHTML='<svg viewBox="0 0 '+w+' '+h+'" style="width:100%;height:auto">'+grid+'<path d="'+path(aberto,true)+'" fill="rgba(245,197,24,.14)"/><path d="'+path(aberto,false)+'" fill="none" stroke="#F5C518" stroke-width="2.5"/><path d="'+path(pagos,false)+'" fill="none" stroke="#5aa0e6" stroke-width="2.5"/>'+dots+lbl+'</svg>';}
 var barMode='sacado';
-function barChart(){var _sets={sacado:[['Cond. Salvador Shopping',18],['Larco Petróleo',14],['Master Papel',11],['Construa Barato',9],['Saniprag',7]],cedente:[['Construa Barato',22],['Ricardo Veículos',16],['Versalles Comércio',12],['MJA Distribuidora',10],['Embalimp',8]]};var data=_sets[barMode]||_sets.sacado,max=24,out='';
-  data.forEach(function(d){var pct=d[1]/max*100;out+='<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-bottom:4px"><span>'+d[0]+'</span><span class="tnum" style="color:var(--accent);font-weight:600">'+d[1]+'%</span></div><div style="height:9px;background:var(--panel-3);border-radius:999px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#caa200,#F5C518);border-radius:999px"></div></div></div>';});
+function barChart(){
+  var data,out='';
+  if(DASH&&(DASH.topSacados||DASH.topCedentes)){
+    var arr=(barMode==='cedente'?DASH.topCedentes:DASH.topSacados)||[];
+    var carteira=(DASH.kpi&&+DASH.kpi.carteira_v)||arr.reduce(function(a,x){return a+(+x.v||0);},0)||1;
+    data=arr.map(function(x){return [x.nome||'—', Math.round((+x.v||0)/carteira*100)];});
+    if(!data.length){document.getElementById('barChart').innerHTML='<div class="muted" style="padding:14px">Sem títulos em aberto.</div>';return;}
+  } else {
+    var _sets={sacado:[['Cond. Salvador Shopping',18],['Larco Petróleo',14],['Master Papel',11],['Construa Barato',9],['Saniprag',7]],cedente:[['Construa Barato',22],['Ricardo Veículos',16],['Versalles Comércio',12],['MJA Distribuidora',10],['Embalimp',8]]};
+    data=_sets[barMode]||_sets.sacado;
+  }
+  var max=Math.max(1,data.reduce(function(a,d){return Math.max(a,d[1]);},0));
+  data.forEach(function(d){var pct=d[1]/max*100;out+='<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-bottom:4px"><span>'+esc(d[0])+'</span><span class="tnum" style="color:var(--accent);font-weight:600">'+d[1]+'%</span></div><div style="height:9px;background:var(--panel-3);border-radius:999px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#caa200,#F5C518);border-radius:999px"></div></div></div>';});
   document.getElementById('barChart').innerHTML=out;}
 lineChart();barChart();
 
@@ -4225,12 +4274,47 @@ var HOMEKPI={
     venc:[{short:'ontem',vl:'R$ 1.200',sub:'1 título'},{short:'7 dias',vl:'R$ 14.500',sub:'3 títulos'},{short:'15 dias',vl:'R$ 22.300',sub:'5 títulos'},{short:'6 meses',vl:'R$ 61.800',sub:'11 títulos'},{short:'1 ano',vl:'R$ 98.400',sub:'17 títulos'}]}
 };
 var vencIdx=1; // 7 dias por padrão
+var DASH=null;
+function dMil(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0});}
+// Carrega os números reais do dashboard (GRÁFICO) para a empresa selecionada
+function loadDashboard(){
+  fetch('/api/operacoes/dashboard?empresa='+currentEmp).then(function(r){return r.json();}).then(function(d){
+    if(d.error){return;}DASH=d;
+    buildLineSets(d.serie||[]);lineChart();barChart();renderHomeKpis();renderVencidos();
+  }).catch(function(){});
+}
 function renderHomeKpis(){
-  var d=HOMEKPI[currentEmp]||HOMEKPI[1];var cards=document.querySelectorAll('#home .kpis .kpi');
+  var cards=document.querySelectorAll('#home .kpis .kpi');
+  if(DASH&&DASH.kpi){var k=DASH.kpi;
+    if(cards[0]){cards[0].querySelector('.vl').textContent=dMil(k.hoje_v);cards[0].querySelector('.sub').textContent=k.hoje_q+' título(s)';}
+    if(cards[1]){cards[1].querySelector('.vl').textContent=dMil(k.amanha_v);cards[1].querySelector('.sub').textContent=k.amanha_q+' título(s)';}
+    if(cards[2]){cards[2].querySelector('.vl').textContent=dMil(k.carteira_v);cards[2].querySelector('.sub').textContent='carteira '+empName(currentEmp)+' · '+k.carteira_q+' títulos';}
+    var vk=document.querySelector('.kpi.venc');if(vk){vk.querySelector('.vl').textContent=dMil(k.venc_v);vk.querySelector('.sub').textContent=k.venc_q+' título(s) em aberto';vk.querySelector('.lb').textContent='Vencidos';}
+    return;
+  }
+  var d=HOMEKPI[currentEmp]||HOMEKPI[1];
   if(cards[0]){cards[0].querySelector('.vl').textContent=d.hoje.vl;cards[0].querySelector('.sub').textContent=d.hoje.sub;}
   if(cards[1]){cards[1].querySelector('.vl').textContent=d.amanha.vl;cards[1].querySelector('.sub').textContent=d.amanha.sub;}
   if(cards[2]){cards[2].querySelector('.vl').textContent=d.receber.vl;cards[2].querySelector('.sub').textContent=d.receber.sub;}
   var vk=document.querySelector('.kpi.venc');if(vk){var v=d.venc[vencIdx];vk.querySelector('.vl').textContent=v.vl;vk.querySelector('.sub').textContent=v.sub;vk.querySelector('.lb').textContent='Vencidos · '+v.short;}
+}
+// Monta as séries do gráfico de linha (R$ mil) a partir dos 12 meses reais
+function buildLineSets(serie){
+  if(!serie.length)return;
+  var ab=serie.map(function(m){return Math.round((+m.aberto||0)/1000);});
+  var pg=serie.map(function(m){return Math.round((+m.pagos||0)/1000);});
+  var lb=serie.map(function(m){return (m.rot||'').replace('.','');});
+  function slice(n){var a=ab.slice(-n),p=pg.slice(-n),l=lb.slice(-n);var mx=Math.max(1,Math.max.apply(null,a.concat(p)));mx=Math.ceil(mx*1.1/100)*100||100;return {sub:'últimos '+n+' meses · R$ mil',labels:l,aberto:a,pagos:p,max:mx};}
+  LINESETS.m3=slice(3);LINESETS.m6=slice(6);LINESETS.y1=slice(12);LINESETS.m1=slice(3);
+}
+// Tabela de títulos vencidos (dados reais)
+function renderVencidos(){
+  if(!DASH||!DASH.vencidos)return;
+  var h3=Array.prototype.filter.call(document.querySelectorAll('#home h3'),function(h){return /vencidos/i.test(h.textContent);})[0];
+  if(!h3)return;var tb=h3.closest('.panel').querySelector('tbody');if(!tb)return;
+  if(!DASH.vencidos.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px">Nenhum título vencido em aberto.</td></tr>';return;}
+  tb.innerHTML=DASH.vencidos.map(function(t){var at=+t.dias_atraso||0;
+    return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td class="r tnum">R$ '+fmtM(t.valor_titulo)+'</td><td class="r"><span class="tag late">'+at+' d</span></td><td class="r"><button class="mini" data-avisar="'+esc(t.sacado||'')+'">Avisar</button></td></tr>';}).join('');
 }
 
 // ===== setinhas (opções) nos cards do dashboard =====
