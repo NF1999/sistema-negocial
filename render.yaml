@@ -6,7 +6,7 @@ services:
   - type: web
     name: sistema-negocial
     runtime: node
-    plan: starter
+    plan: free
     region: virginia
     buildCommand: npm install
     startCommand: npm start
