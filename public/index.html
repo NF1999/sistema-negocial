@@ -1964,6 +1964,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
       <div class="field"><label>Inativo</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caInativo"> Marcar como inativo</label></div></div>
+      <div class="cadsep">Responsável financeiro e fiador (usados no contrato de fomento)</div>
+      <div class="field"><label>Responsável financeiro <span style="color:#e8a047">*</span></label><input id="caRespNome" placeholder="nome de quem responde pela empresa"></div>
+      <div class="field"><label>CPF do responsável</label><input id="caRespCpf" placeholder="opcional"></div>
+      <div class="field"><label>Fiador <span class="muted" style="font-size:10px">(opcional)</span></label><input id="caFiadorNome" placeholder="deixe em branco se não houver"></div>
+      <div class="field"><label>CPF do fiador</label><input id="caFiadorCpf" placeholder="opcional"></div>
       <div class="cadsep">Taxas padrão (valem quando o tipo de documento não tem taxa própria)</div>
       <div class="field"><label>Deságio (% a.m.)</label><input id="caFator" type="number" step="0.01"></div>
       <div class="field"><label>Ad valorem (%)</label><input id="caComissao" type="number" step="0.01"></div>
@@ -3016,10 +3021,15 @@ function dcMensagem(){
 function dcDataExtenso(){var cidade=(DC.dados&&DC.dados.cedente&&DC.dados.cedente.cidade)||'Salvador';var d=new Date();return cidade+', '+d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear()+'.';}
 function dcPDF(){
   if(!DC.dados){toast('Escolha um cedente');return;}
+  var dcced=DC.dados.cedente||{};
+  if(dcTipo()==='contrato'&&!String(dcced.resp_financeiro_nome||'').trim()){
+    toast('Cadastre o responsável financeiro do cedente antes de gerar o contrato');return;}
   var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
   var corpo=esc(dcMensagem()).replace(/\n/g,'<br>');
   var emp=esc(DC.dados.empresa.razao_social||DC.dados.empresa.nome||'');
   var ced=esc(DC.dados.cedente.nome||'');
+  var respNome=esc(dcced.resp_financeiro_nome||'');
+  var fiadorNome=esc(dcced.fiador_nome||'');
   var assina=NEG_USER&&NEG_USER.nome?esc(NEG_USER.nome):emp;
   var tag=DC_TITULOS[dcTipo()];
   var pix=DC.dados.empresa.pix?('PIX '+esc(DC.dados.empresa.pix)):'';
@@ -3031,8 +3041,10 @@ function dcPDF(){
     '.hd .nm{font-size:22px;font-weight:800;color:#F5C518;letter-spacing:.3px}'+
     '.hd .tg{margin-left:auto;color:#F5C518;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;opacity:.9}'+
     '.rule{height:3px;background:#F5C518;margin:18px 0 20px;border-radius:2px}.bd{white-space:normal}'+
-    '.sig{margin-top:46px;display:flex;gap:40px;justify-content:space-between}'+
-    '.sig .s{flex:1;text-align:center;border-top:1px solid #0f0f0f;padding-top:6px;font-size:12px}'+
+    '.sig{margin-top:50px;display:flex;gap:40px;justify-content:space-between}'+
+    '.sig .s{flex:1;text-align:center;font-size:12px}'+
+    '.sig .s .line{border-top:1px solid #0f0f0f;margin-top:78px;padding-top:6px}'+
+    '.sig .s small{display:block;color:#666;font-size:11px}'+
     '.ft{margin-top:26px;border-top:1px solid #0f0f0f;padding-top:10px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#333}'+
     '.ft .dot{width:9px;height:9px;background:#F5C518;border:1px solid #0f0f0f;border-radius:2px;flex:none}.ft b{color:#0f0f0f}'+
     '.btn{display:block;width:260px;margin:18px auto 24px;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}'+
@@ -3044,8 +3056,8 @@ function dcPDF(){
       '</div><div class="rule"></div>'+
       '<div class="bd">'+corpo+'</div>'+
       (dcTipo()==='contrato'
-        ? '<div class="sig" style="gap:24px"><div class="s">'+ced+'<br><span style="color:#666">Cedente (Faturizada)</span></div><div class="s">&nbsp;<br><span style="color:#666">Fiador(es)</span></div><div class="s">'+emp+'<br><span style="color:#666">Faturizadora</span></div></div>'
-        : '<div class="sig"><div class="s">'+ced+'<br><span style="color:#666">Cedente</span></div><div class="s">'+assina+'<br><span style="color:#666">'+emp+'</span></div></div>')+
+        ? '<div class="sig" style="gap:28px"><div class="s"><div class="line">'+ced+'<br>'+(respNome?'<small>Resp. financeiro: '+respNome+'</small>':'')+'<span style="color:#666">Cedente (Faturizada)</span></div></div>'+(fiadorNome?'<div class="s"><div class="line">'+fiadorNome+'<br><span style="color:#666">Fiador</span></div></div>':'')+'<div class="s"><div class="line">'+emp+'<br><span style="color:#666">Faturizadora</span></div></div></div>'
+        : '<div class="sig"><div class="s"><div class="line">'+ced+'<br><span style="color:#666">Cedente</span></div></div><div class="s"><div class="line">'+assina+'<br><span style="color:#666">'+emp+'</span></div></div></div>')+
       '<div class="ft"><span class="dot"></span><span><b>'+emp+'</b>'+(pix?' &nbsp;·&nbsp; '+pix:'')+'</span></div>'+
     '</div></div>'+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
@@ -3708,6 +3720,10 @@ function borderoPDF(id){
       '.totbox .tl.ded span:last-child{color:#b23b3b}'+
       '.pay{margin-top:14px;background:#faf6e2;border:2px solid #F5C518;border-radius:10px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-size:17px;font-weight:800}'+
       '.pix{font-size:11px;color:#555;margin-top:6px}'+
+      '.bsig{margin-top:40px;display:flex;gap:48px;justify-content:space-between}'+
+      '.bsig .s{flex:1;text-align:center;font-size:11.5px}'+
+      '.bsig .s .ln{border-top:1px solid #0f0f0f;margin-top:64px;padding-top:6px}'+
+      '.bsig .s span{display:block;color:#666;font-size:10.5px}'+
       '.ft{font-size:10.5px;color:#777;margin-top:16px;text-align:center}'+
       '.simtag{display:inline-block;background:#F5C518;color:#0f0f0f;border-radius:6px;padding:1px 7px;font-size:11px;margin-left:8px}'+
       '.btn{display:block;width:280px;margin:18px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
@@ -3741,6 +3757,7 @@ function borderoPDF(id){
       '</div></div></div>'+
       '<div class="pay"><span>Líquido a pagar ao cedente</span><span>R$ '+m(aPagar)+'</span></div>'+
       (pix?'<div class="pix">'+esc(pix)+'</div>':'')+
+      (sim?'':'<div class="bsig"><div class="s"><div class="ln">'+esc(b.cedente||'')+'<br><span>Cedente</span></div></div><div class="s"><div class="ln">'+esc(nomeEmp)+'<br><span>'+(isNF?'NF':'Negocial Factoring')+'</span></div></div></div>')+
       '<div class="ft">Documento gerado pelo sistema em '+new Date().toLocaleString('pt-BR')+(sim?' · simulação, sem valor fiscal':'')+'.</div>'+
       '</div></div>'+
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
@@ -4623,6 +4640,7 @@ function cadEditar(id){
     cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
     cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caSocio',p.socio_responsavel);cadSet('caEndereco',p.endereco);
+    cadSet('caRespNome',p.resp_financeiro_nome);cadSet('caRespCpf',p.resp_financeiro_cpf);cadSet('caFiadorNome',p.fiador_nome);cadSet('caFiadorCpf',p.fiador_cpf);
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
     cadSet('caCep',p.cep);cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
@@ -4697,7 +4715,7 @@ function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caRespNome','caRespCpf','caFiadorNome','caFiadorCpf','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
@@ -4712,6 +4730,8 @@ function cadSalvar(){
     cpf_cnpj:document.getElementById('caDoc').value,pessoa_fisica:document.getElementById('caPF').value==='true',
     email:document.getElementById('caEmail').value,telefone:document.getElementById('caTel').value,celular:document.getElementById('caCel').value,
     socio_responsavel:document.getElementById('caSocio').value,
+    resp_financeiro_nome:document.getElementById('caRespNome').value,resp_financeiro_cpf:document.getElementById('caRespCpf').value,
+    fiador_nome:document.getElementById('caFiadorNome').value,fiador_cpf:document.getElementById('caFiadorCpf').value,
     banco_nome:document.getElementById('caBanco').value,agencia:document.getElementById('caAgencia').value,conta:document.getElementById('caConta').value,pix_chave:document.getElementById('caPix').value,
     endereco:document.getElementById('caEndereco').value,
     cep:(document.getElementById('caCep').value||'').replace(/\D/g,'').slice(0,8),
@@ -4725,6 +4745,7 @@ function cadSalvar(){
     obs:document.getElementById('caObs').value};
   Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
+  if(body.eh_cedente&&!(body.resp_financeiro_nome||'').trim()){toast('Informe o responsável financeiro — é obrigatório para gerar o contrato do cedente');var rn=document.getElementById('caRespNome');if(rn)rn.focus();return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
 }
