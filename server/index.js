@@ -9,6 +9,7 @@ const portal = require('./routes/portal');
 const agenda = require('./routes/agenda');
 const cobranca = require('./routes/cobranca');
 const google = require('./routes/google');
+const mail = require('./routes/mail');
 const { comUsuario, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
@@ -26,6 +27,7 @@ app.use('/api/portal', portal);
 app.use('/api/agenda', agenda);
 app.use('/api/cobranca', cobranca);
 app.use('/api/google', google);
+app.use('/api/mail', mail);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 

@@ -1455,16 +1455,43 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
-<!-- MODAL: E-mail (Thunderbird) -->
-<div class="modal" id="mailModal"><div class="sheet" style="max-width:600px">
-  <div class="mh"><span class="face" style="background:#2a2a33"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span><div><div class="nm2">E-mail — Negocial</div><div class="rl">duas contas, dentro do sistema</div></div><button class="x" data-close>×</button></div>
+<style>
+/* Cliente de e-mail embutido */
+#mailModal .sheet{max-width:min(1000px,96vw);width:96vw;height:84vh;max-height:84vh}
+#mailModal .mbody{padding:0;display:flex;min-height:0;flex:1}
+#mlFolders{width:180px;flex:none;border-right:1px solid var(--line);overflow:auto;padding:8px;background:rgba(255,255,255,.02)}
+#mlFolders .flb{display:flex;justify-content:space-between;gap:6px;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);font:inherit;font-size:12.5px;padding:8px 10px;border-radius:8px;cursor:pointer}
+#mlFolders .flb:hover{background:rgba(255,255,255,.05)}#mlFolders .flb.on{background:var(--accent);color:#0f0f0f;font-weight:700}
+#mlFolders .flb .ct{font-size:11px;opacity:.7}
+#mlList{width:320px;flex:none;border-right:1px solid var(--line);overflow:auto}
+#mlList .mi{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--fg);font:inherit;padding:10px 12px;cursor:pointer}
+#mlList .mi:hover{background:rgba(255,255,255,.04)}#mlList .mi.on{background:rgba(245,197,24,.08);border-left:3px solid var(--accent)}
+#mlList .mi.nova .mf{font-weight:800}#mlList .mi .mf{font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+#mlList .mi .ms{font-size:12px;color:var(--soft);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mlList .mi .mt{font-size:10.5px;color:var(--muted);flex:none}
+#mlReader{flex:1;min-width:0;overflow:auto;padding:0;display:flex;flex-direction:column}
+#mlReader .rh{padding:14px 16px;border-bottom:1px solid var(--line)}
+#mlReader .rh .rs{font-size:16px;font-weight:700;margin-bottom:4px}
+#mlReader .rh .rm{font-size:12px;color:var(--muted)}
+#mlReader iframe{border:0;width:100%;flex:1;background:#fff}
+#mlReader .rtxt{padding:16px;white-space:pre-wrap;font-size:13px;line-height:1.6}
+#mailModal .mlmsg{padding:30px;color:var(--muted);font-size:13px;text-align:center;margin:auto}
+#mlAcct{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:7px 10px;font:inherit;font-size:12.5px}
+.mlcompose{display:flex;flex-direction:column;gap:8px;padding:14px}
+.mlcompose input,.mlcompose textarea{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:9px 11px;font:inherit;font-size:13px}
+.mlcompose textarea{min-height:220px;resize:vertical}
+</style>
+<!-- MODAL: E-mail (cliente embutido IMAP/SMTP) -->
+<div class="modal" id="mailModal"><div class="sheet">
+  <div class="mh"><span class="face" style="background:#2a2a33"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
+    <div><div class="nm2">E-mail — Negocial</div><div class="rl">suas caixas, dentro do sistema</div></div>
+    <select id="mlAcct" style="margin-left:auto" onchange="mlTrocaConta(this.value)"></select>
+    <button class="x" title="escrever" onclick="mlCompose()" style="width:auto;padding:0 12px;margin-left:8px">✎ Escrever</button>
+    <button class="x" data-close style="margin-left:8px">×</button></div>
   <div class="mbody">
-    <div class="acctabs"><button class="on">nf@negocialfactoring.com.br</button><button>financeiro@negocialfactoring.com.br</button><button class="btnghost" style="margin-left:auto" onclick="toast('Escrever e-mail (exemplo)')">✎ Escrever</button></div>
-    <div class="mailrow"><span class="from">Master Papel</span><span class="sub">Re: duplicata 1382 — comprovante de pagamento</span><span class="tm">09:14</span></div>
-    <div class="mailrow"><span class="from">Banco Itaú</span><span class="sub">Arquivo retorno CNAB disponível</span><span class="tm">08:40</span></div>
-    <div class="mailrow"><span class="from">Construa Barato</span><span class="sub">Autorização do sacado Larco</span><span class="tm">ontem</span></div>
-    <div class="mailrow"><span class="from">Serasa Experian</span><span class="sub">Relatório de consulta concluído</span><span class="tm">ontem</span></div>
-    <div class="note">Exemplo. O Thunderbird é um programa do computador e não roda dentro de uma página web. O viável é um e-mail embutido no sistema lendo as suas duas contas da Negocial (mesmo IMAP), com cara de "e-mail dentro do sistema" — é o caminho escolhido.</div>
+    <div id="mlFolders"></div>
+    <div id="mlList"></div>
+    <div id="mlReader"><div class="mlmsg">Selecione uma mensagem.</div></div>
   </div>
 </div></div>
 
@@ -4724,7 +4751,7 @@ var LAUNCH=[
 ];
 var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.id='launch_'+L[1];b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';
-  b.onclick=function(){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else openModal(L[1]);};apl.appendChild(b);});
+  b.onclick=function(){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')mlOpen();else openModal(L[1]);};apl.appendChild(b);});
 // ----- Drive: abre as pastas reais quando conectado -----
 function driveOpen(){openModal('driveModal');var box=document.querySelector('#driveModal .folders');var note=document.querySelector('#driveModal .note');
   fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
@@ -4742,6 +4769,64 @@ function waMin(){var m=document.getElementById('whatsappModal');var sh=m.querySe
   m.classList.add('min');waMinimized=true;}
 function waToggle(){var m=document.getElementById('whatsappModal');if(waMinimized){waOpen();}else if(m.classList.contains('open')&&!m.classList.contains('min')){waMin();}else{waOpen();}}
 function waClose(){var m=document.getElementById('whatsappModal');m.classList.remove('open','min','panelmode');var sh=m.querySelector('.sheet');sh.style.transform='';sh.style.opacity='';waMinimized=false;}
+// ===== Cliente de e-mail embutido (IMAP/SMTP) =====
+var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
+function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
+  return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
+function mlOpen(){openModal('mailModal');var sel=document.getElementById('mlAcct');
+  document.getElementById('mlReader').innerHTML='<div class="mlmsg">Carregando…</div>';
+  fetch('/api/mail/accounts').then(function(r){return r.json();}).then(function(d){
+    ML.contas=d.contas||[];
+    if(!ML.contas.length){document.getElementById('mlFolders').innerHTML='';document.getElementById('mlList').innerHTML='';
+      document.getElementById('mlReader').innerHTML='<div class="mlmsg">O e-mail ainda não está configurado.<br>Cadastre as contas no Render (Environment) e recarregue a página.</div>';
+      sel.innerHTML='<option>—</option>';return;}
+    sel.innerHTML=ML.contas.map(function(c){return '<option value="'+c.id+'">'+esc(c.nome)+'</option>';}).join('');
+    ML.acct=ML.contas[0].id;sel.value=ML.acct;mlCarregaPastas();
+  }).catch(function(){document.getElementById('mlReader').innerHTML='<div class="mlmsg">Não consegui falar com o servidor de e-mail.</div>';});
+}
+function mlTrocaConta(id){ML.acct=id;ML.folder='INBOX';ML.folderNome='Entrada';ML.page=1;mlCarregaPastas();}
+function mlCarregaPastas(){var fb=document.getElementById('mlFolders');fb.innerHTML='<div class="mlmsg" style="padding:14px">Carregando…</div>';
+  document.getElementById('mlReader').innerHTML='<div class="mlmsg">Selecione uma mensagem.</div>';document.getElementById('mlList').innerHTML='';
+  fetch('/api/mail/folders?acct='+encodeURIComponent(ML.acct)).then(function(r){return r.json();}).then(function(d){
+    if(d.error){fb.innerHTML='<div class="mlmsg" style="padding:14px">'+esc(d.error)+'</div>';return;}
+    var ps=d.pastas||[];fb.innerHTML=ps.map(function(p){return '<button class="flb" data-path="'+esc(p.path)+'" data-nome="'+esc(p.nome)+'" onclick="mlAbrePasta(this.dataset.path,this.dataset.nome)">'+esc(p.nome)+'</button>';}).join('');
+    var ini=ps.filter(function(p){return p.nome==='Entrada';})[0]||ps[0];
+    if(ini)mlAbrePasta(ini.path,ini.nome);
+  }).catch(function(){fb.innerHTML='<div class="mlmsg" style="padding:14px">Falha ao listar pastas.</div>';});
+}
+function mlAbrePasta(path,nome){ML.folder=path;ML.folderNome=nome;ML.page=1;
+  document.querySelectorAll('#mlFolders .flb').forEach(function(b){b.classList.toggle('on',b.dataset.path===path);});
+  mlCarregaLista();}
+function mlCarregaLista(){var lb=document.getElementById('mlList');lb.innerHTML='<div class="mlmsg" style="padding:14px">Carregando…</div>';
+  document.getElementById('mlReader').innerHTML='<div class="mlmsg">Selecione uma mensagem.</div>';
+  fetch('/api/mail/messages?acct='+encodeURIComponent(ML.acct)+'&folder='+encodeURIComponent(ML.folder)+'&page='+ML.page).then(function(r){return r.json();}).then(function(d){
+    if(d.error){lb.innerHTML='<div class="mlmsg" style="padding:14px">'+esc(d.error)+'</div>';return;}
+    var ms=d.mensagens||[];if(!ms.length){lb.innerHTML='<div class="mlmsg" style="padding:14px">Pasta vazia.</div>';return;}
+    lb.innerHTML=ms.map(function(m){return '<button class="mi'+(m.lido?'':' nova')+'" data-uid="'+m.uid+'" onclick="mlAbreMsg(this,'+m.uid+')"><div class="mf"><span>'+esc(m.de_nome||m.de_email||'—')+'</span><span class="mt">'+mlData(m.data)+'</span></div><div class="ms">'+esc(m.assunto||'(sem assunto)')+'</div></button>';}).join('');
+  }).catch(function(){lb.innerHTML='<div class="mlmsg" style="padding:14px">Falha ao carregar mensagens.</div>';});
+}
+function mlAbreMsg(btn,uid){document.querySelectorAll('#mlList .mi').forEach(function(b){b.classList.remove('on');});btn.classList.add('on');btn.classList.remove('nova');
+  var rd=document.getElementById('mlReader');rd.innerHTML='<div class="mlmsg">Abrindo…</div>';
+  fetch('/api/mail/message?acct='+encodeURIComponent(ML.acct)+'&folder='+encodeURIComponent(ML.folder)+'&uid='+uid).then(function(r){return r.json();}).then(function(d){
+    if(d.error){rd.innerHTML='<div class="mlmsg">'+esc(d.error)+'</div>';return;}
+    var head='<div class="rh"><div class="rs">'+esc(d.assunto||'(sem assunto)')+'</div><div class="rm"><b>De:</b> '+esc(d.de||'—')+' · <b>Para:</b> '+esc(d.para||'—')+' · '+mlData(d.data)+(d.anexos&&d.anexos.length?' · '+d.anexos.length+' anexo(s)':'')+'</div></div>';
+    rd.innerHTML=head;
+    if(d.html){var ifr=document.createElement('iframe');ifr.setAttribute('sandbox','');ifr.srcdoc='<base target="_blank"><div style="font:14px/1.6 Arial,sans-serif;color:#111;padding:4px 8px">'+d.html+'</div>';rd.appendChild(ifr);}
+    else{var tx=document.createElement('div');tx.className='rtxt';tx.textContent=d.texto||'(sem conteúdo)';rd.appendChild(tx);}
+  }).catch(function(){rd.innerHTML='<div class="mlmsg">Falha ao abrir a mensagem.</div>';});
+}
+function mlCompose(){if(!ML.acct){toast('Configure o e-mail primeiro');return;}
+  var conta=(ML.contas.filter(function(c){return c.id===ML.acct;})[0]||{}).nome||'';
+  var rd=document.getElementById('mlReader');
+  rd.innerHTML='<div class="rh"><div class="rs">Nova mensagem</div><div class="rm">de '+esc(conta)+'</div></div>'+
+    '<div class="mlcompose"><input id="mlTo" placeholder="Para (e-mail)"><input id="mlSubj" placeholder="Assunto"><textarea id="mlBody" placeholder="Escreva a mensagem…"></textarea>'+
+    '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" onclick="mlCarregaLista()">Cancelar</button><button class="mini on" onclick="mlEnviar()">Enviar</button></div></div>';
+}
+function mlEnviar(){var to=document.getElementById('mlTo').value.trim();if(!to){toast('Informe o destinatário');return;}
+  var body={acct:ML.acct,to:to,subject:document.getElementById('mlSubj').value,text:document.getElementById('mlBody').value};
+  toast('Enviando…');
+  apiPatch('/api/mail/send',body,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('E-mail enviado');mlCarregaLista();}).catch(function(e){toast('Falha: '+e.message);});
+}
 document.getElementById('userAvatar').onclick=function(){openModal('userModal');};
 (function(){try{var u=localStorage.getItem('neg_user');if(u){document.getElementById('luser').value=u;document.getElementById('lremember').checked=true;}}catch(e){}})();
 document.getElementById('enterBtn').onclick=fazLogin;
