@@ -315,10 +315,22 @@ router.post('/gerar-ano', exigeLogin, async (req, res) => {
         } else if (c.regra === 'ultimo_util') {
           await lancar(c.nome, antecipaUtil(mkDate(ano, mes, lastDay(ano, mes)), fer), c);
         } else if (c.regra === 'iof') {
-          const fechamentos = [10, 20, lastDay(ano, mes)];
-          const rotulos = ['1º decêndio', '2º decêndio', '3º decêndio'];
-          for (let i = 0; i < 3; i++) {
-            await lancar(c.nome + ' — ' + rotulos[i], nDiasUteisApos(mkDate(ano, mes, fechamentos[i]), 3, fer), c);
+          // IOF é pago no 3º dia útil após cada decêndio. Para o mês alvo, geramos os
+          // pagamentos que CAEM nele: o 3º decêndio do mês anterior (paga no início deste
+          // mês) + o 1º e o 2º deste mês. O 3º deste mês paga no mês seguinte (gerado quando
+          // o próximo mês for preenchido). Rótulo leva a competência do decêndio.
+          const pMes = mes === 1 ? 12 : mes - 1, pAno = mes === 1 ? ano - 1 : ano;
+          const mm = String(mes).padStart(2, '0'), pmm = String(pMes).padStart(2, '0');
+          const alvos = [
+            { close: mkDate(pAno, pMes, lastDay(pAno, pMes)), rot: '3º decêndio ' + pmm + '/' + pAno },
+            { close: mkDate(ano, mes, 10), rot: '1º decêndio ' + mm + '/' + ano },
+            { close: mkDate(ano, mes, 20), rot: '2º decêndio ' + mm + '/' + ano },
+          ];
+          for (const a of alvos) {
+            const due = nDiasUteisApos(a.close, 3, fer);
+            if ((due.getUTCMonth() + 1) === mes && due.getUTCFullYear() === ano) {
+              await lancar(c.nome + ' — ' + a.rot, due, c);
+            }
           }
         }
       }
