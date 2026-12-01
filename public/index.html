@@ -1525,6 +1525,49 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
     </div>
 
+    <!-- UTILITÁRIOS: Agenda de pagamentos -->
+    <div class="screen" id="agcontas">
+      <style>
+      #agcontas .card{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:860px;margin-bottom:16px}
+      #agcontas .gerabar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+      #agcontas input,#agcontas select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px}
+      #agcontas label{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+      #agcontas table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+      #agcontas th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:7px;font-size:10.5px;text-transform:uppercase}
+      #agcontas td{padding:7px;border-bottom:1px solid var(--line);vertical-align:middle}
+      #agcontas .pz{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(224,85,106,.16);color:#e0556a;border:1px solid rgba(224,85,106,.5)}
+      #agcontas .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11.5px;cursor:pointer}
+      #agcontas .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 18px;font-size:13.5px;cursor:pointer}
+      #agcontas .big.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Agenda de pagamentos</h2>
+      <div class="muted" style="margin:4px 0 14px">Contas recorrentes que a Betina usa para preencher o ano. Caindo em fim de semana ou feriado, o pagamento é <b>antecipado</b> para o dia útil anterior (usa o calendário de <b>Feriados</b>). Contas pessoais do Joel saem com <span class="pz">tag vermelha</span>.</div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:10px">Preencher a agenda</div>
+        <div class="gerabar">
+          <div><label>Ano</label><input type="number" id="agGerAno" style="width:100px" value="2027"></div>
+          <button class="big" onclick="agGerar()">Preencher o ano inteiro</button>
+          <button class="big ghost" onclick="agGerarDez()">Preencher só dezembro/2026</button>
+          <span class="muted" id="agGerMsg" style="font-size:12.5px;flex-basis:100%"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:4px">Contas recorrentes</div>
+        <div class="muted" style="font-size:12px;margin-bottom:8px">Inclua ou retire contas quando quiser. As mudanças valem no próximo preenchimento.</div>
+        <div class="gerabar" style="margin-bottom:10px">
+          <div style="flex:1;min-width:180px"><label>Nome da conta</label><input id="acNome" style="width:100%" placeholder="ex.: Aluguel"></div>
+          <div><label>Quando</label><select id="acRegra" onchange="acRegraCh()"><option value="dia">Dia fixo do mês</option><option value="ultimo_util">Último dia útil do mês</option><option value="iof">IOF (por decêndio)</option></select></div>
+          <div id="acDiaWrap"><label>Dia</label><input type="number" id="acDia" style="width:70px" value="5" min="1" max="31"></div>
+          <div><label>Valor padrão</label><input id="acValor" style="width:120px" placeholder="opcional"></div>
+          <div><label>Pessoal (Joel)</label><select id="acPessoal"><option value="">Não</option><option value="1">Sim</option></select></div>
+          <button class="mini" style="padding:9px 14px" onclick="acAdd()">Adicionar</button>
+        </div>
+        <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Tipo</th><th style="width:120px"></th></tr></thead><tbody id="acRows"></tbody></table>
+      </div>
+    </div>
+
     <div class="screen" id="backup">
       <style>
       #backup .bcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:620px}
@@ -1539,7 +1582,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <h2 style="font-size:20px;margin:0 0 2px">Backup dos dados</h2>
       <div class="muted" style="margin:4px 0 14px">Cópia completa do banco para você guardar fora do Render.</div>
       <div class="bcard">
-        <div class="alerta"><b>Importante:</b> o banco hoje roda no plano grátis do Render, que <b>não faz backup automático</b> e pode expirar. Baixe uma cópia regularmente e guarde em local seguro (Google Drive, computador). O arquivo é um <b>.sql.gz</b> (compactado) restaurável.</div>
+        <div class="alerta"><b>Importante:</b> o banco roda em plano pago no Render, com recuperação de até 3 dias. Mesmo assim, baixe uma cópia regularmente e guarde fora do Render (Google Drive, computador ou HD externo). O arquivo é um <b>.sql.gz</b> (compactado) restaurável.</div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
           <button class="big" id="bkpBtn" onclick="bkpBaixar()">Baixar backup completo (.sql)</button>
           <span class="muted" id="bkpStatus" style="font-size:12.5px"></span>
@@ -1639,6 +1682,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody">
     <div class="field"><label>Para</label><input id="dfPara" placeholder="e-mail ou telefone do destinatário"></div>
     <div class="field" id="dfAssuntoWrap"><label>Assunto (e-mail)</label><input id="dfAssunto"></div>
+    <div class="field" id="dfPeriodoWrap" style="display:none"><label>Período da conciliação</label><div style="display:flex;gap:8px;align-items:center"><input type="date" id="dfDe" oninput="dfAtualizaPeriodo()"><span class="muted">até</span><input type="date" id="dfAte" oninput="dfAtualizaPeriodo()"><span class="muted" style="font-size:11px">1 dia, uma semana ou um mês — você escolhe</span></div></div>
     <div class="field"><label>Mensagem</label><textarea id="dfTexto" rows="7" style="width:100%;resize:vertical"></textarea></div>
     <div class="field" id="dfAnexoWrap"><label>Anexo</label><div class="dfanexo" id="dfAnexo"></div></div>
     <div class="note" style="margin-top:4px">O texto já vai pronto. O arquivo em anexo você junta na própria tela do e-mail ou do WhatsApp, com um clique.</div>
@@ -1998,7 +2042,7 @@ var MENUS={
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado"],
  "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Documentos do cedente","Manual do sistema"],
- "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Feriados","Backup"]
+ "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
@@ -2009,7 +2053,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Agenda de pagamentos'){openAgendaContas();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -5109,6 +5153,39 @@ function ferNovo(){var data=document.getElementById('ferData').value;if(!/^\d{4}
   apiPatch('/api/config/feriados',{data:data,descricao:document.getElementById('ferDesc').value.trim()},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado salvo');document.getElementById('ferData').value='';document.getElementById('ferDesc').value='';ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 function ferExcluir(data){if(!confirm('Excluir o feriado de '+fmtD(data)+'?'))return;
   apiPatch('/api/config/feriados/'+data,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado excluído');ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+// ===== UTILITÁRIOS: Agenda de pagamentos (contas recorrentes) =====
+function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});acRegraCh();acCarrega();}
+function acRegraCh(){var r=document.getElementById('acRegra').value;document.getElementById('acDiaWrap').style.display=(r==='dia')?'':'none';}
+function acRegraTxt(c){if(c.regra==='ultimo_util')return 'Último dia útil do mês';if(c.regra==='iof')return 'IOF — por decêndio (3º dia útil)';return 'Todo dia '+(c.dia||'?');}
+function acCarrega(){var tb=document.getElementById('acRows');tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Carregando…</td></tr>';
+  fetch('/api/agenda/contas').then(function(r){return r.json();}).then(function(d){
+    var cs=d.contas||[];if(!cs.length){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Nenhuma conta cadastrada.</td></tr>';return;}
+    tb.innerHTML=cs.map(function(c){return '<tr style="opacity:'+(c.ativo?'1':'.45')+'">'+
+      '<td>'+esc(c.nome)+(c.pessoal?' <span class="pz">Joel</span>':'')+'</td>'+
+      '<td>'+esc(acRegraTxt(c))+'</td>'+
+      '<td>'+(c.valor_padrao!=null?('R$ '+fmtM(c.valor_padrao)):'—')+'</td>'+
+      '<td>'+(c.pessoal?'Pessoal':'Empresa')+'</td>'+
+      '<td style="text-align:right;white-space:nowrap">'+
+        '<button class="mini" onclick="acToggle('+c.id+','+(c.ativo?'false':'true')+')">'+(c.ativo?'Desativar':'Ativar')+'</button> '+
+        '<button class="mini" onclick="acDel('+c.id+',\''+esc(c.nome).replace(/'/g,"\\'")+'\')">Excluir</button>'+
+      '</td></tr>';}).join('');
+  }).catch(function(){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
+function acAdd(){var nome=document.getElementById('acNome').value.trim();if(!nome){toast('Informe o nome');return;}
+  var body={nome:nome,regra:document.getElementById('acRegra').value,dia:document.getElementById('acDia').value,
+    valor_padrao:document.getElementById('acValor').value.replace(/\./g,'').replace(',','.')||null,pessoal:document.getElementById('acPessoal').value==='1'};
+  apiPatch('/api/agenda/contas',body,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+    toast('Conta adicionada');document.getElementById('acNome').value='';document.getElementById('acValor').value='';acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function acToggle(id,ativo){apiPatch('/api/agenda/contas/'+id,{ativo:ativo},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function acDel(id,nome){if(!confirm('Excluir a conta "'+nome+'" da lista?\n\n(Os lançamentos já feitos na agenda não são apagados.)'))return;
+  apiPatch('/api/agenda/contas/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Conta excluída');acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function agGerarReq(ano,meses,rotulo){var msg=document.getElementById('agGerMsg');msg.textContent='Preenchendo '+rotulo+'… isso lança os pagamentos no calendário.';
+  var body={ano:ano};if(meses)body.meses=meses;
+  apiPatch('/api/agenda/gerar-ano',body,'POST').then(function(r){if(r.error){msg.textContent='Erro: '+r.error;return;}
+    msg.innerHTML='✓ '+rotulo+': <b>'+r.inseridos+'</b> pagamento(s) lançado(s)'+(r.pulados?(' · '+r.pulados+' já existiam (não dupliquei)'):'')+'. Veja no calendário, à direita.';
+    toast('Agenda preenchida');if(typeof calLoad==='function')calLoad();}).catch(function(e){msg.textContent='Falha: '+e.message;});}
+function agGerar(){var ano=Number(document.getElementById('agGerAno').value)||new Date().getFullYear();
+  if(!confirm('Preencher a agenda do ano '+ano+' inteiro com as contas recorrentes?'))return;agGerarReq(ano,null,'ano '+ano);}
+function agGerarDez(){if(!confirm('Preencher dezembro/2026 com as contas recorrentes?'))return;agGerarReq(2026,[12],'dezembro/2026');}
 // ===== UTILITÁRIOS: Backup =====
 function openBackup(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('backup').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});bkpInfo();}
 function bkpInfo(){var tb=document.getElementById('bkpRows');tb.innerHTML='<tr><td colspan="2" class="muted" style="padding:10px">Carregando…</td></tr>';
@@ -5241,35 +5318,37 @@ var COLAB_ACOES={
    {t:'Cadastro / consulta de crédito',diz:'Abri o cadastro completo para você analisar o cliente (Serasa, histórico e limite).',run:function(){closeModal();openCadastro();}},
    {t:'Pedir documentos ao cliente',diz:'Preparei um e-mail pedindo os documentos para a análise. Confere e envia?',run:function(){draftConfirm({
        titulo:'Pedido de documentos',who:'Geraldo · Análise de crédito',
-       assunto:'Negocial Fomento — documentos para análise de crédito',
+       assunto:'Negocial Factoring — documentos para análise de crédito',
        texto:'Prezados,\n\nPara darmos andamento à análise de crédito, por gentileza nos enviar:\n\n• Contrato social e última alteração\n• Cartão CNPJ atualizado\n• Faturamento dos últimos 12 meses\n• Relação dos principais sacados\n\nFicamos à disposição.\n\nAtenciosamente,\nNegocial Factoring',
        anexo:'(opcional) checklist de documentos'});}},
    {t:'Avisar autorização ao financeiro',diz:'Preparei o aviso de autorização para o financeiro do sacado. Confere e envia?',run:function(){draftConfirm({
        titulo:'Autorização ao financeiro do sacado',who:'Geraldo · Análise de crédito',
-       assunto:'Negocial Fomento — autorização de operação',
+       assunto:'Negocial Factoring — autorização de operação',
        texto:'Prezados,\n\nInformamos que foi autorizada a operação de antecipação dos títulos abaixo, cedidos à Negocial Factoring.\n\nPedimos a confirmação do aceite e os dados atualizados para pagamento.\n\nAtenciosamente,\nNegocial Factoring',
        anexo:'(opcional) relação dos títulos autorizados'});}}
  ],
  betina:[
+   {t:'Preencher agenda do ano',diz:'Abri a Agenda de pagamentos. Escolha o ano e clique em "Preencher o ano" — eu lanço todas as contas recorrentes, antecipando fins de semana e feriados.',run:function(){closeModal();openAgendaContas();}},
+   {t:'Novo pagamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof openDay==='function'){openDay(ds);setTimeout(function(){if(typeof agForm==='function')agForm();},300);}}},
    {t:'Cobrança de vencidos',diz:'Abri a Cobrança de vencidos para você marcar os títulos e eu preparar os envios.',run:function(){closeModal();openCobVenc();}},
    {t:'Aviso de vencimento ao sacado',diz:'Preparei o aviso de vencimento com o PIX da Negocial. Confere e envia por WhatsApp ou e-mail?',run:function(){draftConfirm({
        titulo:'Aviso de vencimento',who:'Betina · Secretaria',wa:true,
-       assunto:'Negocial Fomento — aviso de vencimento',
+       assunto:'Negocial Factoring — aviso de vencimento',
        texto:'Olá! Passando para lembrar do vencimento do seu título junto à Negocial Factoring.\n\nValor: R$ \nVencimento: \n\nPagamento por PIX (CNPJ): 03.391.803/0001-02\n\nQualquer dúvida estamos à disposição. Obrigado!',
        anexo:'(opcional) boleto em PDF'});}},
    {t:'Confirmar operação ao cedente',diz:'Preparei o aviso de crédito ao cedente. Confere e envia?',run:function(){draftConfirm({
        titulo:'Confirmação de operação ao cedente',who:'Betina · Secretaria',wa:true,
-       assunto:'Negocial Fomento — confirmação de operação',
+       assunto:'Negocial Factoring — confirmação de operação',
        texto:'Olá! Confirmamos o processamento do seu borderô na Negocial Factoring. O crédito líquido já foi enviado para a sua conta.\n\nBorderô: \nValor líquido: R$ \n\nObrigado pela parceria!',
        anexo:'(opcional) comprovante / recibo do borderô'});}}
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Conciliação Bancária',diz:'Preparei o e-mail com as cópias para a conciliação bancária. Confere e envia?',run:function(){draftConfirm({
-       titulo:'Conciliação bancária',who:'Ubaldo · Assessoria contábil',
-       assunto:'Negocial Fomento — movimentos para conciliação',
-       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Factoring',
-       anexo:'planilha da Integração contábil (.xlsx)'});}}
+   {t:'Conciliação Bancária',diz:'Escolha o período (um dia, uma semana ou um mês) e eu preparo o e-mail com as cópias para a conciliação. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Conciliação bancária',who:'Ubaldo · Assessoria contábil',periodo:true,
+       assunto:'Negocial Factoring — movimentos para conciliação',
+       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período {periodo} para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Factoring',
+       anexo:'cópias para conciliação (3 arquivos)'});}}
  ]
 };
 function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';
@@ -5283,14 +5362,23 @@ document.getElementById('chatsend').onclick=sendChat;
 document.getElementById('chatinput').addEventListener('keydown',function(e){if(e.key==='Enter')sendChat();});
 
 // ----- Rascunho pronto para o Leo confirmar o envio -----
-var DRAFT={para:'',fone:'',assunto:'',texto:''};
-function draftConfirm(o){DRAFT={para:'',fone:'',assunto:o.assunto||'',texto:o.texto||''};
+var DRAFT={para:'',fone:'',assunto:'',texto:'',textoBase:'',periodo:false};
+function dfFmtData(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return s;var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function dfAtualizaPeriodo(){if(!DRAFT.periodo)return;var de=document.getElementById('dfDe').value,ate=document.getElementById('dfAte').value;
+  var txt=(de&&ate)?(dfFmtData(de)+' a '+dfFmtData(ate)):(de?('a partir de '+dfFmtData(de)):'(escolha o período)');
+  document.getElementById('dfTexto').value=(DRAFT.textoBase||'').replace('{periodo}',txt);}
+function draftConfirm(o){DRAFT={para:'',fone:'',assunto:o.assunto||'',texto:o.texto||'',textoBase:o.texto||'',periodo:!!o.periodo};
   document.getElementById('dfTitle').textContent=o.titulo||'Mensagem pronta';
   document.getElementById('dfWho').textContent=o.who||'revise e confirme o envio';
   document.getElementById('dfPara').value='';
   document.getElementById('dfAssunto').value=o.assunto||'';
   document.getElementById('dfAssuntoWrap').style.display=o.wa&&o.emailOff?'none':'';
   document.getElementById('dfTexto').value=o.texto||'';
+  var pw=document.getElementById('dfPeriodoWrap');
+  if(o.periodo){pw.style.display='';var t=new Date();var prim=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-01';
+    var hoje=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+    document.getElementById('dfDe').value=prim;document.getElementById('dfAte').value=hoje;dfAtualizaPeriodo();}
+  else{pw.style.display='none';}
   var an=document.getElementById('dfAnexo');
   if(o.anexo){document.getElementById('dfAnexoWrap').style.display='';an.innerHTML='<span class="clip">📎</span> '+esc(o.anexo);}
   else{document.getElementById('dfAnexoWrap').style.display='none';}
@@ -5624,7 +5712,8 @@ function renderDayBody(){
     var cor=o.tag_cor||'#F5C518';
     var tag=o.tag_nome?'<span class="agtag" style="border-color:'+cor+';color:'+cor+'">'+esc(o.tag_nome)+'</span>':'';
     var rec=o.recorrencia&&o.recorrencia!=='N'?'<span class="agrec">↻ '+RECLBL[o.recorrencia]+'</span>':'';
-    var meta=(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+rec+(o.anexo?' <a class="aglink" href="'+esc(o.anexo)+'" target="_blank" rel="noopener">anexo</a>':'');
+    var val=(o.valor!=null?'<span class="mt" style="color:var(--accent);font-weight:700">R$ '+fmtM(o.valor)+'</span>':'');
+    var meta=val+(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+rec+(o.anexo?' <a class="aglink" href="'+esc(o.anexo)+'" target="_blank" rel="noopener">anexo</a>':'');
     if(o.tipo==='P'){
       var done=o.concluido===true;
       return '<div class="item'+(done?' done':'')+'" data-i="'+i+'"><span class="chk pay'+(done?' done':'')+'" style="border-color:'+cor+(done?';background:'+cor:'')+'" data-tic="'+i+'"></span>'+
@@ -5649,6 +5738,7 @@ function agForm(idx){
    '<div class="agfield"><label>Assunto</label><input id="agAssunto" value="'+(o?esc(o.assunto):'')+'" placeholder="ex.: Vencimento lote Saniprag"></div>'+
    '<div class="agrow"><div class="agfield"><label>Data</label><input type="date" id="agData" value="'+(o?o.dt_nominal:agDay)+'"></div>'+
      '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+(o&&o.hora?o.hora:'')+'"></div></div>'+
+   '<div class="agfield"><label>Valor (opcional)</label><input id="agValor" value="'+(o&&o.valor!=null?fmtM(o.valor):'')+'" placeholder="ex.: 1.500,00"></div>'+
    '<div class="agrow"><div class="agfield"><label>Repetir</label><select id="agRec">'+
      Object.keys(RECLBL).map(function(k){return '<option value="'+k+'"'+sel(rec,k)+'>'+RECLBL[k]+'</option>';}).join('')+'</select></div>'+
      '<div class="agfield"><label>Se cair no fim de semana</label><select id="agFds">'+
@@ -5682,10 +5772,12 @@ function agUploadAnexo(file){
 }
 function agSalvar(id){
   var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return;}
+  var vraw=(document.getElementById('agValor')?document.getElementById('agValor').value:'').trim();
   var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:document.getElementById('agData').value,
     hora:document.getElementById('agHora').value||null,recorrencia:document.getElementById('agRec').value,
     fim_semana:document.getElementById('agFds').value||null,tag_id:document.getElementById('agTag').value||null,
-    anexo:document.getElementById('agAnexo').value.trim()||null,empresa_id:(window._agTipo==='P'?currentEmp:null)};
+    anexo:document.getElementById('agAnexo').value.trim()||null,empresa_id:(window._agTipo==='P'?currentEmp:null),
+    valor:vraw?vraw.replace(/\./g,'').replace(',','.'):null};
   var isEdit=id&&id!=='null';
   toast(isEdit?'Salvando…':'Lançando…');
   apiPatch(isEdit?'/api/agenda/'+id:'/api/agenda',body,isEdit?'PATCH':'POST').then(function(r){

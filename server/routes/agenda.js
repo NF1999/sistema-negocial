@@ -125,6 +125,7 @@ router.get('/', async (req, res) => {
           dt: dt, dt_nominal: ymd(nominal), recorrencia: it.recorrencia, fim_semana: it.fim_semana,
           tag_id: it.tag_id, tag_nome: it.tag_nome, tag_cor: it.tag_cor || '#F5C518', tag_escopo: it.tag_escopo,
           anexo: it.anexo || null, empresa_id: it.empresa_id, criado_por: it.criado_por,
+          valor: (it.valor != null ? Number(it.valor) : null), conta_id: it.conta_id || null,
           concluido: it.tipo === 'P' ? feitos.has(it.id + '|' + dt) : null
         });
       }
@@ -184,10 +185,12 @@ router.post('/', exigeLogin, async (req, res) => {
     const tagId = req.body.tag_id ? Number(req.body.tag_id) : null;
     const anexo = req.body.anexo ? String(req.body.anexo).slice(0, 500) : null;
     const emp = req.body.empresa_id ? Number(req.body.empresa_id) : null;
+    const valorN = (req.body.valor === '' || req.body.valor == null) ? null : Number(req.body.valor);
+    const valor = (valorN != null && !isNaN(valorN)) ? valorN : null;
     const r = (await query(
-      `insert into agenda_item (tipo,assunto,dt_base,hora,recorrencia,fim_semana,tag_id,anexo,empresa_id,criado_por)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-      [tipo, assunto, dt, hora, rec, fds, tagId, anexo, emp, (req.user && req.user.nome) || null])).rows[0];
+      `insert into agenda_item (tipo,assunto,dt_base,hora,recorrencia,fim_semana,tag_id,anexo,empresa_id,criado_por,valor)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      [tipo, assunto, dt, hora, rec, fds, tagId, anexo, emp, (req.user && req.user.nome) || null, valor])).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -207,6 +210,7 @@ router.patch('/:id', exigeLogin, async (req, res) => {
     if (req.body.tag_id !== undefined) campo('tag_id', req.body.tag_id ? Number(req.body.tag_id) : null);
     if (req.body.anexo !== undefined) campo('anexo', req.body.anexo ? String(req.body.anexo).slice(0, 500) : null);
     if (req.body.empresa_id !== undefined) campo('empresa_id', req.body.empresa_id ? Number(req.body.empresa_id) : null);
+    if (req.body.valor !== undefined) { const v = (req.body.valor === '' || req.body.valor == null) ? null : Number(req.body.valor); campo('valor', (v != null && !isNaN(v)) ? v : null); }
     if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
     vals.push(id);
     await query(`update agenda_item set ${sets.join(',')} where id=$${vals.length}`, vals);
@@ -235,6 +239,92 @@ router.delete('/:id', exigeLogin, async (req, res) => {
     await query(`update agenda_item set ativo=false where id=$1`, [Number(req.params.id)]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Contas recorrentes + preenchimento anual da agenda (Betina) =====
+function lastDay(ano, mes) { return new Date(Date.UTC(ano, mes, 0)).getUTCDate(); } // mes 1..12
+function mkDate(ano, mes, dia) { return new Date(Date.UTC(ano, mes - 1, Math.min(dia, lastDay(ano, mes)))); }
+function ehFimDeSemana(d) { const w = d.getUTCDay(); return w === 0 || w === 6; }
+function ehUtil(d, fer) { return !ehFimDeSemana(d) && !fer.has(ymd(d)); }
+function antecipaUtil(d, fer) { let x = new Date(d), g = 0; while (!ehUtil(x, fer) && g++ < 90) x = addDays(x, -1); return x; }
+function nDiasUteisApos(d, n, fer) { let x = new Date(d), c = 0, g = 0; while (c < n && g++ < 180) { x = addDays(x, 1); if (ehUtil(x, fer)) c++; } return x; }
+
+router.get('/contas', exigeLogin, async (req, res) => {
+  try { const rows = (await query(`select * from conta_recorrente order by ordem, id`)).rows; res.json({ contas: rows }); }
+  catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+router.post('/contas', exigeLogin, async (req, res) => {
+  try {
+    const nome = String(req.body.nome || '').trim(); if (!nome) return res.status(400).json({ error: 'Informe o nome' });
+    const regra = ['dia', 'ultimo_util', 'iof'].includes(req.body.regra) ? req.body.regra : 'dia';
+    const dia = regra === 'dia' ? Math.min(31, Math.max(1, Number(req.body.dia) || 1)) : null;
+    const vp = (req.body.valor_padrao === '' || req.body.valor_padrao == null) ? null : Number(req.body.valor_padrao);
+    const r = (await query(`insert into conta_recorrente (nome,regra,dia,pessoal,valor_padrao,ordem) values ($1,$2,$3,$4,$5,$6) returning id`,
+      [nome, regra, dia, !!req.body.pessoal, (vp != null && !isNaN(vp)) ? vp : null, Number(req.body.ordem) || 999])).rows[0];
+    res.json({ ok: true, id: r.id });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+router.patch('/contas/:id', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id); const sets = [], vals = [];
+    const c = (k, v) => { vals.push(v); sets.push(k + '=$' + vals.length); };
+    if (req.body.nome != null) c('nome', String(req.body.nome).trim());
+    if (req.body.regra != null) c('regra', ['dia', 'ultimo_util', 'iof'].includes(req.body.regra) ? req.body.regra : 'dia');
+    if (req.body.dia !== undefined) c('dia', req.body.dia ? Math.min(31, Math.max(1, Number(req.body.dia))) : null);
+    if (req.body.pessoal !== undefined) c('pessoal', !!req.body.pessoal);
+    if (req.body.valor_padrao !== undefined) { const v = (req.body.valor_padrao === '' || req.body.valor_padrao == null) ? null : Number(req.body.valor_padrao); c('valor_padrao', (v != null && !isNaN(v)) ? v : null); }
+    if (req.body.ativo !== undefined) c('ativo', !!req.body.ativo);
+    if (req.body.ordem !== undefined) c('ordem', Number(req.body.ordem) || 0);
+    if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
+    vals.push(id); await query(`update conta_recorrente set ${sets.join(',')} where id=$${vals.length}`, vals);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+router.delete('/contas/:id', exigeLogin, async (req, res) => {
+  try { await query(`delete from conta_recorrente where id=$1`, [Number(req.params.id)]); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /api/agenda/gerar-ano { ano, meses?:[1..12] } -> materializa os pagamentos recorrentes do ano
+router.post('/gerar-ano', exigeLogin, async (req, res) => {
+  try {
+    const ano = Number(req.body.ano); if (!ano || ano < 2020 || ano > 2100) return res.status(400).json({ error: 'Ano inválido' });
+    const meses = (Array.isArray(req.body.meses) && req.body.meses.length)
+      ? req.body.meses.map(Number).filter(m => m >= 1 && m <= 12) : [1,2,3,4,5,6,7,8,9,10,11,12];
+    const fer = new Set((await query(`select to_char(data,'YYYY-MM-DD') as d from feriado where extract(year from data) in ($1,$2)`, [ano, ano + 1])).rows.map(r => r.d));
+    const tagRows = (await query(`select id,nome from agenda_tag where nome in ('Pagamentos','Joel (pessoal)')`)).rows;
+    const tagPag = (tagRows.find(t => t.nome === 'Pagamentos') || {}).id || null;
+    const tagJoel = (tagRows.find(t => t.nome === 'Joel (pessoal)') || {}).id || null;
+    const contas = (await query(`select * from conta_recorrente where ativo=true order by ordem, id`)).rows;
+    const existentes = new Set((await query(
+      `select assunto, to_char(date_trunc('month',dt_base),'YYYY-MM') as ym from agenda_item
+        where ativo=true and extract(year from dt_base) in ($1,$2)`, [ano, ano + 1])).rows.map(r => r.assunto + '|' + r.ym));
+    let inseridos = 0, pulados = 0;
+    const lancar = async (nome, due, conta) => {
+      const ym = ymd(due).slice(0, 7);
+      if (existentes.has(nome + '|' + ym)) { pulados++; return; }
+      await query(`insert into agenda_item (tipo,assunto,dt_base,recorrencia,tag_id,empresa_id,criado_por,valor,conta_id)
+                   values ('P',$1,$2,'N',$3,null,'Betina',$4,$5)`,
+        [nome, ymd(due), conta.pessoal ? tagJoel : tagPag, conta.valor_padrao != null ? conta.valor_padrao : null, conta.id]);
+      existentes.add(nome + '|' + ym); inseridos++;
+    };
+    for (const mes of meses) {
+      for (const c of contas) {
+        if (c.regra === 'dia') {
+          await lancar(c.nome, antecipaUtil(mkDate(ano, mes, c.dia || 1), fer), c);
+        } else if (c.regra === 'ultimo_util') {
+          await lancar(c.nome, antecipaUtil(mkDate(ano, mes, lastDay(ano, mes)), fer), c);
+        } else if (c.regra === 'iof') {
+          const fechamentos = [10, 20, lastDay(ano, mes)];
+          const rotulos = ['1º decêndio', '2º decêndio', '3º decêndio'];
+          for (let i = 0; i < 3; i++) {
+            await lancar(c.nome + ' — ' + rotulos[i], nDiasUteisApos(mkDate(ano, mes, fechamentos[i]), 3, fer), c);
+          }
+        }
+      }
+    }
+    res.json({ ok: true, ano, meses, inseridos, pulados });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
 module.exports = router;
