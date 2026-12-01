@@ -4963,7 +4963,7 @@ var LAUNCH=[
 ];
 var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.id='launch_'+L[1];b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';
-  b.onclick=function(ev){if(L[1]==='whatsappModal')waToggle();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')tbMail(ev);else openModal(L[1]);};apl.appendChild(b);});
+  b.onclick=function(ev){if(L[1]==='whatsappModal')waWeb();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')tbMail(ev);else openModal(L[1]);};apl.appendChild(b);});
 // ----- Drive: abre as pastas reais quando conectado -----
 function driveOpen(){openModal('driveModal');var box=document.querySelector('#driveModal .folders');var note=document.querySelector('#driveModal .note');
   fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
@@ -4981,6 +4981,10 @@ function waMin(){var m=document.getElementById('whatsappModal');var sh=m.querySe
   m.classList.add('min');waMinimized=true;}
 function waToggle(){var m=document.getElementById('whatsappModal');if(waMinimized){waOpen();}else if(m.classList.contains('open')&&!m.classList.contains('min')){waMin();}else{waOpen();}}
 function waClose(){var m=document.getElementById('whatsappModal');m.classList.remove('open','min','panelmode');var sh=m.querySelector('.sheet');sh.style.transform='';sh.style.opacity='';waMinimized=false;}
+// Abre o WhatsApp Web (o Leo pediu: clicar no ícone abre o WhatsApp Web).
+function waWeb(){window.open('https://web.whatsapp.com/','_blank');}
+// Abre o WhatsApp Web já no contato e com a mensagem pronta (anexo é anexado à mão).
+function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.length<=11)f='55'+f;var u=f?('https://web.whatsapp.com/send?phone='+f+(texto?'&text='+encodeURIComponent(texto):'')):'https://web.whatsapp.com/';window.open(u,'_blank');}
 // ===== Cliente de e-mail embutido (IMAP/SMTP) =====
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
