@@ -1477,7 +1477,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div class="pf"><label>CNPJ</label><input id="pCnpj" placeholder="(deixe vazio se não tiver)"></div>
           <div class="pf full"><label>Endereço</label><input id="pEndereco"></div>
           <div class="pf"><label>Bairro</label><input id="pBairro"></div>
-          <div class="pf"><label>CEP</label><input id="pCep"></div>
+          <div class="pf"><label>CEP</label><input id="pCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value)"></div>
           <div class="pf"><label>Cidade</label><input id="pCidade"></div>
           <div class="pf"><label>UF</label><input id="pUf" maxlength="2"></div>
           <div class="pf"><label>Telefone</label><input id="pTelefone" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
@@ -1961,7 +1961,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Celular</label><input id="caCel" inputmode="numeric" placeholder="(00) 00000-0000" oninput="this.value=foneFmt(this.value)"></div>
       <div class="field"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
       <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
-      <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" maxlength="9" placeholder="00000-000"></div>
+      <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value)"></div>
       <div class="field"><label>Cidade</label><input id="caCidade"></div>
       <div class="field"><label>UF</label><input id="caUf" maxlength="2" style="text-transform:uppercase"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
@@ -4642,6 +4642,11 @@ function foneFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,11);if(!x)retu
   if(r.length<=4)return dd+r;
   if(r.length<=8)return dd+r.slice(0,r.length-4)+'-'+r.slice(-4);
   return dd+r.slice(0,5)+'-'+r.slice(5);}
+// ---- máscara de CEP: XX.XXX-XXX (só visual; guarda/envia 8 dígitos) ----
+function cepFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,8);if(!x)return '';
+  if(x.length<=2)return x;
+  if(x.length<=5)return x.slice(0,2)+'.'+x.slice(2);
+  return x.slice(0,2)+'.'+x.slice(2,5)+'-'+x.slice(5);}
 // ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
 function moneyToNum(s){if(s==null)return null;if(typeof s==='number')return isNaN(s)?null:s;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'');
   // Formato BR ("1.500,00"): ponto = milhar, vírgula = decimal. Sem vírgula (ex.: "50000.00" vindo do banco): ponto = decimal.
@@ -4679,7 +4684,7 @@ function cadEditar(id){
     caPickLoad('resp',p.resp_financeiro_id,p.resp_financeiro_link_nome,p.resp_financeiro_link_doc);caPickLoad('fiador',p.fiador_id,p.fiador_link_nome,p.fiador_link_doc);
     ['caTel','caCel'].forEach(function(id){var e=document.getElementById(id);if(e)e.value=foneFmt(e.value);});
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
-    cadSet('caCep',p.cep);cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
+    cadSet('caCep',cepFmt(p.cep));cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
     document.getElementById('caContratoBtn').style.display=p.eh_cedente?'':'none';
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
@@ -4808,7 +4813,6 @@ function cadSalvar(){
     obs:document.getElementById('caObs').value};
   Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
-  if(body.eh_cedente&&!body.resp_financeiro_id){toast('Vincule o responsável financeiro (pessoa cadastrada) — é obrigatório para o contrato do cedente');var rn=document.getElementById('caRespBusca');if(rn)rn.focus();return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
 }
@@ -4822,7 +4826,7 @@ function caBuscarCnpj(){
     document.getElementById('caPF').value='false';
     var set=function(id,v){var el=document.getElementById(id);if(el&&v)el.value=v;};
     set('caDoc',d.cnpj);set('caNome',d.nome);set('caFant',d.nome_fantasia);set('caEmail',d.email);set('caTel',d.telefone);set('caEndereco',d.endereco);
-    set('caCep',d.cep);set('caCidade',d.cidade);set('caUf',d.uf);
+    set('caCep',cepFmt(d.cep));set('caCidade',d.cidade);set('caUf',d.uf);
     msg.style.color='';msg.textContent='Preenchido pela Receita'+(d.situacao?(' · situação: '+d.situacao):'')+'. Confira antes de salvar.';
     toast('Dados puxados da Receita');
   }).catch(function(e){msg.style.color='#e8a0a0';msg.textContent='Falha ao consultar: '+e.message;});
@@ -5440,11 +5444,11 @@ function openParametros(){document.querySelectorAll('.screen').forEach(function(
 function paramTab(i){PARAM.cur=i;var e=PARAM.emp[i];if(!e)return;
   document.querySelectorAll('#pTabs .ptab').forEach(function(b){b.classList.toggle('on',+b.dataset.i===i);});
   var set=function(id,v){document.getElementById(id).value=v==null?'':v;};
-  set('pRazao',e.razao_social);set('pFantasia',e.nome_fantasia);set('pCnpj',e.cnpj);set('pEndereco',e.endereco);set('pBairro',e.bairro);set('pCep',e.cep);set('pCidade',e.cidade);set('pUf',e.uf);set('pTelefone',e.telefone);set('pEmail',e.email);set('pPix',e.pix_chave);
+  set('pRazao',e.razao_social);set('pFantasia',e.nome_fantasia);set('pCnpj',e.cnpj);set('pEndereco',e.endereco);set('pBairro',e.bairro);set('pCep',cepFmt(e.cep));set('pCidade',e.cidade);set('pUf',e.uf);set('pTelefone',e.telefone);set('pEmail',e.email);set('pPix',e.pix_chave);
   var _pt=document.getElementById('pTelefone');if(_pt)_pt.value=foneFmt(_pt.value);}
 function salvarParametros(){var e=PARAM.emp[PARAM.cur];if(!e)return;
   var val=function(id){return document.getElementById(id).value.trim();};
-  var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:val('pEndereco'),bairro:val('pBairro'),cep:val('pCep'),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
+  var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:val('pEndereco'),bairro:val('pBairro'),cep:(val('pCep')||'').replace(/\D/g,'').slice(0,8),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
   toast('Salvando…');
   apiPatch('/api/config/empresas/'+e.id,body,'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Parâmetros salvos');Object.assign(e,body);}).catch(function(err){toast('Falha: '+err.message);});}
 // ===== UTILITÁRIOS: Taxas e coeficientes =====
@@ -5722,8 +5726,7 @@ var COLAB_ACOES={
  ],
  betina:[
    {t:'Emitir notas fiscais',diz:'Abri a emissão de NF. Escolha o período — eu trago todas as operações da Negocial já marcadas, com o cliente e as taxas do borderô, e você tira da lista o que não quiser.',run:function(){closeModal();openNFLote();}},
-   {t:'Preencher agenda do ano',diz:'Abri a Agenda de pagamentos. Escolha o ano e clique em "Preencher o ano" — eu lanço todas as contas recorrentes, antecipando fins de semana e feriados.',run:function(){closeModal();openAgendaContas();}},
-   {t:'Novo pagamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof openDay==='function'){openDay(ds);setTimeout(function(){if(typeof agForm==='function')agForm();},300);}}},
+   {t:'Novo lançamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof openDay==='function'){openDay(ds);setTimeout(function(){if(typeof agForm==='function')agForm();},300);}}},
    {t:'Cobrança de vencidos',diz:'Abri a Cobrança de vencidos para você marcar os títulos e eu preparar os envios.',run:function(){closeModal();openCobVenc();}},
    {t:'Aviso de vencimento ao sacado',diz:'Preparei o aviso de vencimento com o PIX da Negocial. Confere e envia por WhatsApp ou e-mail?',run:function(){draftConfirm({
        titulo:'Aviso de vencimento',who:'Betina · Secretaria',wa:true,
