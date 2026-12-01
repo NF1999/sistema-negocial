@@ -36,6 +36,32 @@ router.put('/empresas/:id', exigeLogin, exigeDiretoria, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// ===== Taxas e coeficientes: padrões por tipo de documento =====
+// (a taxa por cedente fica no cadastro; aqui é o padrão de cada tipo)
+router.get('/tipos', exigeLogin, async (req, res) => {
+  try {
+    const rows = (await query(
+      `select id, descricao, coalesce(taxa,0) as taxa, coalesce(emitir_boleto,false) as emitir_boleto, coalesce(qtd_dias,0) as qtd_dias
+         from tipo_documento order by id`)).rows;
+    res.json({ tipos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.put('/tipos/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const sets = [], vals = [];
+    if (req.body.descricao !== undefined) { vals.push(String(req.body.descricao).trim()); sets.push(`descricao=$${vals.length}`); }
+    if (req.body.taxa !== undefined) { vals.push(Math.max(0, Number(req.body.taxa) || 0)); sets.push(`taxa=$${vals.length}`); }
+    if (req.body.emitir_boleto !== undefined) { vals.push(!!req.body.emitir_boleto); sets.push(`emitir_boleto=$${vals.length}`); }
+    if (req.body.qtd_dias !== undefined) { vals.push(Math.max(0, parseInt(req.body.qtd_dias, 10) || 0)); sets.push(`qtd_dias=$${vals.length}`); }
+    if (!sets.length) return res.status(400).json({ error: 'Nada para salvar' });
+    vals.push(id);
+    const r = (await query(`update tipo_documento set ${sets.join(', ')} where id=$${vals.length} returning id`, vals)).rows[0];
+    if (!r) return res.status(404).json({ error: 'Tipo não encontrado' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // ===== Usuários e permissões (só Diretoria) =====
 const auth = require('../auth');
 
