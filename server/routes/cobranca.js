@@ -33,7 +33,7 @@ function dadosBoleto(cfg, t) {
     nosso_numero_raw: nn, nosso_numero_dv: dv,
     linha_digitavel: calc ? calc.linhaDigitavel : '', codigo_barras: calc ? calc.codigoBarras : '',
     pagador: { nome: t.sacado || '', doc: t.sacado_doc || '', endereco: t.sacado_endereco || '' },
-    sacador: t.cedente || ''
+    sacador: { nome: t.cedente || '', doc: t.cedente_doc || '' }
   };
 }
 
@@ -84,7 +84,7 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               t.nosso_numero, td.descricao as tipo_doc,
               s.nome as sacado, s.cpf_cnpj as sacado_doc,
-              ced.nome as cedente, b.id as bordero_id, b.numero as bordero_numero
+              ced.nome as cedente, ced.cpf_cnpj as cedente_doc, b.id as bordero_id, b.numero as bordero_numero
          from titulo t
          join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
@@ -113,7 +113,7 @@ router.post('/boletos/emitir', exigeLogin, async (req, res) => {
         `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero,
                 coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
                 s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco,
-                ced.nome as cedente
+                ced.nome as cedente, ced.cpf_cnpj as cedente_doc
            from titulo t join bordero b on b.id=t.bordero_id
            left join pessoa s on s.id=t.sacado_id
            left join pessoa ced on ced.id=b.cedente_id
@@ -142,7 +142,7 @@ router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero, t.banco_id,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               b.empresa_id, s.nome as sacado, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco,
-              ced.nome as cedente
+              ced.nome as cedente, ced.cpf_cnpj as cedente_doc
          from titulo t join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
          left join pessoa ced on ced.id=b.cedente_id

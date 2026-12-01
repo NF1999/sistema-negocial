@@ -1959,7 +1959,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Juros (%)</label><input id="caJuros" type="number" step="0.01"></div>
       <div class="field"><label>Prorrogação (%)</label><input id="caProrroga" type="number" step="0.01"></div>
       <div class="field"><label>Float padrão (dias)</label><input id="caFloat" type="number" step="1"></div>
-      <div class="field"><label>Despesa/título (R$)</label><input id="caDespesa" type="text" inputmode="decimal"></div>
       <div class="field" style="grid-column:span 2"><label>PDF do borderô</label><div style="padding-top:6px"><label class="ck"><input type="checkbox" id="caTaxasPdf"> Mostrar as taxas (deságio e ad valorem) no PDF deste cedente</label></div></div>
       <div class="cadsep" style="grid-column:span 2">Taxas por tipo de documento <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">(duplicata, cheque etc. — deixe em branco para usar a taxa padrão acima)</span></div>
       <div style="grid-column:span 2;overflow:auto"><table id="caTtTable" style="width:100%;border-collapse:collapse;font-size:12px">
@@ -4395,13 +4394,24 @@ function boletoAbrir(boletos,conta){
   var agCod=ag+' / '+(conta.cedente||'');
   var benef=conta.beneficiario.nome+'   CNPJ: '+conta.beneficiario.cnpj;
   var instr=(conta.mensagens||[]).map(function(x){return esc(x);}).join('<br>');
+  function sacadorTxt(b){var s=b.sacador||{};var n=(typeof s==='string')?s:(s.nome||'');var dc=(typeof s==='object'&&s.doc)?s.doc:'';return esc(n)+(dc?'   CNPJ: '+esc(dc):'');}
   var fichas=boletos.map(function(b){
     var barras=i2of5svg(b.codigo_barras||'');
-    return '<div class="bol">'+
+    var sac=sacadorTxt(b);
+    // Canhoto: Recibo do Sacado (linha de recorte abaixo)
+    var recibo='<div class="bol recibo">'+
+      '<div class="lead"><div class="bk">BRADESCO <b>'+bancoLinha+'</b></div><div class="ld" style="font-size:12px">Recibo do Sacado</div></div>'+
+      '<table class="bt">'+
+      '<tr><td class="l" style="width:72%">Beneficiário (Cedente)<br><b>'+esc(benef)+'</b></td><td class="l">Vencimento<br><b class="big">'+d(b.vencimento)+'</b></td></tr>'+
+      '<tr><td class="l">Nº documento<br><b>'+esc(b.numero_doc||'')+'</b> &nbsp; · &nbsp; Nosso número<br><b>'+esc(b.nosso_numero||'')+'</b></td><td class="l">(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b></td></tr>'+
+      '<tr><td class="l">Sacado<br><b>'+esc(b.pagador.nome||'')+'</b>'+(b.pagador.doc?'   CPF/CNPJ: '+esc(b.pagador.doc):'')+'</td><td class="l">Sacador / Avalista<br><b>'+sac+'</b></td></tr>'+
+      '</table></div>'+
+      '<div class="cut"><span>✂ recorte aqui</span></div>';
+    var ficha='<div class="bol">'+
       '<div class="lead"><div class="bk">BRADESCO <b>'+bancoLinha+'</b></div><div class="ld">'+esc(b.linha_digitavel||'')+'</div></div>'+
       '<table class="bt">'+
       '<tr><td class="l" style="width:72%">Local de pagamento<br><b>'+esc(conta.local_pagamento||'Pagável em qualquer banco')+'</b></td><td class="l">Vencimento<br><b class="big">'+d(b.vencimento)+'</b></td></tr>'+
-      '<tr><td class="l">Beneficiário<br><b>'+esc(benef)+'</b></td><td class="l">Agência / Código beneficiário<br><b>'+esc(agCod)+'</b></td></tr>'+
+      '<tr><td class="l">Beneficiário (Cedente)<br><b>'+esc(benef)+'</b></td><td class="l">Agência / Código beneficiário<br><b>'+esc(agCod)+'</b></td></tr>'+
       '<tr>'+
         '<td class="l"><table class="sub"><tr>'+
           '<td>Data documento<br><b>'+d(new Date().toISOString())+'</b></td>'+
@@ -4418,15 +4428,17 @@ function boletoAbrir(boletos,conta){
         '</tr></table></td>'+
         '<td class="l">(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b></td>'+
       '</tr>'+
-      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instr+'<br><br>Juros: '+m(conta.juros_mes)+'% ao mês · Multa: '+m(conta.multa_pct)+'%<br>Sacador/avalista: '+esc(b.sacador||'')+'</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
+      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instr+'<br><br>Juros: '+m(conta.juros_mes)+'% ao mês · Multa: '+m(conta.multa_pct)+'%</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(-) Outras deduções<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(+) Mora / multa<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(+) Outros acréscimos<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(=) Valor cobrado<br>&nbsp;</td></tr>'+
-      '<tr><td class="l" colspan="2">Pagador<br><b>'+esc(b.pagador.nome||'')+'</b>'+(b.pagador.doc?'   CPF/CNPJ: '+esc(b.pagador.doc):'')+'<br>'+esc(b.pagador.endereco||'')+'</td></tr>'+
+      '<tr><td class="l" colspan="2">Sacado (Pagador)<br><b>'+esc(b.pagador.nome||'')+'</b>'+(b.pagador.doc?'   CPF/CNPJ: '+esc(b.pagador.doc):'')+'<br>'+esc(b.pagador.endereco||'')+'</td></tr>'+
+      '<tr><td class="l" colspan="2">Sacador / Avalista<br><b>'+sac+'</b></td></tr>'+
       '</table>'+
       '<div class="barras">'+barras+'</div>'+
     '</div>';
+    return '<div class="grp">'+recibo+ficha+'</div>';
   }).join('');
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Boleto'+(boletos.length>1?'s ('+boletos.length+')':'')+'</title><style>'+
     '@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}'+
@@ -4440,6 +4452,11 @@ function boletoAbrir(boletos,conta){
     '.bt td.l b{color:#000;font-size:12px}.bt td.l b.big{font-size:14px}'+
     'table.sub{width:100%;border-collapse:collapse}table.sub td{border-left:1px solid #000;padding:0 6px;font-size:10px;color:#333}table.sub tr td:first-child{border-left:0;padding-left:0}'+
     '.barras{padding:10px 10px 4px}'+
+    '.grp{page-break-inside:avoid;margin:0 auto 10mm;max-width:186mm}'+
+    '.grp .bol{margin:0 auto}'+
+    '.recibo{border-bottom:1px solid #000}'+
+    '.cut{border-top:1px dashed #666;text-align:right;font-size:9px;color:#777;margin:0 auto 4px;max-width:186mm;line-height:1}'+
+    '.cut span{background:#fff;padding:0 6px;position:relative;top:-6px}'+
     '.btn{display:block;width:280px;margin:14px auto 20px;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
     '@media print{.btn{display:none}}</style></head><body>'+
     fichas+
@@ -4580,13 +4597,13 @@ function cadEditar(id){
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
     document.getElementById('caInativo').checked=!!p.inativo;
     cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
-    cadSet('caFloat',p.float_padrao);document.getElementById('caDespesa').value=moneyFmt(p.taxa_despesa);
+    cadSet('caFloat',p.float_padrao);
     document.getElementById('caTaxasPdf').checked=!!p.mostra_taxas_pdf;
     document.getElementById('caLimite').value=moneyFmt(p.limite);document.getElementById('caLimiteSac').value=moneyFmt(p.limite_sacado);
     cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
     var ttm={};(d.taxas_tipo||[]).forEach(function(x){ttm[x.tipo_doc_id]=x;});caTtRender(ttm);
-    ['caDespesa','caLimite','caLimiteSac'].forEach(bindMoney);
+    ['caLimite','caLimiteSac'].forEach(bindMoney);
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
     openModal('cadModal');
   }).catch(function(e){toast('Falha: '+e.message);});
@@ -4635,11 +4652,11 @@ function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caDespesa','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
-  caTtRender({});['caDespesa','caLimite','caLimiteSac'].forEach(bindMoney);
+  caTtRender({});['caLimite','caLimiteSac'].forEach(bindMoney);
   renderCaPortal(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
@@ -4657,7 +4674,7 @@ function cadSalvar(){
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
-    float_padrao:cadNum('caFloat'),taxa_despesa:cadMoney('caDespesa'),mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
+    float_padrao:cadNum('caFloat'),taxa_despesa:0,mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
     limite:cadMoney('caLimite'),limite_sacado:cadMoney('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
     taxas_tipo:caTtCollect(),
     obs:document.getElementById('caObs').value};
