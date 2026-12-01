@@ -333,4 +333,129 @@ router.get('/backup', exigeLogin, exigeDiretoria, async (req, res) => {
   }
 });
 
+// ===== Avalistas e sócios: lista de cadastro (vínculos fiador/sócio -> cedente) =====
+router.get('/avalistas', exigeLogin, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const args = [];
+    let filtro = '';
+    if (q) { args.push('%' + q + '%'); filtro = ` and (p.nome ilike $1 or p.cpf_cnpj ilike $1 or c.nome ilike $1)`; }
+    const rows = (await query(
+      `select coalesce(nullif(f.tipo_fiador,''), nullif(f.tipo_responsavel,'')) as tipo,
+              f.qtd_cota, f.valor_cota,
+              p.nome as nome, p.cpf_cnpj as cpf, coalesce(nullif(p.telefone,''), p.celular) as tel,
+              p.pessoa_fisica, c.nome as cedente
+         from fiador f
+         join pessoa p on p.id = f.fiador_id
+         left join pessoa c on c.id = f.cedente_id
+        where true ${filtro}
+        order by p.nome, c.nome`, args)).rows;
+    res.json({ avalistas: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Integração contábil: exportação de lançamentos em .xlsx para conciliação =====
+const ExcelJS = require('exceljs');
+function periodo(req) {
+  const hoje = new Date();
+  const prim = new Date(hoje.getFullYear(), hoje.getMonth(), 1).toISOString().slice(0, 10);
+  const ult = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).toISOString().slice(0, 10);
+  const de = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : prim;
+  const ate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : ult;
+  let empFiltro = '', emp = String(req.query.empresa || '').toLowerCase();
+  if (emp === 'negocial') empFiltro = ' and e.oficial = true';
+  else if (emp === 'nf') empFiltro = ' and e.oficial = false';
+  return { de, ate, empFiltro, emp };
+}
+router.get('/contabil', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const { de, ate, empFiltro, emp } = periodo(req);
+    const ops = (await query(
+      `select b.dt_movimentacao as data, b.numero, e.nome_fantasia as empresa, ced.nome as cedente, ced.cpf_cnpj as cpf,
+              b.valor_titulos, b.valor_liquido, b.valor_comissao, b.valor_f_compra, b.valor_iof,
+              b.perc_iof_adicional, b.valor_iss, b.valor_pis, b.valor_cofins, b.valor_csll, b.valor_irenda,
+              b.valor_despesa, b.valor_recompra, b.valor_pendencias
+         from bordero b join empresa e on e.id = b.empresa_id
+         left join pessoa ced on ced.id = b.cedente_id
+        where b.simulacao is not true and b.dt_movimentacao::date between $1 and $2 ${empFiltro}
+        order by b.dt_movimentacao, b.numero`, [de, ate])).rows;
+    const liq = (await query(
+      `select bt.dt_baixa as data, b.numero as bordero, e.nome_fantasia as empresa,
+              ced.nome as cedente, sac.nome as sacado, t.numero_doc as titulo,
+              bt.valor, bt.principal, bt.juros, bt.multa, bt.origem, bt.pagante
+         from baixa_titulo bt
+         join titulo t on t.id = bt.titulo_id
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa ced on ced.id = b.cedente_id
+         left join pessoa sac on sac.id = t.sacado_id
+        where bt.estornado = false and bt.dt_baixa::date between $1 and $2 ${empFiltro}
+        order by bt.dt_baixa, b.numero`, [de, ate])).rows;
+    const pag = (await query(
+      `select b.dt_pagamento as data, b.numero as bordero, e.nome_fantasia as empresa,
+              ced.nome as cedente, b.valor_pago, b.forma_pagamento
+         from bordero b join empresa e on e.id = b.empresa_id
+         left join pessoa ced on ced.id = b.cedente_id
+        where b.pago = true and b.dt_pagamento is not null and b.dt_pagamento::date between $1 and $2 ${empFiltro}
+        order by b.dt_pagamento, b.numero`, [de, ate])).rows;
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Sistema Negocial';
+    const MOEDA = '#,##0.00';
+    const estiloCab = (ws) => { ws.getRow(1).font = { bold: true }; ws.getRow(1).alignment = { vertical: 'middle' }; };
+    const addSheet = (nome, colunas, dados) => {
+      const ws = wb.addWorksheet(nome);
+      ws.columns = colunas.map(c => ({ header: c.h, key: c.k, width: c.w || 16, style: c.money ? { numFmt: MOEDA } : {} }));
+      dados.forEach(d => ws.addRow(d));
+      estiloCab(ws);
+      ws.views = [{ state: 'frozen', ySplit: 1 }];
+    };
+    const d10 = (v) => v ? new Date(v).toISOString().slice(0, 10) : '';
+
+    addSheet('Operações', [
+      { h: 'Data', k: 'data', w: 12 }, { h: 'Nº borderô', k: 'numero', w: 12 }, { h: 'Empresa', k: 'empresa', w: 12 },
+      { h: 'Cedente', k: 'cedente', w: 30 }, { h: 'CPF/CNPJ', k: 'cpf', w: 18 },
+      { h: 'Valor títulos', k: 'vt', w: 15, money: 1 }, { h: 'Valor líquido', k: 'vl', w: 15, money: 1 },
+      { h: 'Comissão', k: 'com', w: 13, money: 1 }, { h: 'F. compra', k: 'des', w: 13, money: 1 },
+      { h: 'IOF', k: 'iof', w: 12, money: 1 }, { h: '% IOF adic.', k: 'iofa', w: 12 },
+      { h: 'ISS', k: 'iss', w: 11, money: 1 }, { h: 'PIS', k: 'pis', w: 11, money: 1 }, { h: 'COFINS', k: 'cof', w: 11, money: 1 },
+      { h: 'CSLL', k: 'csll', w: 11, money: 1 }, { h: 'IR', k: 'ir', w: 11, money: 1 },
+      { h: 'Despesas', k: 'desp', w: 12, money: 1 }, { h: 'Recompra', k: 'rec', w: 13, money: 1 }, { h: 'Pendências', k: 'pend', w: 13, money: 1 },
+    ], ops.map(o => ({
+      data: d10(o.data), numero: o.numero, empresa: o.empresa, cedente: o.cedente, cpf: o.cpf,
+      vt: +o.valor_titulos || 0, vl: +o.valor_liquido || 0, com: +o.valor_comissao || 0,
+      des: +o.valor_f_compra || 0, iof: +o.valor_iof || 0, iofa: +o.perc_iof_adicional || 0, iss: +o.valor_iss || 0, pis: +o.valor_pis || 0,
+      cof: +o.valor_cofins || 0, csll: +o.valor_csll || 0, ir: +o.valor_irenda || 0,
+      desp: +o.valor_despesa || 0, rec: +o.valor_recompra || 0, pend: +o.valor_pendencias || 0,
+    })));
+
+    addSheet('Liquidações', [
+      { h: 'Data', k: 'data', w: 12 }, { h: 'Nº borderô', k: 'bordero', w: 12 }, { h: 'Empresa', k: 'empresa', w: 12 },
+      { h: 'Cedente', k: 'cedente', w: 28 }, { h: 'Sacado', k: 'sacado', w: 28 }, { h: 'Título', k: 'titulo', w: 14 },
+      { h: 'Valor baixa', k: 'valor', w: 14, money: 1 }, { h: 'Principal', k: 'prin', w: 13, money: 1 },
+      { h: 'Juros', k: 'juros', w: 12, money: 1 }, { h: 'Multa', k: 'multa', w: 12, money: 1 },
+      { h: 'Origem', k: 'origem', w: 14 }, { h: 'Pagante', k: 'pagante', w: 18 },
+    ], liq.map(l => ({
+      data: d10(l.data), bordero: l.bordero, empresa: l.empresa, cedente: l.cedente, sacado: l.sacado, titulo: l.titulo,
+      valor: +l.valor || 0, prin: +l.principal || 0, juros: +l.juros || 0, multa: +l.multa || 0, origem: l.origem, pagante: l.pagante,
+    })));
+
+    addSheet('Pagamentos ao cedente', [
+      { h: 'Data', k: 'data', w: 12 }, { h: 'Nº borderô', k: 'bordero', w: 12 }, { h: 'Empresa', k: 'empresa', w: 12 },
+      { h: 'Cedente', k: 'cedente', w: 30 }, { h: 'Valor pago', k: 'valor', w: 15, money: 1 }, { h: 'Forma', k: 'forma', w: 16 },
+    ], pag.map(p => ({
+      data: d10(p.data), bordero: p.bordero, empresa: p.empresa, cedente: p.cedente, valor: +p.valor_pago || 0, forma: p.forma_pagamento,
+    })));
+
+    const sufixo = emp === 'negocial' ? '-negocial' : emp === 'nf' ? '-nf' : '';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="contabil${sufixo}-${de}_a_${ate}.xlsx"`);
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    if (!res.headersSent) res.status(500).json({ error: String(err.message || err) });
+    else res.end();
+  }
+});
+
 module.exports = router;

@@ -4936,7 +4936,20 @@ function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
 // Abre o Thunderbird do NF3-PC pelo atalho de protocolo registrado no Windows.
 // Shift+clique no ícone abre o cliente embutido (fallback, p/ máquina sem Thunderbird).
-function tbMail(ev){if(ev&&ev.shiftKey){mlOpen();return;}try{window.location.href='negocial-thunderbird:open';}catch(e){mlOpen();}}
+function tbMail(ev){
+  if(ev&&ev.shiftKey){mlOpen();return;}
+  var jaOk=false;try{jaOk=localStorage.getItem('emailThunderbird')==='1';}catch(e){}
+  var abriu=false,marcou=function(){abriu=true;};
+  window.addEventListener('blur',marcou);
+  try{window.location.href='negocial-thunderbird:open';}catch(e){}
+  setTimeout(function(){
+    window.removeEventListener('blur',marcou);
+    if(abriu||document.hidden){try{localStorage.setItem('emailThunderbird','1');}catch(e){}return;}
+    // o protocolo não abriu nada neste computador: cai no cliente embutido
+    mlOpen();
+    if(!jaOk)toast('Thunderbird não está configurado neste computador — abri o e-mail aqui no sistema. (Segure Shift no ícone para usar o modo sistema sempre.)');
+  }, jaOk?2600:1300);
+}
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
 function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
 // ===== UTILITÁRIOS: Parâmetros da empresa =====
