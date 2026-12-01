@@ -259,8 +259,10 @@ router.post('/contas', exigeLogin, async (req, res) => {
     const regra = ['dia', 'ultimo_util', 'iof'].includes(req.body.regra) ? req.body.regra : 'dia';
     const dia = regra === 'dia' ? Math.min(31, Math.max(1, Number(req.body.dia) || 1)) : null;
     const vp = (req.body.valor_padrao === '' || req.body.valor_padrao == null) ? null : Number(req.body.valor_padrao);
-    const r = (await query(`insert into conta_recorrente (nome,regra,dia,pessoal,valor_padrao,ordem) values ($1,$2,$3,$4,$5,$6) returning id`,
-      [nome, regra, dia, !!req.body.pessoal, (vp != null && !isNaN(vp)) ? vp : null, Number(req.body.ordem) || 999])).rows[0];
+    const tagNome = String(req.body.tag_nome || 'Pagamentos').trim() || 'Pagamentos';
+    const tagCor = /^#[0-9a-fA-F]{6}$/.test(req.body.tag_cor || '') ? req.body.tag_cor : '#F5C518';
+    const r = (await query(`insert into conta_recorrente (nome,regra,dia,pessoal,valor_padrao,ordem,tag_nome,tag_cor) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+      [nome, regra, dia, !!req.body.pessoal, (vp != null && !isNaN(vp)) ? vp : null, Number(req.body.ordem) || 999, tagNome, tagCor])).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
@@ -275,6 +277,8 @@ router.patch('/contas/:id', exigeLogin, async (req, res) => {
     if (req.body.valor_padrao !== undefined) { const v = (req.body.valor_padrao === '' || req.body.valor_padrao == null) ? null : Number(req.body.valor_padrao); c('valor_padrao', (v != null && !isNaN(v)) ? v : null); }
     if (req.body.ativo !== undefined) c('ativo', !!req.body.ativo);
     if (req.body.ordem !== undefined) c('ordem', Number(req.body.ordem) || 0);
+    if (req.body.tag_nome !== undefined) c('tag_nome', String(req.body.tag_nome || 'Pagamentos').trim() || 'Pagamentos');
+    if (req.body.tag_cor !== undefined) c('tag_cor', /^#[0-9a-fA-F]{6}$/.test(req.body.tag_cor || '') ? req.body.tag_cor : '#F5C518');
     if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
     vals.push(id); await query(`update conta_recorrente set ${sets.join(',')} where id=$${vals.length}`, vals);
     res.json({ ok: true });
@@ -292,9 +296,18 @@ router.post('/gerar-ano', exigeLogin, async (req, res) => {
     const meses = (Array.isArray(req.body.meses) && req.body.meses.length)
       ? req.body.meses.map(Number).filter(m => m >= 1 && m <= 12) : [1,2,3,4,5,6,7,8,9,10,11,12];
     const fer = new Set((await query(`select to_char(data,'YYYY-MM-DD') as d from feriado where extract(year from data) in ($1,$2)`, [ano, ano + 1])).rows.map(r => r.d));
-    const tagRows = (await query(`select id,nome from agenda_tag where nome in ('Pagamentos','Joel (pessoal)')`)).rows;
-    const tagPag = (tagRows.find(t => t.nome === 'Pagamentos') || {}).id || null;
-    const tagJoel = (tagRows.find(t => t.nome === 'Joel (pessoal)') || {}).id || null;
+    // resolve (acha ou cria) a tag da agenda pela legenda+cor de cada conta
+    const tagCache = {};
+    const resolveTag = async (nome, cor) => {
+      const nm = (nome || 'Pagamentos').trim() || 'Pagamentos';
+      const cr = /^#[0-9a-fA-F]{6}$/.test(cor || '') ? cor : '#F5C518';
+      const key = nm + '|' + cr;
+      if (tagCache[key]) return tagCache[key];
+      let row = (await query(`select id from agenda_tag where nome=$1 limit 1`, [nm])).rows[0];
+      if (row) { await query(`update agenda_tag set cor=$1 where id=$2`, [cr, row.id]); }
+      else { row = (await query(`insert into agenda_tag (nome,cor,escopo) values ($1,$2,'E') returning id`, [nm, cr])).rows[0]; }
+      tagCache[key] = row.id; return row.id;
+    };
     const contas = (await query(`select * from conta_recorrente where ativo=true order by ordem, id`)).rows;
     const existentes = new Set((await query(
       `select assunto, to_char(date_trunc('month',dt_base),'YYYY-MM') as ym from agenda_item
@@ -303,9 +316,10 @@ router.post('/gerar-ano', exigeLogin, async (req, res) => {
     const lancar = async (nome, due, conta) => {
       const ym = ymd(due).slice(0, 7);
       if (existentes.has(nome + '|' + ym)) { pulados++; return; }
+      const tagId = await resolveTag(conta.tag_nome, conta.tag_cor);
       await query(`insert into agenda_item (tipo,assunto,dt_base,recorrencia,tag_id,empresa_id,criado_por,valor,conta_id)
                    values ('P',$1,$2,'N',$3,null,'Betina',$4,$5)`,
-        [nome, ymd(due), conta.pessoal ? tagJoel : tagPag, conta.valor_padrao != null ? conta.valor_padrao : null, conta.id]);
+        [nome, ymd(due), tagId, conta.valor_padrao != null ? conta.valor_padrao : null, conta.id]);
       existentes.add(nome + '|' + ym); inseridos++;
     };
     for (const mes of meses) {

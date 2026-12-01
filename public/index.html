@@ -1231,7 +1231,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <thead><tr>
               <th style="width:34px"><input type="checkbox" id="nfAll" checked onchange="nfToggleAll()"></th>
               <th>Borderô</th><th>Data</th><th>Cliente</th>
-              <th class="num">Valor dos títulos</th><th class="num">Taxas descontadas</th>
+              <th class="num">Valor dos títulos</th>
+              <th class="num">Deságio</th><th class="num">Ad valorem</th><th class="num">Desp. títulos</th>
+              <th class="num">Total taxas</th>
               <th>Nº da NF</th><th style="width:40px"></th>
             </tr></thead>
             <tbody id="nfRows"></tbody>
@@ -1615,10 +1617,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div><label>Quando</label><select id="acRegra" onchange="acRegraCh()"><option value="dia">Dia fixo do mês</option><option value="ultimo_util">Último dia útil do mês</option><option value="iof">IOF (por decêndio)</option></select></div>
           <div id="acDiaWrap"><label>Dia</label><input type="number" id="acDia" style="width:70px" value="5" min="1" max="31"></div>
           <div><label>Valor padrão</label><input id="acValor" style="width:120px" placeholder="opcional"></div>
-          <div><label>Pessoal (Joel)</label><select id="acPessoal"><option value="">Não</option><option value="1">Sim</option></select></div>
-          <button class="mini" style="padding:9px 14px" onclick="acAdd()">Adicionar</button>
+          <div><label>Legenda</label><input id="acTag" style="width:150px" placeholder="ex.: Pagamentos"></div>
+          <div><label>Cor</label><input type="color" id="acCor" value="#F5C518" style="width:48px;height:36px;padding:2px;cursor:pointer"></div>
+          <button class="mini" id="acAddBtn" style="padding:9px 14px" onclick="acSalvarConta()">Adicionar</button>
+          <button class="mini ghost" id="acCancelBtn" style="padding:9px 14px;display:none" onclick="acEditCancelar()">Cancelar</button>
         </div>
-        <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Tipo</th><th style="width:120px"></th></tr></thead><tbody id="acRows"></tbody></table>
+        <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Legenda</th><th style="width:170px"></th></tr></thead><tbody id="acRows"></tbody></table>
       </div>
     </div>
 
@@ -3354,11 +3358,13 @@ function openNFLote(){document.querySelectorAll('.screen').forEach(function(s){s
 }
 function nfLoteBuscar(){
   var de=document.getElementById('nfDe').value,ate=document.getElementById('nfAte').value;
-  var tb=document.getElementById('nfRows');tb.innerHTML='<tr><td colspan="8" class="muted">Carregando…</td></tr>';
+  var tb=document.getElementById('nfRows');tb.innerHTML='<tr><td colspan="11" class="muted">Carregando…</td></tr>';
+  function pct(v){return (Number(v)||0).toFixed(2).replace('.',',')+'%';}
+  function taxaCel(perc,rs){return '<td class="num"><b>'+pct(perc)+'</b><br><span class="muted" style="font-size:11px">R$ '+fmtM(rs)+'</span></td>';}
   fetch('/api/operacoes/nf-lote?de='+encodeURIComponent(de)+'&ate='+encodeURIComponent(ate)).then(function(r){return r.json();}).then(function(d){
-    if(d.error){tb.innerHTML='<tr><td colspan="8" style="color:#e8a0a0">Erro: '+esc(d.error)+'</td></tr>';return;}
+    if(d.error){tb.innerHTML='<tr><td colspan="11" style="color:#e8a0a0">Erro: '+esc(d.error)+'</td></tr>';return;}
     var arr=d.operacoes||[];
-    if(!arr.length){tb.innerHTML='<tr><td colspan="8" class="muted">Nenhuma operação da Negocial neste período.</td></tr>';document.getElementById('nfCount').textContent='';return;}
+    if(!arr.length){tb.innerHTML='<tr><td colspan="11" class="muted">Nenhuma operação da Negocial neste período.</td></tr>';document.getElementById('nfCount').textContent='';return;}
     tb.innerHTML='';
     arr.forEach(function(o){
       var tr=document.createElement('tr');tr.dataset.id=o.id;
@@ -3369,7 +3375,10 @@ function nfLoteBuscar(){
         '<td>'+fmtD(o.dt_movimentacao)+'</td>'+
         '<td>'+esc(o.cliente||'—')+'</td>'+
         '<td class="num">R$ '+fmtM(o.valor_titulos)+'</td>'+
-        '<td class="num">R$ '+fmtM(o.desconto)+'</td>'+
+        taxaCel(o.perc_desagio,o.desagio_rs)+
+        taxaCel(o.perc_comissao,o.advalorem_rs)+
+        '<td class="num">R$ '+fmtM(o.despesa_rs)+'</td>'+
+        '<td class="num"><b>R$ '+fmtM(o.desconto)+'</b></td>'+
         '<td>'+(ja?'<span class="jafat">emitida: '+esc(o.nota_fiscal)+'</span>':'<input type="text" class="nfnf" placeholder="nº" value="">')+'</td>'+
         '<td><button class="nfx" title="tirar da lista" onclick="nfRemover(this)">✕</button></td>';
       tb.appendChild(tr);
@@ -3377,7 +3386,7 @@ function nfLoteBuscar(){
     var marc=arr.filter(function(o){return !(o.nota_fiscal&&String(o.nota_fiscal).trim());}).length;
     document.getElementById('nfCount').textContent=arr.length+' operação(ões) · '+marc+' sem NF';
     document.getElementById('nfAll').checked=marc>0;
-  }).catch(function(e){tb.innerHTML='<tr><td colspan="8" style="color:#e8a0a0">Falha: '+esc(e.message)+'</td></tr>';});
+  }).catch(function(e){tb.innerHTML='<tr><td colspan="11" style="color:#e8a0a0">Falha: '+esc(e.message)+'</td></tr>';});
 }
 function nfRemover(btn){var tr=btn.closest('tr');tr.classList.toggle('rm');var c=tr.querySelector('.nfchk');if(c){c.checked=!tr.classList.contains('rm');}}
 function nfToggleAll(){var on=document.getElementById('nfAll').checked;
@@ -5369,24 +5378,45 @@ function ferExcluir(data){if(!confirm('Excluir o feriado de '+fmtD(data)+'?'))re
 function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});acRegraCh();acCarrega();}
 function acRegraCh(){var r=document.getElementById('acRegra').value;document.getElementById('acDiaWrap').style.display=(r==='dia')?'':'none';}
 function acRegraTxt(c){if(c.regra==='ultimo_util')return 'Último dia útil do mês';if(c.regra==='iof')return 'IOF — por decêndio (3º dia útil)';return 'Todo dia '+(c.dia||'?');}
+var AC_CONTAS=[],AC_EDIT=null;
 function acCarrega(){var tb=document.getElementById('acRows');tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Carregando…</td></tr>';
   fetch('/api/agenda/contas').then(function(r){return r.json();}).then(function(d){
-    var cs=d.contas||[];if(!cs.length){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Nenhuma conta cadastrada.</td></tr>';return;}
-    tb.innerHTML=cs.map(function(c){return '<tr style="opacity:'+(c.ativo?'1':'.45')+'">'+
-      '<td>'+esc(c.nome)+(c.pessoal?' <span class="pz">Joel</span>':'')+'</td>'+
+    var cs=d.contas||[];AC_CONTAS=cs;if(!cs.length){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Nenhuma conta cadastrada.</td></tr>';return;}
+    tb.innerHTML=cs.map(function(c){var cor=c.tag_cor||'#F5C518',leg=c.tag_nome||'Pagamentos';
+      return '<tr style="opacity:'+(c.ativo?'1':'.45')+'">'+
+      '<td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+esc(cor)+';margin-right:7px"></span>'+esc(c.nome)+'</td>'+
       '<td>'+esc(acRegraTxt(c))+'</td>'+
       '<td>'+(c.valor_padrao!=null?('R$ '+fmtM(c.valor_padrao)):'—')+'</td>'+
-      '<td>'+(c.pessoal?'Pessoal':'Empresa')+'</td>'+
+      '<td><span style="display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:'+esc(cor)+'22;border:1px solid '+esc(cor)+';color:inherit">'+esc(leg)+'</span></td>'+
       '<td style="text-align:right;white-space:nowrap">'+
+        '<button class="mini" title="Editar" onclick="acEdit('+c.id+')">✎</button> '+
         '<button class="mini" onclick="acToggle('+c.id+','+(c.ativo?'false':'true')+')">'+(c.ativo?'Desativar':'Ativar')+'</button> '+
         '<button class="mini" onclick="acDel('+c.id+',\''+esc(c.nome).replace(/'/g,"\\'")+'\')">Excluir</button>'+
       '</td></tr>';}).join('');
   }).catch(function(){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
-function acAdd(){var nome=document.getElementById('acNome').value.trim();if(!nome){toast('Informe o nome');return;}
-  var body={nome:nome,regra:document.getElementById('acRegra').value,dia:document.getElementById('acDia').value,
-    valor_padrao:document.getElementById('acValor').value.replace(/\./g,'').replace(',','.')||null,pessoal:document.getElementById('acPessoal').value==='1'};
-  apiPatch('/api/agenda/contas',body,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
-    toast('Conta adicionada');document.getElementById('acNome').value='';document.getElementById('acValor').value='';acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function acFormValores(){return {nome:document.getElementById('acNome').value.trim(),
+    regra:document.getElementById('acRegra').value,dia:document.getElementById('acDia').value,
+    valor_padrao:document.getElementById('acValor').value.replace(/\./g,'').replace(',','.')||null,
+    tag_nome:document.getElementById('acTag').value.trim()||'Pagamentos',
+    tag_cor:document.getElementById('acCor').value||'#F5C518'};}
+function acFormLimpa(){document.getElementById('acNome').value='';document.getElementById('acValor').value='';
+  document.getElementById('acTag').value='';document.getElementById('acCor').value='#F5C518';}
+function acEdit(id){var c=AC_CONTAS.filter(function(x){return x.id===id;})[0];if(!c)return;AC_EDIT=id;
+  document.getElementById('acNome').value=c.nome||'';
+  document.getElementById('acRegra').value=c.regra||'dia';acRegraCh();
+  document.getElementById('acDia').value=c.dia||5;
+  document.getElementById('acValor').value=c.valor_padrao!=null?fmtM(c.valor_padrao):'';
+  document.getElementById('acTag').value=c.tag_nome||'Pagamentos';
+  document.getElementById('acCor').value=(c.tag_cor&&/^#[0-9a-fA-F]{6}$/.test(c.tag_cor))?c.tag_cor:'#F5C518';
+  document.getElementById('acAddBtn').textContent='Salvar alteração';
+  document.getElementById('acCancelBtn').style.display='';
+  document.getElementById('acNome').focus();window.scrollTo({top:0,behavior:'smooth'});}
+function acEditCancelar(){AC_EDIT=null;acFormLimpa();document.getElementById('acAddBtn').textContent='Adicionar';document.getElementById('acCancelBtn').style.display='none';}
+function acSalvarConta(){var b=acFormValores();if(!b.nome){toast('Informe o nome');return;}
+  if(AC_EDIT){apiPatch('/api/agenda/contas/'+AC_EDIT,b,'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+      toast('Conta atualizada');acEditCancelar();acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+  else{apiPatch('/api/agenda/contas',b,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+      toast('Conta adicionada');acFormLimpa();acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}}
 function acToggle(id,ativo){apiPatch('/api/agenda/contas/'+id,{ativo:ativo},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 function acDel(id,nome){if(!confirm('Excluir a conta "'+nome+'" da lista?\n\n(Os lançamentos já feitos na agenda não são apagados.)'))return;
   apiPatch('/api/agenda/contas/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Conta excluída');acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}

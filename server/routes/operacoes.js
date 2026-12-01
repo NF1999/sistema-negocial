@@ -622,6 +622,10 @@ router.get('/nf-lote', exigeLogin, async (req, res) => {
               coalesce(b.perc_desagio,0) as perc_desagio,
               coalesce(b.perc_comissao,0) as perc_comissao,
               coalesce(b.perc_iof,0) as perc_iof,
+              coalesce(b.valor_f_compra,0) as desagio_rs,
+              coalesce(b.valor_comissao,0) as advalorem_rs,
+              coalesce(b.valor_despesa,0) as despesa_rs,
+              coalesce(b.valor_iof,0) as iof_rs,
               b.nota_fiscal,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos
          from bordero b
