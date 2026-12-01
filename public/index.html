@@ -236,6 +236,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .mbody{padding:16px;overflow:auto}
 /* chat */
 .chatbox{display:flex;flex-direction:column;gap:10px}
+.colabacts{display:flex;gap:7px;flex-wrap:wrap;padding:10px 16px 2px}
+.colabacts .cact{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(245,197,24,.4);background:rgba(245,197,24,.08);color:#f2f2f2;border-radius:12px;padding:7px 12px;font-size:12.5px;cursor:pointer;transition:.12s}
+.colabacts .cact:hover{background:rgba(245,197,24,.9);color:#111;border-color:#f5c518}
+.dfanexo{display:flex;align-items:center;gap:8px;border:1px dashed rgba(255,255,255,.25);border-radius:10px;padding:9px 12px;font-size:13px;color:#cfcfcf}
+.dfanexo .clip{opacity:.8}
 .bub{max-width:82%;padding:10px 13px;border-radius:14px;font-size:13.5px;line-height:1.45}
 .bub.me{align-self:flex-end;background:var(--accent);color:var(--ink);border-bottom-right-radius:4px}
 .bub.ag{align-self:flex-start;background:var(--panel-3);color:var(--fg);border-bottom-left-radius:4px}
@@ -1623,8 +1628,27 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 <!-- MODAL: chat colaborador -->
 <div class="modal" id="chatModal"><div class="sheet">
   <div class="mh"><span class="face" id="cFace"></span><div><div class="nm2" id="cName"></div><div class="rl" id="cRole">online</div></div><button class="x" data-close>×</button></div>
+  <div class="colabacts" id="chatActions"></div>
   <div class="mbody"><div class="chatbox" id="chatbox"></div></div>
   <div class="chatin"><input id="chatinput" placeholder="Escreva uma mensagem..."><button id="chatsend">Enviar</button></div>
+</div></div>
+
+<!-- MODAL: rascunho pronto para o Leo confirmar (e-mail / WhatsApp) -->
+<div class="modal" id="draftModal"><div class="sheet" style="max-width:640px">
+  <div class="mh"><div><div class="nm2" id="dfTitle">Mensagem pronta</div><div class="rl" id="dfWho">revise e confirme o envio</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Para</label><input id="dfPara" placeholder="e-mail ou telefone do destinatário"></div>
+    <div class="field" id="dfAssuntoWrap"><label>Assunto (e-mail)</label><input id="dfAssunto"></div>
+    <div class="field"><label>Mensagem</label><textarea id="dfTexto" rows="7" style="width:100%;resize:vertical"></textarea></div>
+    <div class="field" id="dfAnexoWrap"><label>Anexo</label><div class="dfanexo" id="dfAnexo"></div></div>
+    <div class="note" style="margin-top:4px">O texto já vai pronto. O arquivo em anexo você junta na própria tela do e-mail ou do WhatsApp, com um clique.</div>
+    <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap">
+      <button class="btn" id="dfEmail">✉ Abrir no e-mail</button>
+      <button class="btn" id="dfWa" style="background:#25D366;border-color:#25D366;color:#063">✆ Abrir no WhatsApp</button>
+      <button class="btnghost" id="dfCopy">Copiar texto</button>
+      <button class="btnghost" id="dfDrive" style="display:none">Abrir pasta no Drive</button>
+    </div>
+  </div>
 </div></div>
 
 <!-- MODAL: agenda do dia -->
@@ -5206,15 +5230,80 @@ document.getElementById('lpass').addEventListener('keydown',function(e){if(e.key
 document.getElementById('luser').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('lpass').focus();});
 document.querySelectorAll('#mailModal .acctabs button').forEach(function(b){if(b.classList.contains('btnghost'))return;b.onclick=function(){document.querySelectorAll('#mailModal .acctabs button').forEach(function(x){if(!x.classList.contains('btnghost'))x.classList.remove('on')});b.classList.add('on');};});
 
-// chat
+// chat / colaboradores
 var chatModal=document.getElementById('chatModal'),chatbox=document.getElementById('chatbox'),curChat=null;
 function addBub(who,t){var b=document.createElement('div');b.className='bub '+(who==='me'?'me':'ag');b.innerHTML=t+'<span class="mt">agora</span>';chatbox.appendChild(b);chatbox.scrollTop=chatbox.scrollHeight;}
+
+// Ações prontas de cada colaborador. "tela" abre uma tela existente; "draft" prepara
+// uma mensagem pronta (e-mail/WhatsApp) para o Leo só confirmar o envio.
+var COLAB_ACOES={
+ geraldo:[
+   {t:'Cadastro / consulta de crédito',diz:'Abri o cadastro completo para você analisar o cliente (Serasa, histórico e limite).',run:function(){closeModal();openCadastro();}},
+   {t:'Pedir documentos ao cliente',diz:'Preparei um e-mail pedindo os documentos para a análise. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Pedido de documentos',who:'Geraldo · Análise de crédito',
+       assunto:'Negocial Fomento — documentos para análise de crédito',
+       texto:'Prezados,\n\nPara darmos andamento à análise de crédito, por gentileza nos enviar:\n\n• Contrato social e última alteração\n• Cartão CNPJ atualizado\n• Faturamento dos últimos 12 meses\n• Relação dos principais sacados\n\nFicamos à disposição.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       anexo:'(opcional) checklist de documentos'});}},
+   {t:'Avisar autorização ao financeiro',diz:'Preparei o aviso de autorização para o financeiro do sacado. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Autorização ao financeiro do sacado',who:'Geraldo · Análise de crédito',
+       assunto:'Negocial Fomento — autorização de operação',
+       texto:'Prezados,\n\nInformamos que foi autorizada a operação de antecipação dos títulos abaixo, cedidos à Negocial Fomento Mercantil.\n\nPedimos a confirmação do aceite e os dados atualizados para pagamento.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       anexo:'(opcional) relação dos títulos autorizados'});}}
+ ],
+ betina:[
+   {t:'Cobrança de vencidos',diz:'Abri a Cobrança de vencidos para você marcar os títulos e eu preparar os envios.',run:function(){closeModal();openCobVenc();}},
+   {t:'Aviso de vencimento ao sacado',diz:'Preparei o aviso de vencimento com o PIX da Negocial. Confere e envia por WhatsApp ou e-mail?',run:function(){draftConfirm({
+       titulo:'Aviso de vencimento',who:'Betina · Secretaria',wa:true,
+       assunto:'Negocial Fomento — aviso de vencimento',
+       texto:'Olá! Passando para lembrar do vencimento do seu título junto à Negocial Fomento Mercantil.\n\nValor: R$ \nVencimento: \n\nPagamento por PIX (CNPJ): 03.391.803/0001-02\n\nQualquer dúvida estamos à disposição. Obrigado!',
+       anexo:'(opcional) boleto em PDF'});}},
+   {t:'Confirmar operação ao cedente',diz:'Preparei o aviso de crédito ao cedente. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Confirmação de operação ao cedente',who:'Betina · Secretaria',wa:true,
+       assunto:'Negocial Fomento — confirmação de operação',
+       texto:'Olá! Confirmamos o processamento do seu borderô na Negocial Fomento Mercantil. O crédito líquido já foi enviado para a sua conta.\n\nBorderô: \nValor líquido: R$ \n\nObrigado pela parceria!',
+       anexo:'(opcional) comprovante / recibo do borderô'});}}
+ ],
+ ubaldo:[
+   {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
+   {t:'Enviar cópias p/ conciliação',diz:'Preparei o e-mail com as cópias para a conciliação bancária. Confere e envia?',run:function(){draftConfirm({
+       titulo:'Cópias para conciliação',who:'Ubaldo · Assessoria contábil',
+       assunto:'Negocial Fomento — movimentos para conciliação',
+       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Fomento Mercantil',
+       anexo:'planilha da Integração contábil (.xlsx)'});}}
+ ]
+};
+function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';
+  (COLAB_ACOES[id]||[]).forEach(function(a){var b=document.createElement('button');b.className='cact';b.textContent=a.t;
+    b.onclick=function(){if(a.diz){addBub('me',a.t);setTimeout(function(){addBub('ag',a.diz);},350);}setTimeout(a.run,a.diz?650:0);};box.appendChild(b);});}
 function openChat(i){var c=TEAM[i];curChat=c.id;document.getElementById('cName').textContent=c.nome;document.getElementById('cRole').textContent=c.func;
-  document.getElementById('cFace').innerHTML=faceHTML(c);chatbox.innerHTML='';(CHATS[c.id]||[]).forEach(function(m){var p=m.split('|');addBub(p[1],p[0]);});openModal('chatModal');}
+  document.getElementById('cFace').innerHTML=faceHTML(c);chatbox.innerHTML='';(CHATS[c.id]||[]).forEach(function(m){var p=m.split('|');addBub(p[1],p[0]);});renderColabActions(c.id);openModal('chatModal');}
 function sendChat(){var inp=document.getElementById('chatinput');if(!inp.value.trim())return;addBub('me',inp.value);inp.value='';
-  setTimeout(function(){addBub('ag','Recebido. Vou analisar e te retorno aqui mesmo. (resposta de exemplo)')},700);}
+  setTimeout(function(){addBub('ag','Recebido. Use os botões acima para eu preparar a ação ou a mensagem pronta para você confirmar.')},600);}
 document.getElementById('chatsend').onclick=sendChat;
 document.getElementById('chatinput').addEventListener('keydown',function(e){if(e.key==='Enter')sendChat();});
+
+// ----- Rascunho pronto para o Leo confirmar o envio -----
+var DRAFT={para:'',fone:'',assunto:'',texto:''};
+function draftConfirm(o){DRAFT={para:'',fone:'',assunto:o.assunto||'',texto:o.texto||''};
+  document.getElementById('dfTitle').textContent=o.titulo||'Mensagem pronta';
+  document.getElementById('dfWho').textContent=o.who||'revise e confirme o envio';
+  document.getElementById('dfPara').value='';
+  document.getElementById('dfAssunto').value=o.assunto||'';
+  document.getElementById('dfAssuntoWrap').style.display=o.wa&&o.emailOff?'none':'';
+  document.getElementById('dfTexto').value=o.texto||'';
+  var an=document.getElementById('dfAnexo');
+  if(o.anexo){document.getElementById('dfAnexoWrap').style.display='';an.innerHTML='<span class="clip">📎</span> '+esc(o.anexo);}
+  else{document.getElementById('dfAnexoWrap').style.display='none';}
+  document.getElementById('dfWa').style.display=o.wa?'':'none';
+  openModal('draftModal');}
+document.getElementById('dfEmail').onclick=function(){var para=document.getElementById('dfPara').value.trim();
+  abrirEmail(para,document.getElementById('dfAssunto').value,document.getElementById('dfTexto').value);
+  toast('Abrindo o e-mail com a mensagem pronta…');};
+document.getElementById('dfWa').onclick=function(){var para=document.getElementById('dfPara').value.trim();
+  waSend(para,document.getElementById('dfTexto').value);toast('Abrindo o WhatsApp com a mensagem pronta…');};
+document.getElementById('dfCopy').onclick=function(){var t=document.getElementById('dfTexto').value;
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('Texto copiado.');},function(){toast('Copie manualmente.');});
+  else toast('Copie manualmente.');};
 
 // editar colaborador
 var curEdit=0;
