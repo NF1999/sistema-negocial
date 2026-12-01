@@ -22,11 +22,16 @@ function accounts() {
     });
   }
   if (process.env.MAIL_LOCAWEB_USER && process.env.MAIL_LOCAWEB_PASS) {
-    const d = dom(process.env.MAIL_LOCAWEB_USER);
+    // A Locaweb sempre serve as caixas em *.email-ssl.com.br (o certificado é desse domínio).
+    // Só aceitamos um host configurado se for um servidor email-ssl.com.br; caso contrário usamos o padrão,
+    // para evitar erro de certificado quando alguém põe o próprio domínio como host.
+    const okSSL = h => h && /email-ssl\.com\.br$/i.test(String(h).trim());
+    const imapHost = okSSL(process.env.MAIL_LOCAWEB_IMAP_HOST) ? process.env.MAIL_LOCAWEB_IMAP_HOST.trim() : 'imap.email-ssl.com.br';
+    const smtpHost = okSSL(process.env.MAIL_LOCAWEB_SMTP_HOST) ? process.env.MAIL_LOCAWEB_SMTP_HOST.trim() : 'smtp.email-ssl.com.br';
     list.push({
       id: 'locaweb', nome: process.env.MAIL_LOCAWEB_USER,
-      imap: { host: process.env.MAIL_LOCAWEB_IMAP_HOST || ('imap.' + d), port: Number(process.env.MAIL_LOCAWEB_IMAP_PORT) || 993, secure: true },
-      smtp: { host: process.env.MAIL_LOCAWEB_SMTP_HOST || ('smtp.' + d), port: Number(process.env.MAIL_LOCAWEB_SMTP_PORT) || 465, secure: true },
+      imap: { host: imapHost, port: Number(process.env.MAIL_LOCAWEB_IMAP_PORT) || 993, secure: true },
+      smtp: { host: smtpHost, port: Number(process.env.MAIL_LOCAWEB_SMTP_PORT) || 465, secure: true },
       user: process.env.MAIL_LOCAWEB_USER, pass: process.env.MAIL_LOCAWEB_PASS
     });
   }
