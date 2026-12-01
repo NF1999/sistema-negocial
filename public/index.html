@@ -1953,8 +1953,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
       <div class="field"><label>Tipo de pessoa</label><select id="caPF"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
-      <div class="field"><label>Telefone</label><input id="caTel"></div>
-      <div class="field"><label>Celular</label><input id="caCel"></div>
+      <div class="field"><label>Telefone</label><input id="caTel" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
+      <div class="field"><label>Celular</label><input id="caCel" inputmode="numeric" placeholder="(00) 00000-0000" oninput="this.value=foneFmt(this.value)"></div>
       <div class="field"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
       <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
       <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" maxlength="9" placeholder="00000-000"></div>
@@ -2139,7 +2139,7 @@ var MENUS={
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado"],
  "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Documentos do cedente","Manual do sistema"],
- "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Avalistas e sócios","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Backup"]
+ "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
@@ -3120,7 +3120,6 @@ var MAN_DATA=[
  {k:'UTILITÁRIOS',itens:[
    ['Cadastro de cedentes e sacados','Cadastro único: o cedente também vira sacado automaticamente. Botão Receita checa a situação do CNPJ.'],
    ['Cadastro de título','Edita os dados de um título.'],
-   ['Avalistas e sócios','Fiadores e sócios ligados ao cedente.'],
    ['Bancos e portadores','Bancos, carteiras e portadores (carteira, acordo, irrecuperáveis).'],
    ['Colaboradores (nome e foto)','Edita nome e foto de Betina, Geraldo e Ubaldo.'],
    ['Taxas e coeficientes','Tabelas de taxa e coeficientes da operação.'],
@@ -4475,7 +4474,7 @@ function boletoAbrir(boletos,conta){
         '</tr></table></td>'+
         '<td class="l">(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b></td>'+
       '</tr>'+
-      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instr+'<br><br>Juros: '+m(conta.juros_mes)+'% ao mês · Multa: '+m(conta.multa_pct)+'%</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
+      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instr+'</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(-) Outras deduções<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(+) Mora / multa<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(+) Outros acréscimos<br>&nbsp;</td></tr>'+
@@ -4606,6 +4605,12 @@ function cadBuscar(reset){
 }
 function cadFillRestr(sel){var s=document.getElementById('caRestr');s.innerHTML='<option value="">nenhuma</option>'+(CAD_RESTR||[]).map(function(r){return '<option value="'+r.id+'"'+(sel==r.id?' selected':'')+'>'+esc(r.descricao)+'</option>';}).join('');}
 function cadSet(id,v){document.getElementById(id).value=(v==null?'':v);}
+// ---- máscara de telefone: (DD) 0000-0000 (fixo 8) ou (DD) 00000-0000 (celular 9) ----
+function foneFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,11);if(!x)return '';if(x.length<=2)return '('+x;
+  var dd='('+x.slice(0,2)+') ',r=x.slice(2);
+  if(r.length<=4)return dd+r;
+  if(r.length<=8)return dd+r.slice(0,r.length-4)+'-'+r.slice(-4);
+  return dd+r.slice(0,5)+'-'+r.slice(5);}
 // ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
 function moneyToNum(s){if(s==null)return null;if(typeof s==='number')return isNaN(s)?null:s;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'');
   // Formato BR ("1.500,00"): ponto = milhar, vírgula = decimal. Sem vírgula (ex.: "50000.00" vindo do banco): ponto = decimal.
@@ -4641,6 +4646,7 @@ function cadEditar(id){
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
     cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caSocio',p.socio_responsavel);cadSet('caEndereco',p.endereco);
     cadSet('caRespNome',p.resp_financeiro_nome);cadSet('caRespCpf',p.resp_financeiro_cpf);cadSet('caFiadorNome',p.fiador_nome);cadSet('caFiadorCpf',p.fiador_cpf);
+    ['caTel','caCel'].forEach(function(id){var e=document.getElementById(id);if(e)e.value=foneFmt(e.value);});
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
     cadSet('caCep',p.cep);cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
