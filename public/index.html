@@ -516,6 +516,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="P">Situação: prorrogados</option>
             <option value="B">Situação: baixados</option>
             <option value="C">Situação: cancelados</option>
+            <option value="parcial">Baixados parcialmente</option>
             <option value="todos">Situação: todas</option>
           </select>
           <select id="ctSit" title="Situação de cobrança"><option value="">Cobrança: todas</option></select>
@@ -1551,6 +1552,15 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
+<!-- MODAL: histórico de baixas (parciais) -->
+<div class="modal" id="bxHistModal"><div class="sheet" style="max-width:520px">
+  <style>#bxHistBody .titrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}#bxHistBody .titrow:last-child{border-bottom:0}</style>
+  <div class="mh"><div><div class="nm2">Histórico de baixas</div><div class="rl">pagamentos do título</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody"><div id="bxHistBody" style="max-height:60vh;overflow:auto"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="mini" data-close>Fechar</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: cadastro de cedente/sacado -->
 <div class="modal" id="cadModal"><div class="sheet" style="max-width:720px">
   <div class="mh"><div><div class="nm2" id="caTitle">Cadastro</div><div class="rl" id="caSub">cedente / sacado</div></div><button class="x" data-close>×</button></div>
@@ -1977,6 +1987,7 @@ function loadSitCob(cb){
 function cicloParam(c){ // "Situação do título" -> querystring do backend
   if(c==='todos')return '&incluir_escondidos=1';
   if(c==='ativos')return '&situacao=aberto&incluir_escondidos=1';
+  if(c==='parcial')return '&parcial=1&incluir_escondidos=1';
   if(c==='N'||c==='P'||c==='B'||c==='C')return '&situacao='+c+'&incluir_escondidos=1';
   return '';
 }
@@ -2011,7 +2022,7 @@ function consultaBuscar(){
         '<td>'+esc(t.bordero_numero)+'</td><td style="white-space:nowrap">'+esc(t.numero_doc||'—')+(t.avisado?' <span title="Aviso de cessão enviado a este título" style="opacity:.65;font-size:12px;cursor:help">📣</span>':'')+(t.nosso_numero?' <span title="Boleto emitido — nº '+esc(t.nosso_numero)+'" style="opacity:.55;font-size:11px;cursor:help">🧾</span>':'')+'</td>'+
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
-        '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
+        '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+'</td>'+
         '<td style="white-space:nowrap">'+sitCobSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
@@ -2987,23 +2998,27 @@ function baixaBuscar(){
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var atraso=(t.situacao==='N'||t.situacao==='P')&&venc&&venc<hj;
       var aberto=t.situacao==='N'||t.situacao==='P';
+      var sacEsc=esc(String(t.sacado||'')).replace(/'/g,'');
+      var saldo=(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo);
       var acao=aberto
-        ? '<button class="mini on" onclick="baixaAbrir('+t.id+',\''+venc+'\','+(+t.valor_titulo)+',\''+esc(String(t.sacado||'')).replace(/'/g,'')+'\')">Liquidar</button>'
-        : (t.situacao==='B'?'<button class="mini" onclick="comprovante('+t.id+')">Comprovante</button> <button class="mini" onclick="baixaEstornar('+t.id+')">Estornar</button>':'');
+        ? '<button class="mini on" onclick="baixaAbrir('+t.id+',\''+venc+'\','+saldo+',\''+sacEsc+'\','+(t.parcial?1:0)+')">'+(t.parcial?'Continuar baixa':'Liquidar')+'</button>'+(t.parcial?' <button class="mini" onclick="bxHistorico('+t.id+')">Histórico</button>':'')
+        : (t.situacao==='B'?'<button class="mini" onclick="comprovante('+t.id+')">Comprovante</button> <button class="mini" onclick="bxHistorico('+t.id+')">Histórico</button> <button class="mini" onclick="baixaEstornar('+t.id+')">Estornar</button>':'');
+      var valCell=fmtM(t.valor_titulo)+(t.parcial?'<br><span class="muted" style="font-size:11px">saldo '+fmtM(saldo)+'</span>':'');
+      var sitTag='<span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" style="color:#e8c07a">parcial</span>':'');
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
-        '<td class="num">'+fmtM(t.valor_titulo)+'</td>'+
+        '<td class="num">'+valCell+'</td>'+
         '<td class="'+(atraso?'atraso':'')+'">'+fmtD(t.dt_vencimento)+(atraso?' ⚠':'')+'</td>'+
-        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
+        '<td>'+sitTag+'</td>'+
         '<td>'+acao+'</td>';
       tb.appendChild(tr);});
     document.getElementById('bxCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-var bxTitId=null,bxValorBase=0;
-function baixaAbrir(id,venc,valor,sacado){bxTitId=id;bxValorBase=+valor||0;
-  document.getElementById('bxMsg').textContent=(sacado?sacado+' — ':'')+'venc. '+fmtD(venc);
+var bxTitId=null,bxValorBase=0,bxParcial=false;
+function baixaAbrir(id,venc,saldo,sacado,parcial){bxTitId=id;bxValorBase=+saldo||0;bxParcial=!!parcial;
+  document.getElementById('bxMsg').textContent=(sacado?sacado+' — ':'')+'venc. '+fmtD(venc)+(parcial?' — já tem baixa parcial, saldo R$ '+fmtM(bxValorBase):'');
   document.getElementById('bxData').value=hojeISO();
   document.getElementById('bxValor').value=(bxValorBase).toFixed(2);
   document.getElementById('bxJuros').value='0';document.getElementById('bxMulta').value='0';
@@ -3012,16 +3027,46 @@ function baixaAbrir(id,venc,valor,sacado){bxTitId=id;bxValorBase=+valor||0;
 function bxResumo(){var j=parseFloat(document.getElementById('bxJuros').value||'0'),m=parseFloat(document.getElementById('bxMulta').value||'0');
   var v=parseFloat(document.getElementById('bxValor').value||'0');
   var esperado=bxValorBase+j+m;var dif=v-esperado;
-  document.getElementById('bxResumoTxt').innerHTML='Título '+fmtM(bxValorBase)+(j?' + juros '+fmtM(j):'')+(m?' + multa '+fmtM(m):'')+' = esperado '+fmtM(esperado)+(Math.abs(dif)>=0.01?' · <b style="color:'+(dif<0?'#e8a0a0':'#9fe0a0')+'">'+(dif<0?'falta ':'a mais ')+fmtM(Math.abs(dif))+'</b>':'');}
+  var principal=Math.max(0,v-j-m);var resto=Math.round((bxValorBase-principal)*100)/100;
+  var ehParcial=resto>0.005;
+  document.getElementById('bxResumoTxt').innerHTML='Saldo '+fmtM(bxValorBase)+(j?' + juros '+fmtM(j):'')+(m?' + multa '+fmtM(m):'')+' = esperado '+fmtM(esperado)+
+    (ehParcial?' · <b style="color:#e8c07a">baixa parcial — fica saldo '+fmtM(resto)+'</b>':' · <b style="color:#9fe0a0">quita o título</b>')+
+    (Math.abs(dif)>=0.01&&!ehParcial?' · <b style="color:'+(dif<0?'#e8a0a0':'#9fe0a0')+'">'+(dif<0?'falta ':'a mais ')+fmtM(Math.abs(dif))+'</b>':'');}
 function baixaSalvar(){
   var body={dt_baixa:document.getElementById('bxData').value,valor_baixa:parseFloat(document.getElementById('bxValor').value||'0'),
     juros:parseFloat(document.getElementById('bxJuros').value||'0'),multa:parseFloat(document.getElementById('bxMulta').value||'0'),
     pagante:document.getElementById('bxPagante').value};
   var tid=bxTitId;
   apiPatch('/api/operacoes/titulos/'+tid+'/baixar',body,'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título liquidado — gerando comprovante…');baixaBuscar();comprovante(tid);});}
-function baixaEstornar(id){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}closeModal();
+    if(r.quitado){toast('Título liquidado — gerando comprovante…');}else{toast('Baixa parcial registrada — saldo R$ '+fmtM(r.saldo)+' — gerando comprovante…');}
+    baixaBuscar();comprovante(tid);});}
+function baixaEstornar(id){if(!confirm('Estornar toda a baixa deste título?'))return;
+  apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');baixaBuscar();});}
+// histórico de baixas de um título, com estorno por pagamento
+function bxHistorico(id){
+  fetch('/api/operacoes/titulos/'+id+'/baixas').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    var rows=(d.baixas||[]).map(function(b){
+      var est=b.estornado;
+      return '<div class="titrow" style="opacity:'+(est?'.5':'1')+'"><span style="flex:1">'+fmtD(b.dt_baixa)+' · '+(b.tipo==='total'?'total':'parcial')+(b.origem==='recompra'?' (recompra)':'')+' · R$ '+fmtM(b.valor)+(Number(b.juros)?' (juros '+fmtM(b.juros)+')':'')+(Number(b.multa)?' (multa '+fmtM(b.multa)+')':'')+(est?' — ESTORNADO':'')+'</span>'+
+        (est?'':'<button class="mini" onclick="bxEstornaUm('+id+','+b.id+')">Estornar</button> <button class="mini" onclick="comprovanteBaixa('+id+','+b.id+')">Comprovante</button>')+'</div>';
+    }).join('')||'<div class="muted">Sem pagamentos.</div>';
+    document.getElementById('bxHistBody').innerHTML='<div style="margin-bottom:8px">Título R$ '+fmtM(d.valor_titulo)+' · saldo devedor R$ '+fmtM(d.saldo_devedor)+'</div>'+rows+
+      ((d.baixas||[]).some(function(b){return !b.estornado;})?'<div style="margin-top:12px"><button class="mini" style="color:#e8a0a0;border-color:#a44" onclick="bxEstornaTudo('+id+')">Estornar tudo</button></div>':'');
+    openModal('bxHistModal');
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function bxEstornaUm(id,bid){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{baixa_id:bid},'POST').then(function(r){
+  if(r.error){toast('Erro: '+r.error);return;}toast('Pagamento estornado');bxHistorico(id);baixaBuscar();});}
+function bxEstornaTudo(id){if(!confirm('Estornar todos os pagamentos deste título?'))return;
+  apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
+  if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');closeModal();baixaBuscar();});}
+function comprovanteBaixa(id,bid){
+  fetch('/api/operacoes/titulos/'+id+'/comprovante?baixa_id='+bid).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}comprovanteRender(d.comprovante);}).catch(function(e){toast('Falha: '+e.message);});
+}
 // ===== DOCUMENTOS: comprovantes de liquidação (reimprimir) =====
 function openDocBaixa(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
@@ -3051,8 +3096,11 @@ function docBaixaBuscar(){
 // ===== COMPROVANTE DE LIQUIDAÇÃO (PDF via impressão do navegador) =====
 function comprovante(id){
   fetch('/api/operacoes/titulos/'+id+'/comprovante').then(function(r){return r.json();}).then(function(d){
-    if(d.error){toast('Erro: '+d.error);return;}
-    var c=d.comprovante;var w=window.open('','_blank');
+    if(d.error){toast('Erro: '+d.error);return;}comprovanteRender(d.comprovante);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function comprovanteRender(c){
+    var w=window.open('','_blank');
     if(!w){toast('Libere pop-ups para ver o comprovante');return;}
     var pagNome=c.pagante==='cedente'?(c.cedente||'—'):(c.sacado||'—');
     var pagDoc=c.pagante==='cedente'?(c.cedente_doc||''):(c.sacado_doc||'');
@@ -3094,7 +3142,6 @@ function comprovante(id){
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
       '</body></html>';
     w.document.write(html);w.document.close();
-  }).catch(function(e){toast('Falha: '+e.message);});
 }
 
 // ===== PDF do borderô (recompra + pendências na mesma página, moderno) =====

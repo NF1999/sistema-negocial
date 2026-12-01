@@ -613,56 +613,132 @@ router.post('/titulos/:id/situacao', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// POST /titulos/:id/baixar {dt_baixa, valor_baixa, juros, multa} -> liquida o título
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// recomputa o título a partir das baixas não estornadas
+async function recalcTituloBaixas(cli, id) {
+  const t = (await cli.query(`select valor_titulo, situacao, sit_ant_baixa from titulo where id=$1`, [id])).rows[0];
+  const ag = (await cli.query(
+    `select coalesce(sum(valor),0) as recebido, coalesce(sum(principal),0) as principal,
+            coalesce(sum(juros),0) as juros, coalesce(sum(multa),0) as multa,
+            max(dt_baixa)::text as ult, count(*)::int as n, max(pagante) as pagante
+       from baixa_titulo where titulo_id=$1 and estornado=false`, [id])).rows[0];
+  const n = Number(ag.n) || 0;
+  if (n === 0) {
+    await cli.query(
+      `update titulo set situacao=coalesce(sit_ant_baixa, case when situacao='B' then 'N' else situacao end),
+         dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0, baixa_pagante=null,
+         saldo_devedor=valor_titulo, sit_ant_baixa=null where id=$1`, [id]);
+    return { saldo: Number(t.valor_titulo), situacao: t.sit_ant_baixa || 'N', quitado: false };
+  }
+  const saldo = Math.max(0, r2(Number(t.valor_titulo) - Number(ag.principal)));
+  const quitado = saldo <= 0.005;
+  const sitAnt = t.sit_ant_baixa || (['N', 'P'].includes(t.situacao) ? t.situacao : 'N');
+  if (quitado) {
+    await cli.query(
+      `update titulo set situacao='B', sit_ant_baixa=$2, dt_baixa=$3::date, valor_baixa=$4,
+         juros_boleto=$5, multa_boleto=$6, baixa_pagante=$7, saldo_devedor=0 where id=$1`,
+      [id, sitAnt, ag.ult, r2(ag.recebido), r2(ag.juros), r2(ag.multa), ag.pagante || 'sacado']);
+  } else {
+    await cli.query(
+      `update titulo set situacao=$2, sit_ant_baixa=null, dt_baixa=$3::date, valor_baixa=$4,
+         juros_boleto=$5, multa_boleto=$6, baixa_pagante=$7, saldo_devedor=$8 where id=$1`,
+      [id, sitAnt, ag.ult, r2(ag.recebido), r2(ag.juros), r2(ag.multa), ag.pagante || 'sacado', saldo]);
+  }
+  return { saldo, situacao: quitado ? 'B' : sitAnt, quitado };
+}
+
+// POST /titulos/:id/baixar {dt_baixa, valor_baixa, juros, multa, pagante} -> liquida (total ou parcial)
 router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const t = (await query(`select bordero_id, situacao, valor_titulo from titulo where id=$1`, [id])).rows[0];
+    const t = (await query(`select bordero_id, situacao, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     if (!['N', 'P'].includes(t.situacao)) return res.status(409).json({ error: 'Só dá para liquidar título em carteira ou prorrogado' });
     const dt = req.body.dt_baixa && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_baixa) ? req.body.dt_baixa : null;
-    const juros = Number(req.body.juros) || 0;
-    const multa = Number(req.body.multa) || 0;
-    const valorBaixa = req.body.valor_baixa != null && req.body.valor_baixa !== ''
-      ? Number(req.body.valor_baixa) : (Number(t.valor_titulo) + juros + multa);
+    const juros = Math.max(0, Number(req.body.juros) || 0);
+    const multa = Math.max(0, Number(req.body.multa) || 0);
+    const saldo = Number(t.saldo);
+    const recebido = req.body.valor_baixa != null && req.body.valor_baixa !== ''
+      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa);
+    // parte que abate o saldo (não deixa passar do saldo)
+    let principal = r2(recebido - juros - multa);
+    if (principal < 0) principal = 0;
+    if (principal > saldo) principal = saldo;
+    if (recebido <= 0) return res.status(400).json({ error: 'Informe um valor a receber' });
+    const novoSaldo = r2(saldo - principal);
+    const total = novoSaldo <= 0.005;
     const pagante = req.body.pagante === 'cedente' ? 'cedente' : 'sacado';
-    await query(
-      `update titulo set situacao='B', dt_baixa=coalesce($1::date, current_date),
-         valor_baixa=$2, juros_boleto=$3, multa_boleto=$4, saldo_devedor=0, baixa_pagante=$5 where id=$6`,
-      [dt, valorBaixa, juros, multa, pagante, id]);
-    await recalcBordero(t.bordero_id);
-    // Instrução bancária: baixa manual de título com boleto registrado -> pedido de baixa (02) ao banco
-    await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa',
-      obs: 'Baixa manual', criado_por: req.user && req.user.nome });
-    res.json({ ok: true });
+    const cli = await pool.connect();
+    try {
+      await cli.query('begin');
+      await cli.query(
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por)
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9)`,
+        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null]);
+      const st = await recalcTituloBaixas(cli, id);
+      await cli.query('commit');
+      await recalcBordero(t.bordero_id);
+      // instrução de baixa (02) ao banco só quando o título é totalmente quitado
+      if (total) await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa', obs: 'Baixa manual', criado_por: req.user && req.user.nome });
+      res.json({ ok: true, parcial: !total, saldo: st.saldo, quitado: total });
+    } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// POST /titulos/:id/estornar-baixa -> desfaz a liquidação (volta para em carteira)
+// GET /titulos/:id/baixas -> histórico de pagamentos do título
+router.get('/titulos/:id/baixas', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(`select valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, situacao from titulo where id=$1`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    const rows = (await query(
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, estornado
+         from baixa_titulo where titulo_id=$1 order by estornado, dt_baixa, id`, [id])).rows;
+    res.json({ valor_titulo: t.valor_titulo, saldo_devedor: t.saldo, situacao: t.situacao, baixas: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/:id/estornar-baixa {baixa_id?} -> estorna um pagamento (parcial) ou toda a baixa
 router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const t = (await query(`select bordero_id, situacao from titulo where id=$1`, [id])).rows[0];
+    const t = (await query(`select bordero_id from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
-    if (t.situacao !== 'B') return res.status(409).json({ error: 'Este título não está baixado' });
-    await query(`update titulo set situacao='N', dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0, baixa_pagante=null where id=$1`, [id]);
-    await recalcBordero(t.bordero_id);
-    // estorno: cancela a instrução de baixa (02) ainda pendente, se houver
-    await query(`update instrucao_bancaria set status='C' where titulo_id=$1 and ocorrencia='02' and status='P'`, [id]);
-    res.json({ ok: true });
+    const baixaId = req.body.baixa_id ? Number(req.body.baixa_id) : null;
+    const quem = (req.user && req.user.nome) || null;
+    const cli = await pool.connect();
+    try {
+      await cli.query('begin');
+      let afetou;
+      if (baixaId) {
+        afetou = (await cli.query(`update baixa_titulo set estornado=true, estornado_em=now(), estornado_por=$3
+                                   where id=$1 and titulo_id=$2 and estornado=false`, [baixaId, id, quem])).rowCount;
+        if (!afetou) { await cli.query('rollback'); return res.status(409).json({ error: 'Pagamento não encontrado ou já estornado' }); }
+      } else {
+        afetou = (await cli.query(`update baixa_titulo set estornado=true, estornado_em=now(), estornado_por=$2
+                                   where titulo_id=$1 and estornado=false`, [id, quem])).rowCount;
+        if (!afetou) { await cli.query('rollback'); return res.status(409).json({ error: 'Este título não tem baixa para estornar' }); }
+      }
+      const st = await recalcTituloBaixas(cli, id);
+      await cli.query('commit');
+      await recalcBordero(t.bordero_id);
+      // se voltou a ficar em aberto, cancela instrução de baixa (02) ainda pendente
+      if (!st.quitado) await query(`update instrucao_bancaria set status='C' where titulo_id=$1 and ocorrencia='02' and status='P'`, [id]);
+      res.json({ ok: true, saldo: st.saldo, quitado: st.quitado });
+    } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// GET /titulos/:id/comprovante -> dados do recibo de liquidação (PDF montado no front)
+// GET /titulos/:id/comprovante[?baixa_id=] -> dados do recibo (total ou de um pagamento parcial)
 router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    const baixaId = req.query.baixa_id ? Number(req.query.baixa_id) : null;
     const r = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-              t.dt_baixa::text as dt_baixa, t.valor_baixa, coalesce(t.juros_boleto,0) as juros,
-              coalesce(t.multa_boleto,0) as multa, t.situacao, coalesce(t.baixa_pagante,'sacado') as pagante,
-              td.descricao as tipo_doc,
-              b.numero as bordero_numero,
+              t.situacao, coalesce(t.saldo_devedor,0) as saldo_devedor,
+              td.descricao as tipo_doc, b.numero as bordero_numero,
               e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
               c.nome as cedente, c.cpf_cnpj as cedente_doc,
               s.nome as sacado, s.cpf_cnpj as sacado_doc
@@ -674,8 +750,17 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
          left join tipo_documento td on td.id=t.tipo_doc_id
         where t.id=$1`, [id])).rows[0];
     if (!r) return res.status(404).json({ error: 'Título não encontrado' });
-    if (r.situacao !== 'B') return res.status(409).json({ error: 'O título ainda não foi baixado' });
-    res.json({ comprovante: r });
+    // pega o pagamento (específico, ou o último não estornado)
+    const bx = (await query(
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, principal, tipo, coalesce(pagante,'sacado') as pagante
+         from baixa_titulo where titulo_id=$1 and estornado=false ${baixaId ? 'and id=$2' : ''}
+         order by dt_baixa desc, id desc limit 1`, baixaId ? [id, baixaId] : [id])).rows[0];
+    if (!bx) return res.status(409).json({ error: 'O título ainda não foi baixado' });
+    const parcial = bx.tipo === 'parcial';
+    res.json({ comprovante: {
+      ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa,
+      pagante: bx.pagante, parcial, saldo_devedor: r.saldo_devedor
+    } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -1300,6 +1385,8 @@ router.get('/titulos/consulta', async (req, res) => {
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0) as parcial,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
               exists(select 1 from aviso_cessao ac where ac.titulo_ids @> array[t.id]::bigint[]) as avisado,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
