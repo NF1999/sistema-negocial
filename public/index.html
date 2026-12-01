@@ -1541,6 +1541,55 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <table><thead><tr><th>Tabela</th><th class="n">Linhas</th></tr></thead><tbody id="bkpRows"></tbody></table>
       </div>
     </div>
+
+    <div class="screen" id="avalistas">
+      <style>
+      #avalistas .acard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:1000px}
+      #avalistas .busca{display:flex;gap:8px;margin-bottom:12px}
+      #avalistas input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px;flex:1;max-width:420px}
+      #avalistas table{width:100%;border-collapse:collapse;font-size:13px}
+      #avalistas th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line);padding:7px;font-size:11px;text-transform:uppercase}
+      #avalistas td{padding:7px;border-bottom:1px solid var(--line)}
+      #avalistas .tag{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+      #avalistas td.n{text-align:right;font-variant-numeric:tabular-nums}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Avalistas e sócios</h2>
+      <div class="muted" style="margin:4px 0 14px">Lista de cadastro dos avalistas e sócios vinculados aos cedentes. O vínculo é feito no cadastro do cedente.</div>
+      <div class="acard">
+        <div class="busca"><input id="avBusca" placeholder="Buscar por nome, CPF/CNPJ ou cedente…" onkeydown="if(event.key==='Enter')avCarrega()"><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px;border-radius:7px;cursor:pointer" onclick="avCarrega()">Buscar</button></div>
+        <table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>Tipo</th><th>Cedente vinculado</th><th class="n">Cotas</th></tr></thead><tbody id="avRows"></tbody></table>
+      </div>
+    </div>
+
+    <div class="screen" id="contabil">
+      <style>
+      #contabil .ccard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:620px}
+      #contabil .linha{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+      #contabil label{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+      #contabil input,#contabil select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px}
+      #contabil .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 20px;font-size:14px;cursor:pointer}
+      #contabil .big[disabled]{opacity:.6;cursor:default}
+      #contabil ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Integração contábil</h2>
+      <div class="muted" style="margin:4px 0 14px">Exporta os lançamentos do período em planilha Excel (.xlsx) para conciliação contábil e bancária.</div>
+      <div class="ccard">
+        <div class="linha">
+          <div><label>De</label><input type="date" id="ctDe"></div>
+          <div><label>Até</label><input type="date" id="ctAte"></div>
+          <div><label>Empresa</label><select id="ctEmp"><option value="">Ambas</option><option value="negocial">Negocial</option><option value="nf">NF</option></select></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <button class="big" id="ctBtn" onclick="ctExportar()">Exportar .xlsx</button>
+          <span class="muted" id="ctStatus" style="font-size:12.5px"></span>
+        </div>
+        <ul>
+          <li><b>Operações</b>: borderôs com valores, comissão, fator de compra, IOF e impostos (ISS, PIS, COFINS, CSLL, IR).</li>
+          <li><b>Liquidações</b>: baixas de títulos (valor, principal, juros, multa) por cedente e sacado.</li>
+          <li><b>Pagamentos ao cedente</b>: repasses pagos no período.</li>
+        </ul>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -1935,12 +1984,12 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
-function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados','backup'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
-function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados','backup'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
+function showHome(){document.getElementById('home').classList.add('on');document.getElementById('ph').classList.remove('on');var op=document.getElementById('oper');if(op)op.classList.remove('on');var sm=document.getElementById('simula');if(sm)sm.classList.remove('on');var ct=document.getElementById('consulta');if(ct)ct.classList.remove('on');var cd=document.getElementById('cadastro');if(cd)cd.classList.remove('on');var bx=document.getElementById('baixa');if(bx)bx.classList.remove('on');var pgx=document.getElementById('pagamento');if(pgx)pgx.classList.remove('on');var prx=document.getElementById('pror');if(prx)prx.classList.remove('on');var dbx=document.getElementById('docbx');if(dbx)dbx.classList.remove('on');var nbx=document.getElementById('novobord');if(nbx)nbx.classList.remove('on');var _cvh=document.getElementById('cobvenc');if(_cvh)_cvh.classList.remove('on');var _blh=document.getElementById('boletos');if(_blh)_blh.classList.remove('on');var _rph=document.getElementById('relpend');if(_rph)_rph.classList.remove('on');var _inh=document.getElementById('instrucoes');if(_inh)_inh.classList.remove('on');var _rth=document.getElementById('reltit');if(_rth)_rth.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relfinsac','relagentes','relcartas','sitcad','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados','backup','avalistas','contabil'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});if(typeof loadDashboard==='function')loadDashboard();}
+function openScreen(menu,opt){var _cvs=document.getElementById('cobvenc');if(_cvs)_cvs.classList.remove('on');var _bls=document.getElementById('boletos');if(_bls)_bls.classList.remove('on');var _rps=document.getElementById('relpend');if(_rps)_rps.classList.remove('on');var _ins=document.getElementById('instrucoes');if(_ins)_ins.classList.remove('on');var _rts=document.getElementById('reltit');if(_rts)_rts.classList.remove('on');['relbord','relced','relsac','relrisco','relfin','relagentes','relcartas','manual','promissoria','ceddrive','parametros','usuarios','taxas','limites','bancos','feriados','backup','avalistas','contabil'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});document.getElementById('home').classList.remove('on');document.getElementById('ph').classList.add('on');var _op=document.getElementById('oper');if(_op)_op.classList.remove('on');
   var _sm=document.getElementById('simula');if(_sm)_sm.classList.remove('on');document.getElementById('phTitle').textContent=opt;document.getElementById('phSub').textContent=menu+' › '+opt+' — protótipo visual, esta função será construída nesta tela.';window.scrollTo({top:0,behavior:'smooth'});}
 
 // ===== OPERAÇÕES: borderôs (dados reais da API) =====
@@ -5044,6 +5093,29 @@ function bkpBaixar(){var b=document.getElementById('bkpBtn'),st=document.getElem
     st.textContent='Backup baixado ('+ (blob.size>1048576?(blob.size/1048576).toFixed(1)+' MB':Math.round(blob.size/1024)+' KB') +'). Guarde em local seguro.';b.disabled=false;
   }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
 function fmtInt(n){return (n||0).toLocaleString('pt-BR');}
+// ===== UTILITÁRIOS: Avalistas e sócios =====
+function openAvalistas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('avalistas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});avCarrega();}
+function avTipo(t){if(!t)return '—';var u=String(t).toUpperCase();if(u.charAt(0)==='S')return 'Sócio';if(u.charAt(0)==='A')return 'Avalista';if(u.charAt(0)==='F')return 'Fiador';return esc(t);}
+function avCarrega(){var tb=document.getElementById('avRows'),q=document.getElementById('avBusca').value.trim();tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:10px">Carregando…</td></tr>';
+  fetch('/api/config/avalistas'+(q?('?q='+encodeURIComponent(q)):'')).then(function(r){return r.json();}).then(function(d){
+    if(d.error){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:10px">'+esc(d.error)+'</td></tr>';return;}
+    var av=d.avalistas||[];if(!av.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:10px">Nenhum avalista ou sócio'+(q?' para essa busca':'')+'.</td></tr>';return;}
+    tb.innerHTML=av.map(function(a){var cotas=(a.qtd_cota&&+a.qtd_cota>0)?fmtInt(Math.round(+a.qtd_cota)):'';return '<tr><td>'+esc(a.nome||'—')+'</td><td>'+esc(fmtDoc(a.cpf))+'</td><td>'+esc(a.tel||'—')+'</td><td><span class="tag">'+avTipo(a.tipo)+'</span></td><td>'+esc(a.cedente||'—')+'</td><td class="n">'+cotas+'</td></tr>';}).join('');
+  }).catch(function(){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
+function fmtDoc(v){if(!v)return '—';var s=String(v).replace(/\D/g,'');if(s.length===11)return s.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/,'$1.$2.$3-$4');if(s.length===14)return s.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,'$1.$2.$3/$4-$5');return v;}
+// ===== UTILITÁRIOS: Integração contábil =====
+function openContabil(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('contabil').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var h=new Date(),p=function(d){return d.toISOString().slice(0,10);};
+  document.getElementById('ctDe').value=p(new Date(h.getFullYear(),h.getMonth(),1));
+  document.getElementById('ctAte').value=p(new Date(h.getFullYear(),h.getMonth()+1,0));
+  document.getElementById('ctStatus').textContent='';}
+function ctExportar(){var de=document.getElementById('ctDe').value,ate=document.getElementById('ctAte').value,emp=document.getElementById('ctEmp').value;
+  if(!de||!ate){toast('Informe o período');return;}
+  var b=document.getElementById('ctBtn'),st=document.getElementById('ctStatus');b.disabled=true;st.textContent='Gerando planilha…';
+  fetch('/api/config/contabil?de='+de+'&ate='+ate+'&empresa='+encodeURIComponent(emp)).then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.error||('HTTP '+r.status));});return r.blob();}).then(function(blob){
+    var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='contabil'+(emp?('-'+emp):'')+'-'+de+'_a_'+ate+'.xlsx';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    st.textContent='Planilha baixada.';b.disabled=false;
+  }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
 // ===== UTILITÁRIOS: Usuários e permissões =====
 function openUsuarios(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('usuarios').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});usuCarrega();}
 function usuDataHora(iso){if(!iso)return '—';var d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('pt-BR');}
