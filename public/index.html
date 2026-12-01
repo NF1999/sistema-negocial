@@ -839,7 +839,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="cadBuscar(true)">Buscar</button>
           <button class="mini on" onclick="cadNovo()">+ Novo cadastro</button>
           <button class="mini" onclick="cadUnificarDup()" title="Junta sacados com o mesmo CNPJ/CPF num único cadastro">⇉ Unificar sacados duplicados</button>
+          <button class="mini" onclick="cadReceitaLote()" id="cadRecBtn" title="Consulta a situação de cada sacado PJ na Receita, em blocos, e inativa os que não estiverem ATIVA (sem título em aberto). Reversível.">⚑ Checar sacados na Receita</button>
           <span class="muted" id="cadCount"></span>
+          <span class="muted" id="cadRecTxt" style="flex-basis:100%"></span>
         </div>
         <div class="wrapsc"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Tipo</th><th>Status</th><th>Restrição</th><th>Situação</th><th></th></tr></thead><tbody id="cadRows"></tbody></table></div>
         <div style="margin-top:12px;text-align:center"><button class="mini" id="cadMore" onclick="cadBuscar(false)" style="display:none">Carregar mais</button></div>
@@ -3548,6 +3550,26 @@ function cadUnificarDup(){
       cadBuscar(true);
     }).catch(function(e){toast('Falha: '+e.message);});
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+var cadRecRodando=false;
+// Consulta a situação cadastral dos sacados PJ na Receita, em blocos, e inativa os não-ativos
+function cadReceitaLote(){
+  if(cadRecRodando)return;
+  if(!confirm('Vou consultar a situação de cada sacado PJ na Receita, em blocos, e inativar os que NÃO estiverem ATIVA (e sem título em aberto). É reversível. Pode levar bastante tempo. Começar?'))return;
+  cadRecRodando=true;var btn=document.getElementById('cadRecBtn');if(btn)btn.disabled=true;
+  var txt=document.getElementById('cadRecTxt');var tot={in:0,ma:0,fa:0};
+  function passo(){
+    apiPatch('/api/cadastro/sacados/receita/processar',{limite:20},'POST').then(function(r){
+      if(r.error){if(txt)txt.textContent='Erro: '+r.error;cadRecRodando=false;if(btn)btn.disabled=false;return;}
+      tot.in+=r.inativados||0;tot.ma+=r.mantidos||0;tot.fa+=r.falhas||0;
+      if(txt)txt.innerHTML='Checando na Receita… inativados <b>'+tot.in.toLocaleString('pt-BR')+'</b> · ativos mantidos <b>'+tot.ma.toLocaleString('pt-BR')+'</b> · <b>'+(r.restantes||0).toLocaleString('pt-BR')+'</b> restante(s)';
+      if(r.rate_limited){if(txt)txt.innerHTML+=' <span style="color:#e8a047">(Receita limitou, aguardando…)</span>';setTimeout(passo,8000);return;}
+      if(r.restantes>0&&r.processados>0){setTimeout(passo,400);return;}
+      cadRecRodando=false;if(btn)btn.disabled=false;
+      toast('Receita: '+tot.in+' sacado(s) inativado(s), '+tot.ma+' mantido(s)');cadBuscar(true);
+    }).catch(function(e){if(txt)txt.textContent='Falha: '+e.message;cadRecRodando=false;if(btn)btn.disabled=false;});
+  }
+  passo();
 }
 function cadBuscar(reset){
   if(reset){cadState.offset=0;document.getElementById('cadRows').innerHTML='';}

@@ -175,6 +175,66 @@ router.get('/cnpj/:cnpj', exigeLogin, async (req, res) => {
   } finally { clearTimeout(timer); }
 });
 
+// ===== Consulta em lote da situação cadastral na Receita e inativação de sacados =====
+// Regra (pedido do Leo): sacado PJ que não estiver ATIVA na Receita e sem valores pendentes
+// (nenhum título em carteira/prorrogado e não é cedente) é inativado — reversível (nota em obs).
+// Só o CNPJ é enviado ao serviço público (BrasilAPI); nenhum dado do usuário.
+async function buscaSituacaoReceita(cnpj) {
+  const digits = String(cnpj || '').replace(/\D/g, '');
+  if (digits.length !== 14) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + digits, {
+      signal: ctrl.signal, headers: { 'User-Agent': 'sistema-negocial/1.0', 'Accept': 'application/json' }
+    });
+    if (r.status === 429) return { rateLimited: true };
+    if (r.status === 404) return { situacao: 'NÃO ENCONTRADA' };
+    if (!r.ok) return null;
+    const d = await r.json();
+    return { situacao: String(d.descricao_situacao_cadastral || d.situacao_cadastral || '').trim().toUpperCase() };
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+// candidatos: sacado PJ (14 díg), não inativo, não cedente, ainda não checado, sem título em aberto
+const SQL_RECEITA_BASE = `
+  from pessoa s
+  where s.eh_sacado and not coalesce(s.inativo,false) and not coalesce(s.eh_cedente,false)
+    and length(regexp_replace(coalesce(s.cpf_cnpj,''),'[^0-9]','','g')) = 14
+    and s.receita_checada_em is null
+    and not exists (select 1 from titulo t where t.sacado_id = s.id and t.situacao in ('N','P'))`;
+
+// GET /sacados/receita/pendentes -> quantos sacados ainda faltam checar
+router.get('/sacados/receita/pendentes', exigeLogin, async (req, res) => {
+  try {
+    const n = (await query(`select count(*) n ${SQL_RECEITA_BASE}`)).rows[0].n;
+    res.json({ restantes: Number(n) });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /sacados/receita/processar {limite} -> checa um bloco e inativa os não-ativos
+router.post('/sacados/receita/processar', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const limite = Math.min(Math.max(Number(req.body && req.body.limite) || 20, 1), 40);
+    const alvos = (await query(`select s.id, s.cpf_cnpj ${SQL_RECEITA_BASE} order by s.id limit $1`, [limite])).rows;
+    let inativados = 0, mantidos = 0, falhas = 0, rate = false;
+    for (const s of alvos) {
+      const r = await buscaSituacaoReceita(s.cpf_cnpj);
+      if (r && r.rateLimited) { rate = true; break; }
+      if (!r || !r.situacao) { falhas++; await new Promise(x => setTimeout(x, 250)); continue; }
+      const inativar = r.situacao !== 'ATIVA';
+      await query(
+        `update pessoa set receita_situacao=$1, receita_checada_em=now(),
+            inativo = case when $2 then true else inativo end,
+            obs = case when $2 then concat(coalesce(obs,''),' [inativado ', to_char(now(),'DD/MM/YYYY'), ' — Receita: ', $1, ']') else obs end
+          where id=$3`, [r.situacao, inativar, s.id]);
+      if (inativar) inativados++; else mantidos++;
+      await new Promise(x => setTimeout(x, 250)); // respeita o limite da BrasilAPI
+    }
+    const restantes = Number((await query(`select count(*) n ${SQL_RECEITA_BASE}`)).rows[0].n);
+    res.json({ processados: alvos.length, inativados, mantidos, falhas, restantes, rate_limited: rate });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 function montaUpdate(body) {
   const sets = [], vals = [];
   for (const c of CAMPOS) {
