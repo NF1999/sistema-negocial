@@ -197,6 +197,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 #opDetRows input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:7px;padding:5px 8px;font:inherit}
 .mini:hover,.mini:active{background:var(--accent);color:var(--ink)}
 .screen{display:none}.screen.on{display:block}
+/* base padrão das barras de filtro (bordas grandes e arredondadas); telas específicas podem sobrepor */
+.opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.opbar input,.opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
 .ph{text-align:center;padding:50px 16px;color:var(--muted)}
 .ph .big{font-family:"Space Grotesk";font-size:20px;color:var(--fg);margin-bottom:6px}
 
@@ -503,7 +506,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="ctCiclo" title="Situação do título">
-            <option value="ativos">Situação: ativos (carteira + prorrogados)</option>
+            <option value="ativos">Ativos</option>
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
             <option value="B">Situação: baixados</option>
@@ -543,7 +546,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="opbar">
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="bxSit"><option value="aberto" selected>em aberto (carteira + prorrogados)</option><option value="N">em carteira</option><option value="P">prorrogados</option><option value="B">baixados</option></select>
+          <select id="bxSit"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
+          <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
@@ -674,12 +678,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Só títulos em aberto (em carteira + prorrogados) da empresa selecionada no topo. A prorrogação vale dentro dela.</div>
+        <div class="muted" style="margin:4px 0 12px">Só títulos ativos da empresa selecionada no topo. A prorrogação vale dentro dela.</div>
         <div class="opbar">
           <input id="prQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <select id="prPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="prCiclo" title="Situação do título">
-            <option value="ativos">Situação: ativos (carteira + prorrogados)</option>
+            <option value="ativos">Ativos</option>
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
           </select>
@@ -704,6 +708,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #pendencias .st.A{color:#e8a0a0;border:1px solid #6a3a3a}#pendencias .st.R{color:#8fd08f;border:1px solid #3a5a3a}
       #pendencias .tot{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 12px}
       #pendencias .tot .b{background:var(--panel2,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px}
+      #pendencias .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      #pendencias .opbar input,#pendencias .opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
       </style>
       <div class="panel">
         <div class="big">Pendências do cliente</div>
@@ -862,7 +868,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
       <div class="cvfilters">
         <div class="cvf"><label>Cobrar</label><select id="cvAlvo" onchange="cvBuscar()"><option value="sacado">Sacado (devedor)</option><option value="cedente">Cedente (relação p/ o cliente)</option></select></div>
-        <div class="cvf"><label>Situação do título</label><select id="cvCiclo"><option value="ativos">Ativos (carteira + prorrogados)</option><option value="N">Em carteira</option><option value="P">Prorrogados</option></select></div>
+        <div class="cvf"><label>Situação do título</label><select id="cvCiclo"><option value="ativos">Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option></select></div>
         <div class="cvf"><label>Vencimento de</label><input type="date" id="cvDe"></div>
         <div class="cvf"><label>até</label><input type="date" id="cvAte"></div>
         <div class="cvf"><label>Tipo</label><select id="cvTipo"><option value="">Todos</option><option value="2">Duplicata</option><option value="1">Cheque</option><option value="3">Nota promissória</option><option value="4">Depósito bancário</option></select></div>
@@ -899,10 +905,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <select id="rtPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <input id="rtQ" placeholder="cedente/sacado — nome ou CNPJ/CPF…" style="min-width:240px;flex:1" onkeydown="if(event.key==='Enter')rtBuscar()">
           <select id="rtSit">
-            <option value="ativos">Situação: ativos (carteira+prorrogados)</option>
+            <option value="ativos" selected>Ativos</option>
             <option value="N">Em carteira</option><option value="P">Prorrogados</option>
             <option value="B">Baixados</option><option value="C">Cancelados</option>
-            <option value="todos" selected>Todas as situações</option>
+            <option value="todos">Todas as situações</option>
           </select>
           <select id="rtCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl"><select id="rtDataBase" title="base do período" onchange="rtAtualizaDataLbl()"><option value="venc">Venc.:</option><option value="emissao">Emissão:</option></select> <input type="date" id="rtDe"> a <input type="date" id="rtAte"></span>
@@ -985,7 +991,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <select id="fsEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="fsQ" placeholder="sacado — nome ou CNPJ/CPF…" style="min-width:200px;flex:1" onkeydown="if(event.key==='Enter')fsBuscar()">
           <input id="fsCed" placeholder="cedente (vazio = todos)…" style="min-width:160px" onkeydown="if(event.key==='Enter')fsBuscar()">
-          <select id="fsSit"><option value="ativos" selected>Situação: ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option><option value="todos">Todas</option></select>
+          <select id="fsSit"><option value="ativos" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option><option value="todos">Todas</option></select>
           <select id="fsCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <select id="fsPor" title="base do período"><option value="venc">Período: vencimento</option><option value="emissao">Período: emissão</option></select>
           <span class="perlbl"><input type="date" id="fsDe"> a <input type="date" id="fsAte"></span>
@@ -1672,7 +1678,7 @@ function openBorderoDetail(id){
   fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var b=d.bordero;curBordero=b;curTitulos=d.titulos||[];
-    ['home','ph','cobvenc','boletos','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+    document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
     document.getElementById('oper').classList.add('on');
     document.getElementById('operListView').style.display='none';
     document.getElementById('operDetailView').style.display='';
@@ -1864,7 +1870,7 @@ function preencheCtSit(){
   if(first){sel.value=emCart||'';sel.dataset.init='1';}else sel.value=atual; // 1ª vez: pré-preenche "Em carteira"
 }
 function openConsulta(){
-  ['home','ph','cobvenc','boletos','oper','simula','cadastro','baixa','pagamento','sitcad','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
   if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
@@ -1955,13 +1961,13 @@ function sitCadEsconde(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{e
 function sitCadAtivo(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{ativo:v},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);}sitCadRender();});}
 // ===== PRORROGAÇÃO (tela própria, só da empresa selecionada) =====
 function openPror(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pagamento','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('pror').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   prorScreenBuscar();
 }
 // ===== PENDÊNCIAS DO CLIENTE =====
 function openPendencias(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('pendencias').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   pendBuscar();
 }
@@ -2135,7 +2141,9 @@ function rtFiltros(){
   return p;
 }
 function rtAtualizaDataLbl(){}
-function rtFillCob(){var sel=document.getElementById('rtCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;}
+function rtFillCob(){var sel=document.getElementById('rtCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
+// pré-marca "Em carteira" num select de cobrança na 1ª montagem (respeita escolha posterior do usuário)
+function cobPreCarteira(sel){if(!sel||sel.dataset.pre==='1')return;for(var i=0;i<sel.options.length;i++){if(/em\s*carteira/i.test(sel.options[i].textContent)){sel.value=sel.options[i].value;break;}}sel.dataset.pre='1';}
 function rtBuscar(){
   if(SIT_COB)rtFillCob();else loadSitCob(rtFillCob);
   var tb=document.getElementById('rtRows');tb.innerHTML='<tr><td colspan="9" class="muted" style="padding:16px">Buscando…</td></tr>';
@@ -2304,7 +2312,7 @@ var FS={rows:[],sugerida:0};
 function openRelFinSac(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfinsac').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(SIT_COB)fsFillCob();else loadSitCob(fsFillCob);
   fsBuscar();}
-function fsFillCob(){var sel=document.getElementById('fsCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;}
+function fsFillCob(){var sel=document.getElementById('fsCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
 function fsJurosAtual(t,taxa){var dias=Number(t.dias_atraso)||0;if(dias<=0||taxa<=0)return 0;return Math.round((Number(t.valor_titulo)||0)*taxa/100/30*dias*100)/100;}
 function fsBuscar(){
   var p=new URLSearchParams();var emp=document.getElementById('fsEmp').value;if(emp)p.set('empresa',emp);
@@ -2545,16 +2553,19 @@ function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){t
 
 // ===== BAIXA / LIQUIDAÇÃO =====
 function openBaixa(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('baixa').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  if(SIT_COB)bxFillCob();else loadSitCob(bxFillCob);
   if(!document.getElementById('bxRows').children.length)baixaBuscar();
 }
+function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
   var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
   var lbl=document.getElementById('bxEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('bxDe').value,ate=document.getElementById('bxAte').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
+  var cob=(document.getElementById('bxCob')||{}).value||'';
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
@@ -2598,7 +2609,7 @@ function baixaEstornar(id){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baix
     if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');baixaBuscar();});}
 // ===== DOCUMENTOS: comprovantes de liquidação (reimprimir) =====
 function openDocBaixa(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pagamento','pror','sitcad'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('docbx').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   docBaixaBuscar();
 }
@@ -3485,7 +3496,7 @@ function boletoAbrir(boletos,conta){
 
 // ===== PAGAMENTO AO CEDENTE =====
 function openPagamento(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('pagamento').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('pgRows').children.length)pagBuscar();
 }
@@ -3518,7 +3529,7 @@ function pagEstornar(id){apiPatch('/api/operacoes/borderos/'+id+'/estornar-pagam
 // ===== CADASTRO DE CEDENTES E SACADOS =====
 var cadState={offset:0,total:0}, CAD_RESTR=null, caId=null;
 function openCadastro(){
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','baixa','pagamento','pror','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('cadastro').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(!document.getElementById('cadRows').children.length)cadBuscar(true);
 }
@@ -3840,7 +3851,7 @@ function openNovoBordero(modo){
     ?'Monte igual a um borderô (recompra, pendências, importação). Salve a simulação para alterar, excluir ou transformar em borderô depois.'
     :'A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.';
   document.getElementById('nbGravarBtn').textContent=sim?'Salvar simulação':'Gravar borderô';
-  ['home','ph','cobvenc','boletos','oper','simula','consulta','cadastro','baixa','pagamento','pror','sitcad','docbx','novobord','pendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.classList.remove('on');});
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('novobord').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var dt=document.getElementById('nbData');if(!dt.value)dt.value=new Date().toISOString().slice(0,10);
