@@ -1978,7 +1978,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="cadgrid">
       <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome"></div>
       <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant"></div>
-      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
+      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1" onblur="caCheckDoc()"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div><div id="caDupMsg" style="font-size:12px;margin-top:5px"></div></div>
       <div class="field"><label>Tipo de pessoa</label><select id="caPF" onchange="caPFToggle()"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
       <div class="field"><label>Telefone</label><input id="caTel" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
@@ -4729,6 +4729,24 @@ function caTtCollect(){var byTipo={},out=[];
     if(!byTipo[id])byTipo[id]={tipo_doc_id:id};if(v!=='')byTipo[id][f]=+v;});
   Object.keys(byTipo).forEach(function(k){var o=byTipo[k];if(Object.keys(o).length>1)out.push(o);});
   return out;}
+var CA_DUP=null; // cadastro existente detectado pelo documento (em Novo cadastro)
+function caCheckDoc(){
+  CA_DUP=null;var box=document.getElementById('caDupMsg');if(box)box.innerHTML='';
+  if(caId)return; // só avisa em NOVO cadastro
+  var dig=(document.getElementById('caDoc').value||'').replace(/\D/g,'');
+  if(dig.length<11)return;
+  fetch('/api/cadastro/pessoas/por-doc/'+dig).then(function(r){return r.json();}).then(function(d){
+    if(caId)return;
+    if(d&&d.existe&&d.pessoa){
+      CA_DUP=d.pessoa;
+      var papeis=[d.pessoa.eh_cedente?'cedente':'',d.pessoa.eh_sacado?'sacado':''].filter(Boolean).join(' e ')||'cadastro';
+      box.innerHTML='<div style="background:#4a2a00;border:1px solid #e8a047;border-radius:8px;padding:8px 10px;color:#ffd9a6">'+
+        '⚠️ Já existe um cadastro com este CPF/CNPJ: <b>'+(d.pessoa.nome||'')+'</b> ('+papeis+')'+(d.pessoa.inativo?' — inativo':'')+'. '+
+        '<button class="mini" type="button" style="margin-left:6px" onclick="caAbrirExistente()">Abrir cadastro existente</button></div>';
+    }
+  }).catch(function(){});
+}
+function caAbrirExistente(){ if(CA_DUP&&CA_DUP.id){var id=CA_DUP.id;CA_DUP=null;cadEditar(id);} }
 function cadEditar(id){
   fetch('/api/cadastro/pessoas/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}CAD_RESTR=d.restricoes;var p=d.pessoa,o=d.operacao;caId=id;
@@ -4847,6 +4865,7 @@ function cadNovo(){
   ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
+  CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
   caTtRender({});['caLimite','caLimiteSac'].forEach(bindMoney);
@@ -4876,6 +4895,8 @@ function cadSalvar(){
     obs:document.getElementById('caObs').value};
   Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
+  if(!caId&&CA_DUP&&(body.cpf_cnpj||'').replace(/\D/g,'')===String(CA_DUP.cpf_cnpj||'').replace(/\D/g,'')){
+    toast('Já existe um cadastro com este CPF/CNPJ. Abra o cadastro existente.');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
 }
