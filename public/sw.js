@@ -2,8 +2,8 @@
 // As chamadas de API ficam sempre com a rede (precisam do banco).
 // Rede primeiro; se a rede falhar (ex.: deploy reiniciando o servidor), cai no cache,
 // e para navegações SEMPRE devolve uma página (nunca resposta vazia -> nada de tela preta).
-const C = 'neg-calc-v3';
-const SHELL = ['/index.html', '/app.html', '/manifest.json', '/app-icon.svg'];
+const C = 'neg-calc-v4';
+const SHELL = ['/index.html', '/app.html', '/voz.js', '/manifest.json', '/app-icon.svg'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(C).then((c) => c.addAll(SHELL)).catch(() => {}));

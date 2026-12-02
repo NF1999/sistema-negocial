@@ -26,6 +26,11 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 2px 6px}
 .btn{background:var(--accent);border:0;color:var(--ink);border-radius:12px;padding:15px;font-weight:700;font-size:16px;width:100%;cursor:pointer}
 .btn:active{background:var(--accent-2)}.btn:disabled{opacity:.6}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--soft)}
+.voz{display:flex;gap:8px;align-items:center}.voz input{flex:1}
+.mic{flex:0 0 auto;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--accent);font-size:20px;cursor:pointer}
+.mic.on{background:var(--accent);color:var(--ink);animation:pulso 1s infinite}
+@keyframes pulso{50%{box-shadow:0 0 0 8px rgba(245,197,24,.25)}}
+.dica{font-size:12px;color:var(--soft);margin-top:6px;line-height:1.4}
 /* login */
 #login{position:fixed;inset:0;display:grid;place-items:center;padding:24px;z-index:50;
   background:radial-gradient(800px 440px at 50% 18%,rgba(245,197,24,.10),transparent 60%),var(--bg)}
@@ -102,14 +107,19 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 2px 6px}
 
   <div class="box ced">
     <h3>Cedente</h3>
-    <input id="cedBusca" placeholder="Buscar por nome ou CNPJ…" autocomplete="off">
+    <div class="voz"><input id="cedBusca" placeholder="Buscar por nome ou CNPJ…" autocomplete="off">
+      <button class="mic hide" id="micCed" title="Falar o nome do cedente" onclick="ouvir('ced')">🎤</button></div>
     <div class="cedlist" id="cedList"></div>
     <div id="cedSel" class="chip hide"></div>
   </div>
 
   <div class="box">
     <h3>Títulos</h3>
-    <div id="parcelas"></div>
+    <div class="voz"><input id="falaTxt" placeholder="Ex.: duas duplicatas de 5 mil para 15/03 e 15/04">
+      <button class="mic hide" id="micTit" title="Falar os títulos" onclick="ouvir('tit')">🎤</button></div>
+    <button class="btn ghost" style="margin-top:8px" onclick="preencheFala()">Preencher pelos títulos ditos</button>
+    <div class="dica">Fale ou escreva: tipo, quantidade, valor e vencimento (data, "20 de janeiro" ou "30, 60 e 90 dias"). Confira os campos antes de calcular.</div>
+    <div id="parcelas" style="margin-top:10px"></div>
     <button class="btn ghost" onclick="addParcela()">+ Adicionar título</button>
   </div>
 
@@ -244,6 +254,34 @@ function mostra(d){
   box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
+// ---- voz ----
+var REC=window.SpeechRecognition||window.webkitSpeechRecognition,ouvindo=null;
+if(REC){document.getElementById('micCed').classList.remove('hide');document.getElementById('micTit').classList.remove('hide');}
+function ouvir(alvo){
+  if(!REC){toast('Use o microfone do teclado do iPhone');return;}
+  if(ouvindo){try{ouvindo.stop();}catch(e){}return;}
+  var r=new REC();r.lang='pt-BR';r.interimResults=false;r.maxAlternatives=1;
+  var btn=document.getElementById(alvo==='ced'?'micCed':'micTit');btn.classList.add('on');ouvindo=r;
+  r.onresult=function(ev){var txt=ev.results[0][0].transcript||'';
+    if(alvo==='ced'){var q=txt.replace(/[.]$/,'').trim();document.getElementById('cedBusca').value=q;if(q.length>=2)buscaCed(q);}
+    else{document.getElementById('falaTxt').value=txt;preencheFala();}};
+  r.onerror=function(ev){toast(ev.error==='not-allowed'?'Libere o microfone para este site nos Ajustes':'Não entendi, tente de novo');};
+  r.onend=function(){btn.classList.remove('on');ouvindo=null;};
+  try{r.start();}catch(e){btn.classList.remove('on');ouvindo=null;toast('Microfone indisponível');}
+}
+function preencheFala(){
+  var txt=document.getElementById('falaTxt').value.trim();if(!txt){toast('Fale ou escreva os títulos');return;}
+  var lista=interpretaFala(txt,document.getElementById('dataBase').value||hoje());
+  if(!lista.length){toast('Não achei valor na frase');return;}
+  // tira as linhas vazias e acrescenta as ditas
+  document.querySelectorAll('#parcelas .par').forEach(function(p){if(!p.querySelector('.val').value&&!p.querySelector('.venc').value)p.remove();});
+  var semData=0;
+  lista.forEach(function(t){addParcela();var all=document.querySelectorAll('#parcelas .par'),p=all[all.length-1];
+    p.querySelector('.val').value=t.valor.toFixed(2);p.querySelector('.venc').value=t.vencimento||'';if(!t.vencimento)semData++;
+    if(t.tipo){var sel=p.querySelector('select.tipo');for(var i=0;i<sel.options.length;i++){if(sel.options[i].text.toLowerCase().indexOf(t.tipo)>=0){sel.selectedIndex=i;break;}}}});
+  toast(lista.length+' título(s) preenchido(s)'+(semData?' · falta vencimento':''));
+}
+
 // ---- troca de senha ----
 function abreSenha(obrig){document.getElementById('avisoObrig').style.display=obrig?'block':'none';
   document.getElementById('sAtual').value='';document.getElementById('sNova').value='';document.getElementById('sNova2').value='';
@@ -266,5 +304,6 @@ if('serviceWorker' in navigator){window.addEventListener('load',function(){
   var _swR=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swR)return;_swR=true;location.reload();});
 });}
 </script>
+<script src="/voz.js"></script>
 </body>
 </html>

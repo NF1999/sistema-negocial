@@ -186,11 +186,16 @@ function verTitulos(s){
     arr.forEach(function(t){var el=document.createElement('div');el.className='tit';
       el.innerHTML='<div><div class="nm">'+esc(t.tipo||'Título')+(t.numero_doc?' nº '+esc(t.numero_doc):'')+'</div>'+
         '<div class="meta">vence '+fmtD(t.venc)+' · '+money(t.valor_titulo)+' · '+esc(t.situacao_label)+'</div></div>'+
-        '<button class="via" onclick="segundaVia('+t.id+')">2ª via</button>';
+        (t.nosso_numero?'<button class="via" onclick="segundaVia('+t.id+')">2ª via</button>':'<span class="meta">sem boleto</span>');
       box.appendChild(el);});});
 }
 function voltar(){document.getElementById('viewTitulos').classList.add('hide');document.getElementById('viewSacados').classList.remove('hide');}
-function segundaVia(id){api('/api/portal/2via/'+id).then(function(x){toast((x.d&&x.d.msg)||'2ª via indisponível no momento');});}
+function segundaVia(id){
+  // abre a janela já no clique (o celular bloqueia janelas abertas depois)
+  var w=window.open('','_blank');if(w){w.document.write('<p style="font-family:Arial;padding:20px">Gerando a 2ª via…</p>');}
+  api('/api/portal/2via/'+id).then(function(x){
+    if(!x.ok){if(w)w.close();toast((x.d&&x.d.error)||'2ª via indisponível no momento');return;}
+    boletoAbrir([x.d.boleto],x.d.conta,w);});}
 
 function abreSenha(obrig){document.getElementById('avisoObrig').style.display=obrig?'block':'none';
   document.getElementById('sAtual').value='';document.getElementById('sNova').value='';document.getElementById('sNova2').value='';
@@ -214,5 +219,6 @@ if(tok()){document.getElementById('login').classList.add('hide');document.getEle
   api('/api/auth/me').then(function(x){if(!x.ok)return;if(x.d.usuario.nivel!=='cedente'){sair();return;}
     if(x.d.usuario.trocar_senha){abreSenha(true);}else{carregar();}});}
 </script>
+<script src="/boleto.js"></script>
 </body>
 </html>
