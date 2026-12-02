@@ -1381,6 +1381,7 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
     const id = Number(req.params.id);
     const c = (await query(
       `select p.id, p.nome, p.nome_fantasia, p.cpf_cnpj, p.pessoa_fisica, p.endereco, p.cep, p.cidade, p.uf,
+              p.capital_social, p.percentual_cotas,
               coalesce(rf.nome, p.resp_financeiro_nome) as resp_financeiro_nome,
               coalesce(rf.cpf_cnpj, p.resp_financeiro_cpf) as resp_financeiro_cpf,
               coalesce(fi.nome, p.fiador_nome) as fiador_nome,

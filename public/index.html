@@ -1632,16 +1632,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="muted" style="margin:4px 0 14px">Contas recorrentes que a Betina usa para preencher o ano. Caindo em fim de semana ou feriado, o pagamento é <b>antecipado</b> para o dia útil anterior (usa o calendário de <b>Feriados</b>). Contas pessoais do Joel saem com <span class="pz">tag vermelha</span>.</div>
 
       <div class="card">
-        <div style="font-weight:700;margin-bottom:10px">Preencher a agenda</div>
-        <div class="gerabar">
-          <div><label>Ano</label><input type="number" id="agGerAno" style="width:100px" value="2027"></div>
-          <button class="big" onclick="agGerar()">Preencher o ano inteiro</button>
-          <button class="big ghost" onclick="agGerarDez()">Preencher só dezembro/2026</button>
-          <span class="muted" id="agGerMsg" style="font-size:12.5px;flex-basis:100%"></span>
-        </div>
-      </div>
-
-      <div class="card">
         <div style="font-weight:700;margin-bottom:4px">Contas recorrentes</div>
         <div class="muted" style="font-size:12px;margin-bottom:8px">Inclua ou retire contas quando quiser. As mudanças valem no próximo preenchimento.</div>
         <div class="gerabar" style="margin-bottom:10px">
@@ -1651,10 +1641,19 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div><label>Valor padrão</label><input id="acValor" style="width:120px" placeholder="opcional"></div>
           <div><label>Legenda</label><input id="acTag" style="width:150px" placeholder="ex.: Pagamentos"></div>
           <div><label>Cor</label><input type="color" id="acCor" value="#F5C518" style="width:48px;height:36px;padding:2px;cursor:pointer"></div>
-          <button class="mini" id="acAddBtn" style="padding:9px 14px" onclick="acSalvarConta()">Adicionar</button>
-          <button class="mini ghost" id="acCancelBtn" style="padding:9px 14px;display:none" onclick="acEditCancelar()">Cancelar</button>
+          <button class="big" id="acAddBtn" style="padding:10px 18px;font-size:14px" onclick="acSalvarConta()">Adicionar</button>
+          <button class="big ghost" id="acCancelBtn" style="padding:10px 18px;display:none" onclick="acEditCancelar()">Cancelar</button>
         </div>
         <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Legenda</th><th style="width:170px"></th></tr></thead><tbody id="acRows"></tbody></table>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:10px">Preencher a agenda</div>
+        <div class="gerabar">
+          <div><label>Ano</label><input type="number" id="agGerAno" style="width:100px" value="2027"></div>
+          <button class="big" onclick="agGerar()">Preencher o ano inteiro</button>
+          <span class="muted" id="agGerMsg" style="font-size:12.5px;flex-basis:100%"></span>
+        </div>
       </div>
     </div>
 
@@ -2098,6 +2097,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <input type="hidden" id="caFiadorId">
         <div id="caFiadorList" class="picklist"></div>
         <div id="caFiadorSel" class="muted" style="font-size:12px;margin-top:4px"></div></div>
+      <div class="field"><label>Capital social (R$) <span class="muted" style="font-size:10px">(do contrato social — vira o limite da fiança no contrato)</span></label><input id="caCapital" type="text" inputmode="decimal" placeholder="0,00"></div>
+      <div class="field"><label>Percentual de cotas do responsável (%) <span class="muted" style="font-size:10px">(do sócio/responsável, usado no contrato)</span></label><input id="caCotas" type="number" step="0.01" placeholder="0"></div>
       <div class="cadsep">Taxas padrão (valem quando o tipo de documento não tem taxa própria)</div>
       <div class="field"><label>Deságio (% a.m.)</label><input id="caFator" type="number" step="0.01"></div>
       <div class="field"><label>Ad valorem (%)</label><input id="caComissao" type="number" step="0.01"></div>
@@ -3075,7 +3076,7 @@ var DC_MODELOS={
   cessao:'Pelo presente instrumento particular de CESSÃO DE CRÉDITOS, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco} (CEDENTE), cede e transfere a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj} (CESSIONÁRIA), em caráter irrevogável e irretratável, a totalidade dos direitos creditórios representados pelos títulos abaixo, com todos os seus acessórios e garantias:\n\n{titulos}\n\nTotal cedido: {total}\n\nO(a) CEDENTE declara que os créditos ora cedidos são líquidos, certos e de sua legítima titularidade, respondendo pela existência e legitimidade do crédito.\n\n{data}',
   confissao:'Pelo presente instrumento, {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, declara e CONFESSA dever a {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, a importância de {total}, referente às operações e títulos abaixo relacionados:\n\n{titulos}\n\nO(a) devedor(a) reconhece a dívida acima como líquida, certa e exigível, comprometendo-se a liquidá-la nos termos ajustados entre as partes.\n\n{data}',
   endosso:'{empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, na qualidade de endossatária, declara haver recebido por ENDOSSO de {cedente}, CNPJ/CPF {cedente_cnpj}, com endereço em {cedente_endereco}, os títulos abaixo relacionados, passando a deter a titularidade dos respectivos créditos:\n\n{titulos}\n\nTotal: {total}\n\n{data}',
-  contrato:'CONTRATO DE FOMENTO MERCANTIL\n\n[MINUTA — rascunho para revisão por advogado antes do uso]\n\nPelo presente instrumento particular, as partes a seguir qualificadas:\n\nFATURIZADORA: {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, doravante denominada FATURIZADORA ou NEGOCIAL.\n\nFATURIZADA (CEDENTE): {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, doravante denominada FATURIZADA ou CEDENTE, neste ato representada por seu(s) sócio(s)/administrador(es).\n\nFIADOR(ES) / DEVEDOR(ES) SOLIDÁRIO(S): _______________________________ (nome, CPF, endereço e, quando casado, cônjuge anuente).\n\ntêm entre si, de forma justa e contratada, o presente Contrato de Fomento Mercantil, que se regerá pelas cláusulas seguintes:\n\nCLÁUSULA 1 — OBJETO. O presente contrato tem por objeto o fomento mercantil na modalidade convencional, compreendendo a compra, pela FATURIZADORA, de direitos creditórios de titularidade da CEDENTE, representados por títulos de crédito e demais documentos, acompanhada da prestação de serviços de gestão e cobrança. A operação não constitui mútuo nem atividade privativa de instituição financeira.\n\nCLÁUSULA 2 — DEFINIÇÕES. Para os fins deste contrato: (a) FATOR DE COMPRA (deságio): valor descontado do título na aquisição; (b) COMISSÃO AD VALOREM: remuneração dos serviços, calculada sobre o valor dos títulos; (c) BORDERÔ / TERMO ADITIVO: documento que formaliza cada compra; (d) SACADO: devedor do título cedido; (e) FIADOR: garantidor solidário das obrigações da CEDENTE.\n\nCLÁUSULA 3 — OPERAÇÃO E BORDERÔ. Cada aquisição será formalizada por borderô ou termo aditivo, que integrará este contrato e indicará os títulos, valores, vencimentos, sacados e o fator aplicado. A seleção e a recusa de títulos são de critério exclusivo da FATURIZADORA.\n\nCLÁUSULA 4 — PREÇO E REMUNERAÇÃO. O preço de cada compra observará o fator de compra (deságio) e a comissão ad valorem ajustados no respectivo borderô. Os tributos incidentes (IOF, ISS e outros) serão suportados na forma da legislação.\n\nCLÁUSULA 5 — ENTREGA E ENDOSSO DOS TÍTULOS. A CEDENTE entregará os títulos devidamente endossados à FATURIZADORA, acompanhados das notas fiscais e dos comprovantes de entrega da mercadoria ou da prestação do serviço. Os títulos escriturais serão objeto de registro.\n\nCLÁUSULA 6 — PAGAMENTO. O valor líquido de cada operação será creditado pela FATURIZADORA à CEDENTE por PIX ou TED, exclusivamente em conta bancária de titularidade da própria CEDENTE, vedado o pagamento em conta de terceiros.\n\nCLÁUSULA 7 — NOTIFICAÇÃO DO SACADO. A cessão será comunicada ao sacado, inclusive por meio eletrônico, nos termos do art. 290 do Código Civil, obrigando-se o sacado a pagar unicamente à FATURIZADORA.\n\nCLÁUSULA 8 — DECLARAÇÕES E GARANTIAS DA CEDENTE. A CEDENTE declara e garante a existência, a legitimidade e a higidez dos créditos cedidos (art. 295 do Código Civil), respondendo pela sua existência, e se obriga a não ceder títulos simulados, incobráveis ou sem lastro (duplicata \"fria\").\n\nCLÁUSULA 9 — RECOMPRA E DIREITO DE REGRESSO. A operação é realizada com direito de regresso. Em caso de vício do título, exceção oponível pelo sacado ou inadimplemento, a CEDENTE obriga-se a recomprar os títulos no prazo de _____ dias, acrescidos de multa de _____% e juros de _____% ao mês, sem prejuízo da execução das garantias.\n\nCLÁUSULA 10 — GARANTIAS. As obrigações da CEDENTE são garantidas pelo(s) FIADOR(ES) e devedor(es) solidário(s) acima qualificado(s), com anuência do(s) respectivo(s) cônjuge(s), podendo ser exigidas notas promissórias. O limite da fiança é de _______________ (a definir: valor fixo ou proporcional ao movimento).\n\nCLÁUSULA 11 — TÍTULO EXECUTIVO EXTRAJUDICIAL. Este contrato, juntamente com os borderôs e demais documentos que o integram, constitui título executivo extrajudicial, nos termos do art. 784 do Código de Processo Civil (Lei 13.105/2015).\n\nCLÁUSULA 12 — PREVENÇÃO À LAVAGEM DE DINHEIRO (PLD/COAF). As partes obrigam-se ao cumprimento da Lei 9.613/1998 e das resoluções do COAF, inclusive quanto a procedimentos de conhecimento do cliente (KYC) e à declaração de origem lícita dos recursos.\n\nCLÁUSULA 13 — PROTEÇÃO DE DADOS (LGPD). O tratamento de dados pessoais de sacados, sócios e fiadores observará a Lei 13.709/2018, limitado às finalidades deste contrato, assegurados os direitos dos titulares e a responsabilidade das partes.\n\nCLÁUSULA 14 — ASSINATURA ELETRÔNICA E COMUNICAÇÕES. As partes reconhecem a validade da assinatura eletrônica (certificado ICP-Brasil ou plataforma idônea) e admitem as comunicações por e-mail, desde que haja comprovante de envio.\n\nCLÁUSULA 15 — VIGÊNCIA E RESCISÃO. O contrato vigora por prazo indeterminado, podendo ser denunciado por qualquer das partes mediante aviso prévio de 30 (trinta) dias. Rescinde-se de pleno direito em caso de recuperação judicial, falência ou descumprimento de qualquer cláusula, preservadas as operações em curso.\n\nCLÁUSULA 16 — DISPOSIÇÕES GERAIS E FORO. A tolerância não implica novação. Este instrumento representa o acordo integral entre as partes. Fica eleito o foro da Comarca de Salvador/BA para dirimir as questões oriundas deste contrato.\n\nE, por estarem assim justas e contratadas, as partes firmam o presente instrumento.\n\n{data}'
+  contrato:'CONTRATO DE FOMENTO MERCANTIL\n\n[MINUTA — rascunho para revisão por advogado antes do uso]\n\nPelo presente instrumento particular, as partes a seguir qualificadas:\n\nFATURIZADORA: {empresa}, inscrita no CNPJ sob o nº {empresa_cnpj}, doravante denominada FATURIZADORA ou NEGOCIAL.\n\nFATURIZADA (CEDENTE): {cedente}, inscrito(a) no CNPJ/CPF sob o nº {cedente_cnpj}, com endereço em {cedente_endereco}, doravante denominada FATURIZADA ou CEDENTE, com capital social de {cedente_capital_social}, neste ato representada por seu(s) sócio(s)/administrador(es){cedente_cotas_frase}.\n\nFIADOR(ES) / DEVEDOR(ES) SOLIDÁRIO(S): _______________________________ (nome, CPF, endereço e, quando casado, cônjuge anuente).\n\ntêm entre si, de forma justa e contratada, o presente Contrato de Fomento Mercantil, que se regerá pelas cláusulas seguintes:\n\nCLÁUSULA 1 — OBJETO. O presente contrato tem por objeto o fomento mercantil na modalidade convencional, compreendendo a compra, pela FATURIZADORA, de direitos creditórios de titularidade da CEDENTE, representados por títulos de crédito e demais documentos, acompanhada da prestação de serviços de gestão e cobrança. A operação não constitui mútuo nem atividade privativa de instituição financeira.\n\nCLÁUSULA 2 — DEFINIÇÕES. Para os fins deste contrato: (a) FATOR DE COMPRA (deságio): valor descontado do título na aquisição; (b) COMISSÃO AD VALOREM: remuneração dos serviços, calculada sobre o valor dos títulos; (c) BORDERÔ / TERMO ADITIVO: documento que formaliza cada compra; (d) SACADO: devedor do título cedido; (e) FIADOR: garantidor solidário das obrigações da CEDENTE.\n\nCLÁUSULA 3 — OPERAÇÃO E BORDERÔ. Cada aquisição será formalizada por borderô ou termo aditivo, que integrará este contrato e indicará os títulos, valores, vencimentos, sacados e o fator aplicado. A seleção e a recusa de títulos são de critério exclusivo da FATURIZADORA.\n\nCLÁUSULA 4 — PREÇO E REMUNERAÇÃO. O preço de cada compra observará o fator de compra (deságio) e a comissão ad valorem ajustados no respectivo borderô. Os tributos incidentes (IOF, ISS e outros) serão suportados na forma da legislação.\n\nCLÁUSULA 5 — ENTREGA E ENDOSSO DOS TÍTULOS. A CEDENTE entregará os títulos devidamente endossados à FATURIZADORA, acompanhados das notas fiscais e dos comprovantes de entrega da mercadoria ou da prestação do serviço. Os títulos escriturais serão objeto de registro.\n\nCLÁUSULA 6 — PAGAMENTO. O valor líquido de cada operação será creditado pela FATURIZADORA à CEDENTE por PIX ou TED, exclusivamente em conta bancária de titularidade da própria CEDENTE, vedado o pagamento em conta de terceiros.\n\nCLÁUSULA 7 — NOTIFICAÇÃO DO SACADO. A cessão será comunicada ao sacado, inclusive por meio eletrônico, nos termos do art. 290 do Código Civil, obrigando-se o sacado a pagar unicamente à FATURIZADORA.\n\nCLÁUSULA 8 — DECLARAÇÕES E GARANTIAS DA CEDENTE. A CEDENTE declara e garante a existência, a legitimidade e a higidez dos créditos cedidos (art. 295 do Código Civil), respondendo pela sua existência, e se obriga a não ceder títulos simulados, incobráveis ou sem lastro (duplicata \"fria\").\n\nCLÁUSULA 9 — RECOMPRA E DIREITO DE REGRESSO. A operação é realizada com direito de regresso. Em caso de vício do título, exceção oponível pelo sacado ou inadimplemento, a CEDENTE obriga-se a recomprar os títulos no prazo de 60 (sessenta) dias, acrescidos de multa de 1% (um por cento) e juros de 1% (um por cento) ao mês, sem prejuízo da execução das garantias.\n\nCLÁUSULA 10 — GARANTIAS. As obrigações da CEDENTE são garantidas pelo(s) FIADOR(ES) e devedor(es) solidário(s) acima qualificado(s), com anuência do(s) respectivo(s) cônjuge(s), podendo ser exigidas notas promissórias. O limite da fiança corresponde ao valor do capital social da CEDENTE: {cedente_capital_social}.\n\nCLÁUSULA 11 — TÍTULO EXECUTIVO EXTRAJUDICIAL. Este contrato, juntamente com os borderôs e demais documentos que o integram, constitui título executivo extrajudicial, nos termos do art. 784 do Código de Processo Civil (Lei 13.105/2015).\n\nCLÁUSULA 12 — PREVENÇÃO À LAVAGEM DE DINHEIRO (PLD/COAF). As partes obrigam-se ao cumprimento da Lei 9.613/1998 e das resoluções do COAF, inclusive quanto a procedimentos de conhecimento do cliente (KYC) e à declaração de origem lícita dos recursos.\n\nCLÁUSULA 13 — PROTEÇÃO DE DADOS (LGPD). O tratamento de dados pessoais de sacados, sócios e fiadores observará a Lei 13.709/2018, limitado às finalidades deste contrato, assegurados os direitos dos titulares e a responsabilidade das partes.\n\nCLÁUSULA 14 — ASSINATURA ELETRÔNICA E COMUNICAÇÕES. As partes reconhecem a validade da assinatura eletrônica (certificado ICP-Brasil ou plataforma idônea) e admitem as comunicações por e-mail, desde que haja comprovante de envio.\n\nCLÁUSULA 15 — VIGÊNCIA E RESCISÃO. O contrato vigora por prazo indeterminado, podendo ser denunciado por qualquer das partes mediante aviso prévio de 30 (trinta) dias. Rescinde-se de pleno direito em caso de recuperação judicial, falência ou descumprimento de qualquer cláusula, preservadas as operações em curso.\n\nCLÁUSULA 16 — DISPOSIÇÕES GERAIS E FORO. A tolerância não implica novação. Este instrumento representa o acordo integral entre as partes. Fica eleito o foro da Comarca de Salvador/BA para dirimir as questões oriundas deste contrato.\n\nE, por estarem assim justas e contratadas, as partes firmam o presente instrumento.\n\n{data}'
 };
 var DC_TITULOS={cessao:'Carta de cessão de crédito',confissao:'Confissão de dívida',endosso:'Carta de endosso',contrato:'Contrato de fomento mercantil'};
 function openRelCartas(tipo,cedente){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relcartas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
@@ -3154,7 +3155,13 @@ function dcMensagem(){
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
   var ender=[d.cedente.endereco,d.cedente.cidade&&(d.cedente.cidade+(d.cedente.uf?'/'+d.cedente.uf:''))].filter(Boolean).join(', ')||'—';
   var txt=document.getElementById('dcTexto').value;
+  var capNum=Number(d.cedente.capital_social)||0;
+  var capStr=capNum>0?('R$ '+fmtM(capNum)):'_______________ (informe o capital social no cadastro do cedente)';
+  var cotasNum=Number(d.cedente.percentual_cotas)||0;
+  var cotasFrase=cotasNum>0?(', titular de '+cotasNum.toLocaleString('pt-BR',{maximumFractionDigits:2})+'% das cotas sociais'):'';
   return txt.replace(/{cedente}/g,d.cedente.nome||'')
+    .replace(/{cedente_capital_social}/g,capStr)
+    .replace(/{cedente_cotas_frase}/g,cotasFrase)
     .replace(/{cedente_cnpj}/g,d.cedente.cpf_cnpj||'—')
     .replace(/{cedente_endereco}/g,ender)
     .replace(/{empresa}/g,d.empresa.razao_social||d.empresa.nome||'')
@@ -4865,10 +4872,11 @@ function cadEditar(id){
     cadSet('caFloat',p.float_padrao);
     document.getElementById('caTaxasPdf').checked=!!p.mostra_taxas_pdf;
     document.getElementById('caLimite').value=moneyFmt(p.limite);document.getElementById('caLimiteSac').value=moneyFmt(p.limite_sacado);
+    document.getElementById('caCapital').value=p.capital_social!=null?moneyFmt(p.capital_social):'';cadSet('caCotas',p.percentual_cotas);
     cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
     var ttm={};(d.taxas_tipo||[]).forEach(function(x){ttm[x.tipo_doc_id]=x;});caTtRender(ttm);
-    ['caLimite','caLimiteSac'].forEach(bindMoney);
+    ['caLimite','caLimiteSac','caCapital'].forEach(bindMoney);
     renderCaPortal(p.eh_cedente?(d.portal||{tem_acesso:false}):null);
     caSetDocs(p);
     openModal('cadModal');
@@ -4958,13 +4966,13 @@ function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caCapital','caCotas'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
-  caTtRender({});['caLimite','caLimiteSac'].forEach(bindMoney);
+  caTtRender({});['caLimite','caLimiteSac','caCapital'].forEach(bindMoney);
   renderCaPortal(null);caSetDocs(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
   openModal('cadModal');
@@ -4986,6 +4994,7 @@ function cadSalvar(){
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
     float_padrao:cadNum('caFloat'),taxa_despesa:0,mostra_taxas_pdf:document.getElementById('caTaxasPdf').checked,
     limite:cadMoney('caLimite'),limite_sacado:cadMoney('caLimiteSac'),prazo_minimo:cadNum('caPrazoMin'),prazo_maximo:cadNum('caPrazoMax'),
+    capital_social:cadMoney('caCapital'),percentual_cotas:cadNum('caCotas'),
     taxas_tipo:caTtCollect(),
     nacionalidade:document.getElementById('caNacionalidade').value,estado_civil:document.getElementById('caEstadoCivil').value,profissao:document.getElementById('caProfissao').value,naturalidade:document.getElementById('caNaturalidade').value,rg:document.getElementById('caRg').value,
     obs:document.getElementById('caObs').value};
@@ -5598,22 +5607,16 @@ function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.len
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
-// O e-mail abre em QUALQUER computador sem configurar nada no PC: por padrão
-// usa o cliente embutido do sistema (IMAP/SMTP configurado uma vez, do lado do servidor).
-// Shift+clique tenta abrir o Thunderbird instalado (protocolo registrado no NF3-PC do Leo).
+// Clique normal: abre o programa de e-mail padrão do computador (Thunderbird no
+// Windows do Leo) pelo mailto:, sem nada a configurar no PC. Se nenhum programa
+// de e-mail responder, cai no cliente embutido do sistema. Shift+clique vai
+// direto ao cliente embutido.
 function tbMail(ev){
-  // Shift+clique: vai direto ao cliente embutido do sistema.
   if(ev&&ev.shiftKey){mlOpen();return;}
-  // Clique normal: tenta abrir o programa de e-mail do computador (Thunderbird).
-  // 1) protocolo registrado no PC do Leo; 2) mailto padrão; 3) cliente embutido.
   var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
-  try{window.location.href='negocial-thunderbird:open';}catch(e){}
-  setTimeout(function(){
-    if(abriu||document.hidden){window.removeEventListener('blur',marcou);return;}
-    try{window.location.href='mailto:';}catch(e){}
-    setTimeout(function(){window.removeEventListener('blur',marcou);
-      if(!(abriu||document.hidden)){mlOpen();toast('Nenhum programa de e-mail respondeu neste PC — abri o e-mail aqui no sistema.');}
-    },1200);
+  try{window.location.href='mailto:';}catch(e){}
+  setTimeout(function(){window.removeEventListener('blur',marcou);
+    if(!(abriu||document.hidden)){mlOpen();toast('Nenhum programa de e-mail respondeu neste PC — abri o e-mail aqui no sistema.');}
   },1200);
 }
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
@@ -5750,7 +5753,6 @@ function agGerarReq(ano,meses,rotulo){var msg=document.getElementById('agGerMsg'
     toast('Agenda preenchida');if(typeof calLoad==='function')calLoad();}).catch(function(e){msg.textContent='Falha: '+e.message;});}
 function agGerar(){var ano=Number(document.getElementById('agGerAno').value)||new Date().getFullYear();
   if(!confirm('Preencher a agenda do ano '+ano+' inteiro com as contas recorrentes?'))return;agGerarReq(ano,null,'ano '+ano);}
-function agGerarDez(){if(!confirm('Preencher dezembro/2026 com as contas recorrentes?'))return;agGerarReq(2026,[12],'dezembro/2026');}
 // Aviso da Betina a partir de 05/12: oferece preencher o ano seguinte (uma vez por ano)
 function agBannerFecha(key){try{localStorage.setItem(key,'1');}catch(e){}var b=document.getElementById('agBanner');if(b)b.style.display='none';}
 function agLembrete0512(){try{
