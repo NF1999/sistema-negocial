@@ -276,3 +276,30 @@ module.exports.ensureTree = ensureTree;
 module.exports.pastaCedente = pastaCedente;
 module.exports.pastaSacado = pastaSacado;
 module.exports.ensureFolder = ensureFolder;
+
+// ----- upload de um arquivo (bytes) numa pasta do Drive; devolve {id, name, link} -----
+async function uploadNaPasta(folderId, buffer, nome, mime) {
+  const tok = await accessToken();
+  const bound = 'negocial' + Date.now();
+  const meta = JSON.stringify({ name: nome, parents: [folderId] });
+  const body = Buffer.concat([
+    Buffer.from(`--${bound}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${bound}\r\nContent-Type: ${mime}\r\n\r\n`),
+    buffer,
+    Buffer.from(`\r\n--${bound}--`),
+  ]);
+  const r = await fetch(UPLOAD + '/files?uploadType=multipart&fields=id,name,webViewLink', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'multipart/related; boundary=' + bound }, body,
+  });
+  const j = await r.json();
+  if (!j.id) throw new Error('Falha ao enviar ao Drive: ' + ((j.error && j.error.message) || 'desconhecido'));
+  return { id: j.id, name: j.name, link: j.webViewLink || ('https://drive.google.com/file/d/' + j.id + '/view') };
+}
+// Arquiva uma consulta de crédito na pasta do cliente:
+// sacado -> "Consultas de crédito/<nome — doc>"; cedente -> "Documentos dos cedentes/<nome — doc>".
+async function arquivaConsulta(papel, nome, doc, buffer, nomeArquivo, mime) {
+  const pasta = papel === 'cedente' ? await pastaCedente(nome, doc) : await pastaSacado(nome, doc);
+  const f = await uploadNaPasta(pasta.id, buffer, nomeArquivo, mime || 'application/pdf');
+  return { ...f, pasta_link: 'https://drive.google.com/drive/folders/' + pasta.id };
+}
+module.exports.uploadNaPasta = uploadNaPasta;
+module.exports.arquivaConsulta = arquivaConsulta;
