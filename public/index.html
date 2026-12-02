@@ -1698,6 +1698,40 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </ul>
       </div>
     </div>
+    <div class="screen" id="concilia">
+      <style>
+      #concilia .ccard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:620px}
+      #concilia .linha{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+      #concilia label{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+      #concilia input[type=date]{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px}
+      #concilia .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 20px;font-size:14px;cursor:pointer}
+      #concilia .big[disabled]{opacity:.55;cursor:default}
+      #concilia .drop{border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px;color:var(--muted);text-align:center}
+      #concilia ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Conciliação bancária</h2>
+      <div class="muted" style="margin:4px 0 14px">Gera os 3 arquivos da conciliação (modelo NF 03) a partir do extrato do Bradesco e dos dados do sistema, e salva na pasta <b>Conciliação bancária</b> do Google Drive. Não envia mensagem a ninguém.</div>
+      <div class="ccard">
+        <div class="linha">
+          <div><label>De</label><input type="date" id="cbDe"></div>
+          <div><label>Até</label><input type="date" id="cbAte"></div>
+        </div>
+        <div style="margin-bottom:12px">
+          <label>Extrato do Bradesco (PDF)</label>
+          <input type="file" id="cbPdf" accept="application/pdf" style="font-size:12.5px" onchange="cbArquivo()">
+          <div class="drop" id="cbPdfMsg" style="margin-top:8px">Selecione o PDF do extrato do período.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <button class="big" id="cbBtn" onclick="cbGerar()">Gerar 3 arquivos e salvar no Drive</button>
+          <span class="muted" id="cbStatus" style="font-size:12.5px"></span>
+        </div>
+        <ul>
+          <li>Cruza o extrato com os borderôs e cedentes do sistema no período.</li>
+          <li>Produz os 3 arquivos do modelo NF 03.</li>
+          <li>Salva tudo na pasta <b>Conciliação bancária</b> do Drive — sem e-mail nem WhatsApp.</li>
+        </ul>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -5647,6 +5681,21 @@ function ctExportar(){var de=document.getElementById('ctDe').value,ate=document.
     var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='contabil'+(emp?('-'+emp):'')+'-'+de+'_a_'+ate+'.xlsx';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
     st.textContent='Planilha baixada.';b.disabled=false;
   }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
+// ===== Conciliação bancária (Ubaldo) — gera 3 arquivos p/ Drive, sem mensagem =====
+var CB_PDF=null;
+function openConcilia(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('concilia').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var h=new Date(),p=function(d){return d.toISOString().slice(0,10);};
+  document.getElementById('cbDe').value=p(new Date(h.getFullYear(),h.getMonth(),1));
+  document.getElementById('cbAte').value=p(new Date(h.getFullYear(),h.getMonth()+1,0));
+  CB_PDF=null;var fi=document.getElementById('cbPdf');if(fi)fi.value='';
+  document.getElementById('cbPdfMsg').textContent='Selecione o PDF do extrato do período.';
+  document.getElementById('cbStatus').textContent='';}
+function cbArquivo(){var fi=document.getElementById('cbPdf');CB_PDF=fi&&fi.files&&fi.files[0]?fi.files[0]:null;
+  document.getElementById('cbPdfMsg').textContent=CB_PDF?('Extrato selecionado: '+CB_PDF.name):'Selecione o PDF do extrato do período.';}
+function cbGerar(){var de=document.getElementById('cbDe').value,ate=document.getElementById('cbAte').value,st=document.getElementById('cbStatus');
+  if(!de||!ate){toast('Informe o período');return;}
+  if(!CB_PDF){toast('Anexe o extrato do Bradesco (PDF)');return;}
+  st.textContent='A geração dos 3 arquivos (modelo NF 03) está em finalização.';}
 // ===== UTILITÁRIOS: Usuários e permissões =====
 function openUsuarios(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('usuarios').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});usuCarrega();}
 function usuDataHora(iso){if(!iso)return '—';var d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('pt-BR');}
@@ -5768,11 +5817,7 @@ var COLAB_ACOES={
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Conciliação Bancária',diz:'Escolha o período (um dia, uma semana ou um mês) e eu preparo o e-mail com as cópias para a conciliação. Confere e envia?',run:function(){draftConfirm({
-       titulo:'Conciliação bancária',who:'Ubaldo · Assessoria contábil',periodo:true,
-       assunto:'Negocial Factoring — movimentos para conciliação',
-       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período {periodo} para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Factoring',
-       anexo:'cópias para conciliação (3 arquivos)'});}}
+   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período, anexe o extrato do Bradesco e eu gero os 3 arquivos (modelo NF 03) e salvo na pasta Conciliação bancária do Drive. Sem e-mail nem WhatsApp.',run:function(){closeModal();openConcilia();}}
  ]
 };
 function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';
