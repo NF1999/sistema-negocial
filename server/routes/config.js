@@ -206,12 +206,13 @@ router.post('/usuarios', exigeLogin, exigeDiretoria, async (req, res) => {
     if (!login || !nome) return res.status(400).json({ error: 'Informe login e nome' });
     const existe = (await query('select id from usuario where lower(login)=lower($1)', [login])).rows[0];
     if (existe) return res.status(409).json({ error: 'Já existe um usuário com esse login' });
-    const { hash, salt } = auth.hashSenha(auth.SENHA_TEMP);
+    const temp = auth.senhaTemporaria();
+    const { hash, salt } = auth.hashSenha(temp);
     const r = (await query(
       `insert into usuario (login, nome, nivel, senha_hash, senha_salt, trocar_senha, ativo, cedente_id)
        values ($1,$2,$3,$4,$5,true,true,$6) returning id`,
       [login, nome, nivel, hash, salt, cedente_id])).rows[0];
-    res.json({ ok: true, id: r.id, senha_temporaria: auth.SENHA_TEMP });
+    res.json({ ok: true, id: r.id, senha_temporaria: temp });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -249,9 +250,10 @@ router.post('/usuarios/:id/reset-senha', exigeLogin, exigeDiretoria, async (req,
     const id = Number(req.params.id);
     const u = (await query('select id from usuario where id=$1', [id])).rows[0];
     if (!u) return res.status(404).json({ error: 'Usuário não encontrado' });
-    const { hash, salt } = auth.hashSenha(auth.SENHA_TEMP);
+    const temp = auth.senhaTemporaria();
+    const { hash, salt } = auth.hashSenha(temp);
     await query('update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=true where id=$3', [hash, salt, id]);
-    res.json({ ok: true, senha_temporaria: auth.SENHA_TEMP });
+    res.json({ ok: true, senha_temporaria: temp });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

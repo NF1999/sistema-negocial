@@ -2157,16 +2157,21 @@ function fazLogin(){
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
    .then(function(x){btn.disabled=false;btn.textContent='Entrar';
      if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível entrar');return;}
+     if(x.d.usuario&&x.d.usuario.nivel!=='diretoria'){
+       // cedente não usa o sistema interno: vai para o Portal do Cedente
+       try{localStorage.setItem('neg_portal_token',x.d.token);}catch(e){}
+       toast('Acesso de cedente: abrindo o Portal do Cedente…');setTimeout(function(){location.href='/portal.html';},900);return;}
      setToken(x.d.token);NEG_USER=x.d.usuario;
      try{document.getElementById('lremember').checked?localStorage.setItem('neg_user',login):localStorage.removeItem('neg_user');}catch(e){}
      document.getElementById('lpass').value='';document.getElementById('login').classList.add('hide');mostraUsuario();
-     if(typeof loadDashboard==='function')loadDashboard();
-     setTimeout(agLembrete0512,1500);
-     if(NEG_USER.trocar_senha){abreTrocaSenha(true);}
+     if(NEG_USER.trocar_senha){abreTrocaSenha(true);return;}
+     iniciaSessao();
    }).catch(function(e){btn.disabled=false;btn.textContent='Entrar';toast('Falha: '+e.message);});
 }
+function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();setTimeout(agLembrete0512,1500);}
 function logout(){setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
+  var bx=document.querySelector('#senhaModal .x');if(bx)bx.style.display=obrig?'none':'';
   document.getElementById('tsAtual').value='';document.getElementById('tsNova').value='';document.getElementById('tsNova2').value='';openModal('senhaModal');}
 function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,nova=document.getElementById('tsNova').value,nova2=document.getElementById('tsNova2').value;
   if(!/^[0-9]{8}$/.test(nova)){toast('A nova senha deve ter 8 dígitos numéricos');return;}
@@ -2174,7 +2179,8 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
   fetch('/api/auth/trocar-senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({senha_atual:atual,nova:nova})})
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
    .then(function(x){if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível trocar a senha');return;}
-     if(NEG_USER)NEG_USER.trocar_senha=false;closeModal();toast('Senha alterada com sucesso');});}
+     var era1o=NEG_USER&&NEG_USER.trocar_senha;if(x.d.token)setToken(x.d.token);
+     if(NEG_USER)NEG_USER.trocar_senha=false;closeModal();toast('Senha alterada com sucesso');if(era1o)iniciaSessao();});}
 
 // ===== MENUS =====
 var MENUS={
@@ -3384,7 +3390,7 @@ function cedDriveStatus(){
       help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Na pasta do cedente ficam o contrato de fomento e os <b>Documentos de cedente</b> (Contrato Social, Cartão CNPJ, ID dos sócios etc.). As consultas de crédito do Geraldo sobre um sacado vão para a pasta do <b>sacado</b>.';
     }else if(d.configurado){
       dot.className='dot off';st.textContent='Ainda não conectado.';
-      act.innerHTML='<a class="gbtn" href="/api/google/connect">Conectar Google Drive</a>';
+      act.innerHTML='<a class="gbtn" href="/api/google/connect?t='+encodeURIComponent(getToken())+'">Conectar Google Drive</a>';
       help.innerHTML='Clique em Conectar e autorize com a conta Google da Negocial. A autorização é feita uma vez.';
     }else{
       dot.className='dot off';st.textContent='Conexão ainda não configurada.';

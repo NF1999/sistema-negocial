@@ -2,6 +2,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { exigeLogin } = require('../auth');
+const auth = require('../auth');
 const drive = require('../drive');
 const router = express.Router();
 
@@ -12,9 +13,10 @@ router.get('/drive-status', exigeLogin, async (req, res) => {
 });
 
 // início da autorização OAuth (abrir no navegador, uma vez) — sem login do app
-router.get('/drive-oauth/start', (req, res) => {
+router.get('/drive-oauth/start', async (req, res) => {
+  if (!(await auth.diretoriaPelaQuery(req))) return res.status(403).send('Entre no sistema como Diretoria antes de autorizar o Drive.');
   if (!drive.temClient()) return res.status(503).send('Faltam GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET no servidor.');
-  res.redirect(drive.authUrl());
+  res.redirect(drive.authUrl(await auth.estadoOAuth()));
 });
 // retorno do Google: troca o código pelo refresh token e guarda no banco
 router.get('/drive-oauth/callback', async (req, res) => {
@@ -25,6 +27,7 @@ router.get('/drive-oauth/callback', async (req, res) => {
   };
   try {
     if (req.query.error) return res.send(page('Autorização cancelada', '#e0a', 'Você cancelou a autorização. Pode fechar esta aba e tentar de novo quando quiser.'));
+    if (!(await auth.confereEstadoOAuth(req.query.state))) return res.status(403).send(page('Link vencido', '#e0a', 'Abra a autorização de novo a partir do sistema.'));
     if (!req.query.code) return res.status(400).send(page('Faltou o código', '#e0a', 'O Google não enviou o código de autorização. Abra o link de novo.'));
     const ok = await drive.trocarCodigo(String(req.query.code));
     if (ok) return res.send(page('✓ Google Drive conectado!', '#F5C518', 'Pronto. Pode fechar esta aba — os anexos da agenda já sobem direto pro seu Drive.'));

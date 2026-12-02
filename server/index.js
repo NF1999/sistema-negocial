@@ -11,14 +11,14 @@ const cobranca = require('./routes/cobranca');
 const google = require('./routes/google');
 const mail = require('./routes/mail');
 const config = require('./routes/config');
-const { comUsuario, semeiaUsuarios } = require('./auth');
+const { portaoApi, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
 const app = express();
 app.use(express.json());
 
-// popula req.user quando há token (não bloqueia)
-app.use('/api', comUsuario);
+// toda a API exige login; cedente só alcança o portal (ver auth.portaoApi)
+app.use('/api', portaoApi);
 
 // API
 app.use('/api/auth', auth);
