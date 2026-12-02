@@ -4,10 +4,7 @@ const { query, pool } = require('../db');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
-function senhaTemp() { // 8 dígitos numéricos
-  let s = ''; for (let i = 0; i < 8; i++) s += Math.floor(Math.random() * 10);
-  return s;
-}
+const { senhaTemporaria: senhaTemp } = require('../auth');
 
 const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 
@@ -53,6 +50,21 @@ router.get('/pessoas', async (req, res) => {
     const total = (await query(
       `${CTE} select count(*)::int as n from pessoa p ${wsql}`, p)).rows[0].n;
     res.json({ total, limit, offset, pessoas: rows.map(r => ({ ...r, status_label: STATUS[r.status] || r.status || '—' })) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /api/cadastro/pessoas/por-doc/:doc -> verifica se já existe cadastro com esse CPF/CNPJ
+// (checagem na hora, para avisar o usuário no Novo cadastro e evitar duplicata)
+router.get('/pessoas/por-doc/:doc', async (req, res) => {
+  try {
+    const dig = String(req.params.doc || '').replace(/\D/g, '');
+    if (dig.length < 11) return res.json({ existe: false });
+    const r = (await query(
+      `select id, nome, nome_fantasia, cpf_cnpj, eh_cedente, eh_sacado, coalesce(inativo,false) as inativo
+         from pessoa
+        where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1
+        order by id limit 1`, [dig])).rows[0];
+    res.json({ existe: !!r, pessoa: r || null });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -294,6 +306,13 @@ router.post('/pessoas', async (req, res) => {
   try {
     const b = normalizaNumericos(req.body || {});
     if (!b.nome || !String(b.nome).trim()) return res.status(400).json({ error: 'Informe o nome' });
+    // evita duplicata: não cria novo se já existe cadastro com o mesmo CPF/CNPJ
+    const dig = String(b.cpf_cnpj || '').replace(/\D/g, '');
+    if (dig.length >= 11) {
+      const ja = (await query(
+        `select id, nome from pessoa where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [dig])).rows[0];
+      if (ja) return res.status(409).json({ error: 'Já existe um cadastro com este CPF/CNPJ: ' + (ja.nome || ''), pessoa_id: ja.id });
+    }
     if (b.eh_cedente === true) b.eh_sacado = true; // cadastro único
     const { sets, vals } = montaUpdate(b);
     const cols = sets.map(s => s.split('=')[0]);

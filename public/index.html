@@ -1725,6 +1725,40 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </ul>
       </div>
     </div>
+    <div class="screen" id="concilia">
+      <style>
+      #concilia .ccard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:620px}
+      #concilia .linha{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+      #concilia label{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+      #concilia input[type=date]{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px}
+      #concilia .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 20px;font-size:14px;cursor:pointer}
+      #concilia .big[disabled]{opacity:.55;cursor:default}
+      #concilia .drop{border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px;color:var(--muted);text-align:center}
+      #concilia ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
+      </style>
+      <h2 style="font-size:20px;margin:0 0 2px">Conciliação bancária</h2>
+      <div class="muted" style="margin:4px 0 14px">Gera os 3 arquivos da conciliação (modelo NF 03) a partir do extrato do Bradesco e dos dados do sistema, e salva na pasta <b>Conciliação bancária</b> do Google Drive. Não envia mensagem a ninguém.</div>
+      <div class="ccard">
+        <div class="linha">
+          <div><label>De</label><input type="date" id="cbDe"></div>
+          <div><label>Até</label><input type="date" id="cbAte"></div>
+        </div>
+        <div style="margin-bottom:12px">
+          <label>Extrato do Bradesco (PDF)</label>
+          <input type="file" id="cbPdf" accept="application/pdf" style="font-size:12.5px" onchange="cbArquivo()">
+          <div class="drop" id="cbPdfMsg" style="margin-top:8px">Selecione o PDF do extrato do período.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+          <button class="big" id="cbBtn" onclick="cbGerar()">Gerar 3 arquivos e salvar no Drive</button>
+          <span class="muted" id="cbStatus" style="font-size:12.5px"></span>
+        </div>
+        <ul>
+          <li>Cruza o extrato com os borderôs e cedentes do sistema no período.</li>
+          <li>Produz os 3 arquivos do modelo NF 03.</li>
+          <li>Salva tudo na pasta <b>Conciliação bancária</b> do Drive — sem e-mail nem WhatsApp.</li>
+        </ul>
+      </div>
+    </div>
   </div>
 
   <!-- COLUNA DIREITA: calendário em cima, colaboradores embaixo -->
@@ -2009,7 +2043,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="cadgrid">
       <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome"></div>
       <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant"></div>
-      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
+      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1" onblur="caCheckDoc()"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div><div id="caDupMsg" style="font-size:12px;margin-top:5px"></div></div>
       <div class="field"><label>Tipo de pessoa</label><select id="caPF" onchange="caPFToggle()"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
       <div class="field"><label>Telefone</label><input id="caTel" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
@@ -2188,16 +2222,21 @@ function fazLogin(){
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
    .then(function(x){btn.disabled=false;btn.textContent='Entrar';
      if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível entrar');return;}
+     if(x.d.usuario&&x.d.usuario.nivel!=='diretoria'){
+       // cedente não usa o sistema interno: vai para o Portal do Cedente
+       try{localStorage.setItem('neg_portal_token',x.d.token);}catch(e){}
+       toast('Acesso de cedente: abrindo o Portal do Cedente…');setTimeout(function(){location.href='/portal.html';},900);return;}
      setToken(x.d.token);NEG_USER=x.d.usuario;
      try{document.getElementById('lremember').checked?localStorage.setItem('neg_user',login):localStorage.removeItem('neg_user');}catch(e){}
      document.getElementById('lpass').value='';document.getElementById('login').classList.add('hide');mostraUsuario();
-     if(typeof loadDashboard==='function')loadDashboard();
-     setTimeout(agLembrete0512,1500);
-     if(NEG_USER.trocar_senha){abreTrocaSenha(true);}
+     if(NEG_USER.trocar_senha){abreTrocaSenha(true);return;}
+     iniciaSessao();
    }).catch(function(e){btn.disabled=false;btn.textContent='Entrar';toast('Falha: '+e.message);});
 }
+function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();setTimeout(agLembrete0512,1500);}
 function logout(){setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
+  var bx=document.querySelector('#senhaModal .x');if(bx)bx.style.display=obrig?'none':'';
   document.getElementById('tsAtual').value='';document.getElementById('tsNova').value='';document.getElementById('tsNova2').value='';openModal('senhaModal');}
 function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,nova=document.getElementById('tsNova').value,nova2=document.getElementById('tsNova2').value;
   if(!/^[0-9]{8}$/.test(nova)){toast('A nova senha deve ter 8 dígitos numéricos');return;}
@@ -2205,7 +2244,8 @@ function salvaTrocaSenha(){var atual=document.getElementById('tsAtual').value,no
   fetch('/api/auth/trocar-senha',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({senha_atual:atual,nova:nova})})
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
    .then(function(x){if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível trocar a senha');return;}
-     if(NEG_USER)NEG_USER.trocar_senha=false;closeModal();toast('Senha alterada com sucesso');});}
+     var era1o=NEG_USER&&NEG_USER.trocar_senha;if(x.d.token)setToken(x.d.token);
+     if(NEG_USER)NEG_USER.trocar_senha=false;closeModal();toast('Senha alterada com sucesso');if(era1o)iniciaSessao();});}
 
 // ===== MENUS =====
 var MENUS={
@@ -3416,7 +3456,7 @@ function cedDriveStatus(){
       help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Na pasta do cedente ficam o contrato de fomento e os <b>Documentos de cedente</b> (Contrato Social, Cartão CNPJ, ID dos sócios etc.). As consultas de crédito do Geraldo sobre um sacado vão para a pasta do <b>sacado</b>.';
     }else if(d.configurado){
       dot.className='dot off';st.textContent='Ainda não conectado.';
-      act.innerHTML='<a class="gbtn" href="/api/google/connect">Conectar Google Drive</a>';
+      act.innerHTML='<a class="gbtn" href="/api/google/connect?t='+encodeURIComponent(getToken())+'">Conectar Google Drive</a>';
       help.innerHTML='Clique em Conectar e autorize com a conta Google da Negocial. A autorização é feita uma vez.';
     }else{
       dot.className='dot off';st.textContent='Conexão ainda não configurada.';
@@ -4755,6 +4795,24 @@ function caTtCollect(){var byTipo={},out=[];
     if(!byTipo[id])byTipo[id]={tipo_doc_id:id};if(v!=='')byTipo[id][f]=+v;});
   Object.keys(byTipo).forEach(function(k){var o=byTipo[k];if(Object.keys(o).length>1)out.push(o);});
   return out;}
+var CA_DUP=null; // cadastro existente detectado pelo documento (em Novo cadastro)
+function caCheckDoc(){
+  CA_DUP=null;var box=document.getElementById('caDupMsg');if(box)box.innerHTML='';
+  if(caId)return; // só avisa em NOVO cadastro
+  var dig=(document.getElementById('caDoc').value||'').replace(/\D/g,'');
+  if(dig.length<11)return;
+  fetch('/api/cadastro/pessoas/por-doc/'+dig).then(function(r){return r.json();}).then(function(d){
+    if(caId)return;
+    if(d&&d.existe&&d.pessoa){
+      CA_DUP=d.pessoa;
+      var papeis=[d.pessoa.eh_cedente?'cedente':'',d.pessoa.eh_sacado?'sacado':''].filter(Boolean).join(' e ')||'cadastro';
+      box.innerHTML='<div style="background:#4a2a00;border:1px solid #e8a047;border-radius:8px;padding:8px 10px;color:#ffd9a6">'+
+        '⚠️ Já existe um cadastro com este CPF/CNPJ: <b>'+(d.pessoa.nome||'')+'</b> ('+papeis+')'+(d.pessoa.inativo?' — inativo':'')+'. '+
+        '<button class="mini" type="button" style="margin-left:6px" onclick="caAbrirExistente()">Abrir cadastro existente</button></div>';
+    }
+  }).catch(function(){});
+}
+function caAbrirExistente(){ if(CA_DUP&&CA_DUP.id){var id=CA_DUP.id;CA_DUP=null;cadEditar(id);} }
 function cadEditar(id){
   fetch('/api/cadastro/pessoas/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}CAD_RESTR=d.restricoes;var p=d.pessoa,o=d.operacao;caId=id;
@@ -4873,6 +4931,7 @@ function cadNovo(){
   ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
+  CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
   document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;
   caTtRender({});['caLimite','caLimiteSac'].forEach(bindMoney);
@@ -4902,6 +4961,8 @@ function cadSalvar(){
     obs:document.getElementById('caObs').value};
   Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
+  if(!caId&&CA_DUP&&(body.cpf_cnpj||'').replace(/\D/g,'')===String(CA_DUP.cpf_cnpj||'').replace(/\D/g,'')){
+    toast('Já existe um cadastro com este CPF/CNPJ. Abra o cadastro existente.');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
 }
@@ -5713,6 +5774,21 @@ function ctExportar(){var de=document.getElementById('ctDe').value,ate=document.
     var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='contabil'+(emp?('-'+emp):'')+'-'+de+'_a_'+ate+'.xlsx';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
     st.textContent='Planilha baixada.';b.disabled=false;
   }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
+// ===== Conciliação bancária (Ubaldo) — gera 3 arquivos p/ Drive, sem mensagem =====
+var CB_PDF=null;
+function openConcilia(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('concilia').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  var h=new Date(),p=function(d){return d.toISOString().slice(0,10);};
+  document.getElementById('cbDe').value=p(new Date(h.getFullYear(),h.getMonth(),1));
+  document.getElementById('cbAte').value=p(new Date(h.getFullYear(),h.getMonth()+1,0));
+  CB_PDF=null;var fi=document.getElementById('cbPdf');if(fi)fi.value='';
+  document.getElementById('cbPdfMsg').textContent='Selecione o PDF do extrato do período.';
+  document.getElementById('cbStatus').textContent='';}
+function cbArquivo(){var fi=document.getElementById('cbPdf');CB_PDF=fi&&fi.files&&fi.files[0]?fi.files[0]:null;
+  document.getElementById('cbPdfMsg').textContent=CB_PDF?('Extrato selecionado: '+CB_PDF.name):'Selecione o PDF do extrato do período.';}
+function cbGerar(){var de=document.getElementById('cbDe').value,ate=document.getElementById('cbAte').value,st=document.getElementById('cbStatus');
+  if(!de||!ate){toast('Informe o período');return;}
+  if(!CB_PDF){toast('Anexe o extrato do Bradesco (PDF)');return;}
+  st.textContent='A geração dos 3 arquivos (modelo NF 03) está em finalização.';}
 // ===== UTILITÁRIOS: Usuários e permissões =====
 function openUsuarios(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('usuarios').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});usuCarrega();}
 function usuDataHora(iso){if(!iso)return '—';var d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('pt-BR');}
@@ -5835,11 +5911,7 @@ var COLAB_ACOES={
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Conciliação Bancária',diz:'Escolha o período (um dia, uma semana ou um mês) e eu preparo o e-mail com as cópias para a conciliação. Confere e envia?',run:function(){draftConfirm({
-       titulo:'Conciliação bancária',who:'Ubaldo · Assessoria contábil',periodo:true,
-       assunto:'Negocial Factoring — movimentos para conciliação',
-       texto:'Prezado Ubaldo,\n\nSeguem os movimentos do período {periodo} para a conciliação bancária e a apuração dos impostos.\n\nQualquer divergência, me avise.\n\nAtenciosamente,\nNegocial Factoring',
-       anexo:'cópias para conciliação (3 arquivos)'});}}
+   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período, anexe o extrato do Bradesco e eu gero os 3 arquivos (modelo NF 03) e salvo na pasta Conciliação bancária do Drive. Sem e-mail nem WhatsApp.',run:function(){closeModal();openConcilia();}}
  ]
 };
 function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';

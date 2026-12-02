@@ -581,7 +581,7 @@ router.patch('/borderos/:id/empresa', exigeLogin, async (req, res) => {
     if (![1, 2].includes(emp)) return res.status(400).json({ error: 'empresa_id deve ser 1 (Negocial) ou 2 (NF)' });
     const u = (await query('select senha_hash, senha_salt from usuario where id=$1', [req.user.id])).rows[0];
     if (!u || !verificaSenha(String(req.body.senha || ''), u.senha_hash, u.senha_salt)) {
-      return res.status(401).json({ error: 'Senha incorreta — transferência não autorizada' });
+      return res.status(403).json({ error: 'Senha incorreta — transferência não autorizada' });
     }
     const r = (await query(
       `update bordero set empresa_id=$1::smallint,

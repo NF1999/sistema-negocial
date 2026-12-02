@@ -5,6 +5,11 @@ const { query } = require('./db');
 
 // ---- senha (8 dígitos numéricos) ----
 function senhaValida(s) { return /^[0-9]{8}$/.test(String(s || '')); }
+// senha temporária aleatória de 8 dígitos (passada pela Diretoria ao usuário)
+function senhaTemporaria() {
+  let s = ''; for (let i = 0; i < 8; i++) s += crypto.randomInt(0, 10);
+  return s;
+}
 
 function hashSenha(senha, salt) {
   salt = salt || crypto.randomBytes(16).toString('hex');
@@ -39,7 +44,7 @@ function sign(data, secret) { return crypto.createHmac('sha256', secret).update(
 async function emiteToken(usuario) {
   const secret = await getSecret();
   const payload = { id: usuario.id, nome: usuario.nome, nivel: usuario.nivel,
-    cedente_id: usuario.cedente_id || null, exp: Date.now() + 12 * 3600 * 1000 };
+    cedente_id: usuario.cedente_id || null, ts: !!usuario.trocar_senha, exp: Date.now() + 12 * 3600 * 1000 };
   const data = b64(payload);
   return data + '.' + sign(data, secret);
 }
@@ -54,6 +59,24 @@ async function leToken(token) {
   let p; try { p = JSON.parse(Buffer.from(data, 'base64url').toString()); } catch (e) { return null; }
   if (!p || !p.exp || p.exp < Date.now()) return null;
   return p;
+}
+
+// ---- "state" do OAuth do Google: só quem está logado como Diretoria inicia a conexão ----
+async function estadoOAuth() {
+  const data = 'g' + (Date.now() + 15 * 60 * 1000);
+  return data + '.' + sign(data, await getSecret());
+}
+async function confereEstadoOAuth(st) {
+  const [data, assin] = String(st || '').split('.');
+  if (!data || !assin) return false;
+  const esperado = sign(data, await getSecret());
+  if (assin.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(assin), Buffer.from(esperado))) return false;
+  return Number(data.slice(1)) > Date.now();
+}
+// o link do navegador não leva cabeçalho: o token vem em ?t=
+async function diretoriaPelaQuery(req) {
+  const u = await leToken(String(req.query.t || '')).catch(() => null);
+  return !!(u && u.nivel === 'diretoria' && !u.ts);
 }
 
 // ---- middlewares ----
@@ -78,6 +101,53 @@ function exigeDiretoria(req, res, next) {
   next();
 }
 
+// ---- portão geral da API ----
+// Tudo em /api exige login. O cedente só alcança o portal e o próprio login;
+// quem ainda está com a senha temporária só alcança /api/auth (para trocá-la).
+// Abertos: saúde, login e os retornos do Google (navegação do navegador).
+const ABERTOS = [
+  /^\/health$/,
+  /^\/auth\/login$/,
+  /^\/google\/(connect|callback)$/,
+  /^\/agenda\/drive-oauth\/(start|callback)$/,
+];
+async function portaoApi(req, res, next) {
+  const rota = req.path; // relativo a /api
+  if (ABERTOS.some((r) => r.test(rota))) return next();
+  const u = await leToken(tokenDaReq(req)).catch(() => null);
+  if (!u) return res.status(401).json({ error: 'Faça login para continuar' });
+  req.user = u;
+  if (rota.startsWith('/auth/')) return next();
+  if (u.ts) return res.status(403).json({ error: 'Troque a senha temporária para continuar', trocar_senha: true });
+  if (rota.startsWith('/portal/')) return next(); // o portal confere o nível cedente
+  if (u.nivel !== 'diretoria') return res.status(403).json({ error: 'Acesso restrito à Diretoria' });
+  next();
+}
+
+// ---- trava contra tentativas de senha (memória do servidor) ----
+// 5 erros seguidos no mesmo usuário travam esse usuário por 15 minutos;
+// 30 erros do mesmo endereço em 15 minutos travam o endereço.
+const JANELA = 15 * 60 * 1000;
+const _falhas = new Map();
+function _reg(chave) {
+  const agora = Date.now(); let r = _falhas.get(chave);
+  if (!r || agora - r.ini > JANELA) { r = { n: 0, ini: agora }; _falhas.set(chave, r); }
+  return r;
+}
+function ipDaReq(req) {
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xf || req.socket.remoteAddress || '?';
+}
+function bloqueado(login, ip) {
+  const agora = Date.now();
+  const a = _falhas.get('u:' + login), b = _falhas.get('ip:' + ip);
+  if (a && a.n >= 5 && agora - a.ini <= JANELA) return Math.ceil((JANELA - (agora - a.ini)) / 60000);
+  if (b && b.n >= 30 && agora - b.ini <= JANELA) return Math.ceil((JANELA - (agora - b.ini)) / 60000);
+  return 0;
+}
+function registraFalha(login, ip) { _reg('u:' + login).n++; _reg('ip:' + ip).n++; }
+function limpaFalhas(login) { _falhas.delete('u:' + login); }
+
 // ---- semente: garante os sócios como Diretoria (senha temporária, troca no 1º acesso) ----
 const SEMENTE = [
   { login: 'Leonardo Lemos', nome: 'Leonardo Lemos' },
@@ -95,7 +165,29 @@ async function semeiaUsuarios() {
          values ($1,$2,'diretoria',$3,$4,true,true)`, [u.login, u.nome, hash, salt]);
     }
   } catch (e) { console.error('semeiaUsuarios:', e.message); }
+  await recuperaAcesso();
 }
 
-module.exports = { senhaValida, hashSenha, verificaSenha, emiteToken, leToken,
+// ---- acesso de emergência ----
+// Se ninguém da Diretoria conseguir entrar: no Render, em Environment, criar
+// RECUPERAR_ACESSO = "Leonardo Lemos:12345678" (login:senha de 8 dígitos).
+// No próximo deploy essa pessoa volta a entrar com essa senha (e troca no 1º acesso).
+// Depois de entrar, apague a variável no Render.
+async function recuperaAcesso() {
+  const v = String(process.env.RECUPERAR_ACESSO || '').trim();
+  if (!v) return;
+  const i = v.lastIndexOf(':');
+  const login = v.slice(0, i).trim(), senha = v.slice(i + 1).trim();
+  if (i < 1 || !senhaValida(senha)) { console.error('RECUPERAR_ACESSO inválido (use login:8 dígitos)'); return; }
+  try {
+    const { hash, salt } = hashSenha(senha);
+    const r = await query(
+      `update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=true, ativo=true
+        where lower(login)=lower($3) and nivel='diretoria' returning id`, [hash, salt, login]);
+    console.log(r.rowCount ? 'RECUPERAR_ACESSO aplicado para ' + login + ' (apague a variável no Render)'
+                           : 'RECUPERAR_ACESSO: usuário da Diretoria não encontrado: ' + login);
+  } catch (e) { console.error('recuperaAcesso:', e.message); }
+}
+
+module.exports = { estadoOAuth, confereEstadoOAuth, diretoriaPelaQuery, senhaValida, senhaTemporaria, portaoApi, bloqueado, registraFalha, limpaFalhas, ipDaReq, hashSenha, verificaSenha, emiteToken, leToken,
   comUsuario, exigeLogin, exigeDiretoria, semeiaUsuarios, SENHA_TEMP };

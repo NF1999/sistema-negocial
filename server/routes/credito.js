@@ -7,7 +7,7 @@
 //  POST /api/credito/aplicar-limite       -> grava o limite sugerido no cadastro
 const express = require('express');
 const { query } = require('../db');
-const { exigeLogin, exigeDiretoria } = require('../auth');
+const { exigeDiretoria } = require('../auth');
 const { analisar, POLITICA } = require('../credito_regras');
 const router = express.Router();
 
@@ -170,7 +170,7 @@ async function levantar(pessoaId, papel, emps) {
 
 // ---------- POST /analisar ----------
 // body: { pessoa_id, papel, empresa, valor_operacao, manual:{...} }
-router.post('/analisar', exigeLogin, async (req, res) => {
+router.post('/analisar', exigeDiretoria, async (req, res) => {
   try {
     const b = req.body || {};
     const id = Number(b.pessoa_id);
@@ -197,7 +197,7 @@ router.post('/analisar', exigeLogin, async (req, res) => {
 });
 
 // ---------- GET /historico/:id ----------
-router.get('/historico/:id', exigeLogin, async (req, res) => {
+router.get('/historico/:id', exigeDiretoria, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const an = (await query(
@@ -211,7 +211,7 @@ router.get('/historico/:id', exigeLogin, async (req, res) => {
 });
 
 // ---------- POST /aplicar-limite {pessoa_id, papel, valor} ----------
-router.post('/aplicar-limite', exigeLogin, exigeDiretoria, async (req, res) => {
+router.post('/aplicar-limite', exigeDiretoria, async (req, res) => {
   try {
     const b = req.body || {};
     const v = Number(b.valor);
@@ -254,7 +254,7 @@ async function usoMes() {
     `select count(*)::int n, coalesce(sum(custo_usd),0) usd from credito_ia where criado_em >= date_trunc('month', now())`)).rows[0];
 }
 
-router.get('/ia/status', exigeLogin, async (req, res) => {
+router.get('/ia/status', exigeDiretoria, async (req, res) => {
   try {
     const u = await usoMes();
     res.json({ ligada: !!process.env.ANTHROPIC_API_KEY, modelo: IA_MODELO, limite_mes: IA_LIMITE_MES,
@@ -302,7 +302,7 @@ function montaPedido(pes, rec, a) {
   return linhas.join('\n');
 }
 
-router.post('/pesquisa-ia', exigeLogin, async (req, res) => {
+router.post('/pesquisa-ia', exigeDiretoria, async (req, res) => {
   try {
     const client = cliente();
     if (!client) return res.status(503).json({ error: 'A IA ainda não está ligada. Falta cadastrar a chave ANTHROPIC_API_KEY no Render.', sem_chave: true });

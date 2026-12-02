@@ -26,7 +26,7 @@ async function cfgSet(k, v) { await query('insert into app_config(chave,valor) v
 async function configurado() { return temClient() && !!(await cfgGet('gdrive_refresh_token')); }
 
 // URL de consentimento (uma vez) para autorizar a conta do usuário
-function authUrl() { return oauth().generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES }); }
+function authUrl(state) { return oauth().generateAuthUrl({ access_type: 'offline', prompt: 'consent', scope: SCOPES, state }); }
 
 // troca o código do callback por tokens e guarda o refresh token
 async function trocarCodigo(code) {

@@ -10,10 +10,19 @@ router.post('/login', async (req, res) => {
     const login = String((req.body && req.body.login) || '').trim();
     const senha = String((req.body && req.body.senha) || '');
     if (!login || !senha) return res.status(400).json({ error: 'Informe usuário e senha' });
-    const u = (await query('select * from usuario where lower(login)=lower($1) and ativo', [login])).rows[0];
+    // CNPJ/CPF digitado com pontuação também vale (login do cedente é só dígitos)
+    const loginDig = login.replace(/\D/g, '');
+    const chave = login.toLowerCase(), ip = a.ipDaReq(req);
+    const min = a.bloqueado(chave, ip);
+    if (min) return res.status(429).json({ error: `Muitas tentativas erradas. Tente de novo em ${min} min.` });
+    const u = (await query(
+      `select * from usuario where ativo and (lower(login)=lower($1) or (length($2)>=11 and login=$2))
+        order by (lower(login)=lower($1)) desc limit 1`, [login, loginDig])).rows[0];
     if (!u || !a.verificaSenha(senha, u.senha_hash, u.senha_salt)) {
+      a.registraFalha(chave, ip);
       return res.status(401).json({ error: 'Usuário ou senha inválidos' });
     }
+    a.limpaFalhas(chave);
     await query('update usuario set ultimo_acesso=now() where id=$1', [u.id]);
     const token = await a.emiteToken(u);
     res.json({ token, usuario: { id: u.id, nome: u.nome, nivel: u.nivel,
@@ -37,12 +46,14 @@ router.post('/trocar-senha', a.exigeLogin, async (req, res) => {
     const u = (await query('select * from usuario where id=$1', [req.user.id])).rows[0];
     if (!u) return res.status(401).json({ error: 'Sessão inválida' });
     if (!a.verificaSenha(atual, u.senha_hash, u.senha_salt)) {
-      return res.status(401).json({ error: 'Senha atual incorreta' });
+      return res.status(403).json({ error: 'Senha atual incorreta' });
     }
     if (atual === nova) return res.status(400).json({ error: 'A nova senha deve ser diferente da atual' });
     const { hash, salt } = a.hashSenha(nova);
     await query('update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=false where id=$3', [hash, salt, u.id]);
-    res.json({ ok: true });
+    // novo token já sem a marca de senha temporária
+    const token = await a.emiteToken({ ...u, trocar_senha: false });
+    res.json({ ok: true, token });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -52,7 +63,8 @@ router.post('/confirmar-senha', a.exigeLogin, async (req, res) => {
     const senha = String((req.body && req.body.senha) || '');
     const u = (await query('select senha_hash, senha_salt from usuario where id=$1', [req.user.id])).rows[0];
     const ok = u && a.verificaSenha(senha, u.senha_hash, u.senha_salt);
-    if (!ok) return res.status(401).json({ error: 'Senha incorreta' });
+    // 403 (e não 401) para o app não derrubar a sessão por um erro de digitação
+    if (!ok) return res.status(403).json({ error: 'Senha incorreta' });
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

@@ -4,6 +4,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { exigeLogin, exigeDiretoria } = require('../auth');
+const auth = require('../auth');
 const router = express.Router();
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -49,7 +50,8 @@ async function accessToken() {
 }
 
 // ----- OAuth: iniciar e callback (navegação do browser, sem Bearer) -----
-router.get('/connect', (req, res) => {
+router.get('/connect', async (req, res) => {
+  if (!(await auth.diretoriaPelaQuery(req))) return res.status(403).send('Entre no sistema como Diretoria e clique em "Conectar Google Drive" por lá.');
   const c = cfg();
   if (!c.id) return res.status(500).send('Google não configurado. Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Render.');
   const u = new URL(AUTH_URL);
@@ -60,6 +62,7 @@ router.get('/connect', (req, res) => {
   u.searchParams.set('access_type', 'offline');
   u.searchParams.set('prompt', 'consent');
   u.searchParams.set('include_granted_scopes', 'true');
+  u.searchParams.set('state', await auth.estadoOAuth());
   res.redirect(u.toString());
 });
 
@@ -68,6 +71,7 @@ router.get('/callback', async (req, res) => {
     const c = cfg();
     const code = req.query.code;
     if (!code) return res.redirect('/?gdrive=erro');
+    if (!(await auth.confereEstadoOAuth(req.query.state))) return res.redirect('/?gdrive=erro');
     const body = new URLSearchParams({
       code, client_id: c.id, client_secret: c.secret, redirect_uri: c.redirect, grant_type: 'authorization_code'
     });
