@@ -48,6 +48,7 @@ async function receita(cnpj) {
       socios: (x.qsa || []).map((s) => s.nome_socio).filter(Boolean).slice(0, 8),
       razao_social: x.razao_social || null,
       nome_fantasia: x.nome_fantasia || null,
+      uf: x.uf || null,
     };
   } catch (e) { return null; } finally { clearTimeout(timer); }
 }
@@ -186,8 +187,16 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
     // Consulta Serasa só quando a caixa "Consultar Serasa" foi marcada para este cliente.
     let ser = null;
     if (b.consultar_serasa) {
-      const c = await serasa.consultar(dados.pessoa.cpf_cnpj);
+      const uf = (rec && rec.uf) || dados.pes.uf || 'BA';
+      const c = await serasa.consultar(dados.pessoa.cpf_cnpj, { uf });
       ser = { pedida: true, ok: !!c.ok, motivo: c.motivo || null };
+      if (c.ok) {
+        Object.assign(ser, {
+          relatorio: c.relatorio, uf: c.uf, situacao_receita: c.situacao_receita, detalhe: c.detalhe,
+          consultas_anteriores: c.consultas_anteriores, restricoes_qtd: c.restricoes_qtd,
+          restricoes_valor: c.restricoes_valor, protestos_qtd: c.protestos_qtd,
+        });
+      }
       if (c.ok) {
         ['score', 'restricoes_qtd', 'restricoes_valor', 'protestos_qtd', 'acoes_qtd'].forEach((k) => {
           const dest = k === 'score' ? 'serasa_score' : k;
@@ -221,6 +230,10 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
 
 // ---------- Serasa: status do robô e PDF anexado à mão ----------
 router.get('/serasa/status', exigeDiretoria, (req, res) => res.json(serasa.status()));
+// Teste sem custo: o robô só entra no site e abre o Crednet (não consulta ninguém).
+router.post('/serasa/testar', exigeDiretoria, async (req, res) => {
+  try { res.json(await serasa.testarLogin()); } catch (e) { res.status(500).json({ ok: false, motivo: String(e.message || e) }); }
+});
 
 // POST /serasa-pdf?pessoa_id=&papel=  corpo = bytes do PDF da consulta feita no site
 // Arquiva na pasta do cliente no Drive e tenta ler o score do texto (o Leo confere).

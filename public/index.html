@@ -1972,6 +1972,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Empresa</label><select id="crEmp"><option value="">Negocial e NF</option><option value="1">Negocial</option><option value="2">NF</option></select></div>
       <div class="field"><label>Valor da operação (R$)</label><input id="crValor" class="crmoney" placeholder="0,00"></div>
     </div>
+    <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">A caixa "Consultar Serasa" faz uma consulta Crednet paga (sem score). <a href="#" style="color:var(--accent)" onclick="crTestaSerasa(this);return false">Testar o acesso à Serasa (sem custo)</a> <span id="crSerTeste"></span></div>
     <div class="crparte">
       <div class="crph">Cedente <span>(deixe em branco para não analisar)</span></div>
       <div class="crgrid">
@@ -6035,11 +6036,28 @@ function crRender(k){var d=CR.res[k];var h='';
      (r?'<tr><td>Receita Federal</td><td>'+crEsc([r.situacao,r.cnae,r.municipio,r.abertura?'aberta em '+new Date(r.abertura+'T12:00').toLocaleDateString('pt-BR'):'',r.capital_social!=null?'capital '+crBRL(r.capital_social):''].filter(Boolean).join(' · '))+'</td></tr>':'<tr><td>Receita Federal</td><td style="color:var(--muted)">não consultada (CPF ou Receita fora do ar)</td></tr>')+
      '<tr><td>Histórico conosco</td><td>'+(hs.titulos_total||0)+' títulos · '+(hs.pagos||0)+' pagos ('+(hs.pagos_em_dia||0)+' em dia) · '+(hs.vencidos_qtd||0)+' vencidos em aberto'+(hs.primeira_operacao?' · desde '+new Date(hs.primeira_operacao).toLocaleDateString('pt-BR'):'')+'</td></tr>'+
      '<tr><td>Carteira em aberto (empresa escolhida)</td><td>'+crBRL(d.carteira_total)+'</td></tr></table></div>';
+  if(d.serasa&&d.serasa.ok)h+=crSerasaHTML(d.serasa);
   h+='<div class="crsec"><h4>Pesquisa na internet (IA)</h4><div id="crIaSt_'+k+'" style="font-size:12px;color:var(--muted);margin-bottom:8px">Processos, notícias, reputação e site da empresa, com parecer. Custa centavos por pesquisa.</div>'+
      '<button class="mini on" id="crIaBtn_'+k+'" onclick="crPesquisaIA(\''+k+'\')">Pesquisar na internet com IA</button><div id="crIaRes_'+k+'" style="margin-top:10px"></div></div>';
   h+='<div class="crsec"><h4>Análises anteriores</h4><div class="crhist" id="crHist_'+k+'">carregando…</div></div>';
   document.getElementById('crRes_'+k).innerHTML=h;
   crIaStatus(k);crHistorico(k);
+}
+function crSerasaHTML(x){var dt=x.detalhe||{};var nm={pefin:'PEFIN',refin:'REFIN',dividas_vencidas:'Dívidas vencidas',protestos:'Protestos (estado '+crEsc(x.uf||'')+')',cheques:'Cheques devolvidos'};
+  var h='<div class="crsec"><h4>Serasa · '+crEsc(x.relatorio||'Crednet')+'</h4><table class="crtab">'+
+    '<tr><td>Receita (Serasa)</td><td>'+crEsc(x.situacao_receita||'—')+'</td></tr>'+
+    '<tr><td>Total de dívidas</td><td style="font-weight:600">'+(x.restricoes_valor!=null?crBRL(x.restricoes_valor):'—')+'</td></tr>'+
+    Object.keys(nm).map(function(key){var it=dt[key];if(!it)return '';return '<tr><td>'+nm[key]+'</td><td class="'+(it.qtd?'nok':'ok')+'">'+(it.qtd?it.qtd+' registro(s)'+(it.valor?' · '+crBRL(it.valor):''):'sem registros')+'</td></tr>';}).join('')+
+    '</table>';
+  var c=x.consultas_anteriores||[];
+  if(c.length)h+='<div style="font-size:12px;color:var(--muted);margin-top:8px">Quem consultou recentemente: '+c.map(function(q){return crEsc(q.data+' '+q.consultante);}).join(' · ')+'</div>';
+  if(x.link)h+='<div style="margin-top:8px"><a class="mini" style="text-decoration:none" href="'+crEsc(x.link)+'" target="_blank" rel="noopener">Abrir o PDF da consulta</a>'+(x.pasta_link?' <a class="mini" style="text-decoration:none" href="'+crEsc(x.pasta_link)+'" target="_blank" rel="noopener">Abrir a pasta</a>':'')+'</div>';
+  return h+'</div>';
+}
+function crTestaSerasa(a){var st=document.getElementById('crSerTeste');st.textContent='testando… (leva até 1 minuto)';a.style.pointerEvents='none';
+  fetch('/api/credito/serasa/testar',{method:'POST'}).then(function(r){return r.json();}).then(function(x){
+    st.textContent=x.ok?'✓ Entrou na Serasa e abriu o Crednet ('+x.segundos+' s).':'✗ '+(x.motivo||x.error||'falhou');
+  }).catch(function(e){st.textContent='✗ '+e.message;}).finally(function(){a.style.pointerEvents='';});
 }
 function crIaStatus(k){fetch('/api/credito/ia/status').then(function(r){return r.json();}).then(function(s){var el=document.getElementById('crIaSt_'+k);if(!el||s.error)return;
   if(!s.ligada){el.innerHTML='A IA ainda está <b>desligada</b>: falta cadastrar a chave da empresa no Render (ANTHROPIC_API_KEY). As regras acima funcionam sem ela.';}
