@@ -69,14 +69,22 @@ router.get('/titulos', exigeLogin, exigeCedente, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// GET /api/portal/2via/:id -> 2ª via de boleto (depende do módulo de COBRANÇA)
+// GET /api/portal/2via/:id -> 2ª via do boleto (só títulos do próprio cedente, em aberto e já com boleto)
 router.get('/2via/:id', exigeLogin, exigeCedente, async (req, res) => {
-  const t = (await query(
-    `select t.id from bordero b join titulo t on t.bordero_id=b.id where b.cedente_id=$1 and t.id=$2`,
-    [req.cedenteId, Number(req.params.id)])).rows[0];
-  if (!t) return res.status(404).json({ error: 'Título não encontrado' });
-  res.status(503).json({ disponivel: false,
-    msg: 'A 2ª via de boleto estará disponível quando o módulo de Cobrança (boletos/CNAB) for ligado.' });
+  try {
+    const t = (await query(
+      `select t.id, t.situacao, t.nosso_numero, t.boleto_dispensado
+         from bordero b join titulo t on t.bordero_id=b.id where b.cedente_id=$1 and t.id=$2`,
+      [req.cedenteId, Number(req.params.id)])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    if (!['N', 'P'].includes(t.situacao)) return res.status(400).json({ error: 'Este título não está mais em aberto.' });
+    if (!t.nosso_numero || t.boleto_dispensado) {
+      return res.status(400).json({ error: 'Este título não tem boleto emitido. Fale com a Negocial Factoring.' });
+    }
+    const r = await require('./cobranca').boletoDoTitulo(t.id);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    res.json(r);
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
 module.exports = router;

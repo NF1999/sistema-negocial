@@ -160,9 +160,8 @@ router.post('/boletos/estornar-dispensa', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
-// GET /boletos/:id/dados -> dados completos para renderizar/2ª via (precisa já ter nosso número)
-router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
-  try {
+// dados do boleto de um título (usado pela 2ª via interna e pelo Portal do Cedente)
+async function boletoDoTitulo(tituloId) {
     const t = (await query(
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero, t.banco_id,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
@@ -171,13 +170,21 @@ router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
          from titulo t join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
          left join pessoa ced on ced.id=b.cedente_id
-        where t.id=$1`, [Number(req.params.id)])).rows[0];
-    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+        where t.id=$1`, [Number(tituloId)])).rows[0];
+    if (!t) return { status: 404, error: 'Título não encontrado' };
     // usa a conta pela qual o boleto foi emitido (banco gravado no título); persiste após transferir empresa
     const cfg = (await contaPorBanco(t.banco_id)) || (await contaBancaria(1));
-    if (!cfg) return res.status(400).json({ error: 'Sem conta bancária configurada' });
-    if (!t.nosso_numero) return res.status(400).json({ error: 'Título ainda sem boleto emitido' });
-    res.json({ boleto: dadosBoleto(cfg, t), conta: contaPub(cfg) });
+    if (!cfg) return { status: 400, error: 'Sem conta bancária configurada' };
+    if (!t.nosso_numero) return { status: 400, error: 'Título ainda sem boleto emitido' };
+    return { boleto: dadosBoleto(cfg, t), conta: contaPub(cfg) };
+}
+
+// GET /boletos/:id/dados -> dados completos para renderizar/2ª via (precisa já ter nosso número)
+router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
+  try {
+    const r = await boletoDoTitulo(req.params.id);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    res.json(r);
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
@@ -740,3 +747,4 @@ router.post('/instrucoes/:id/cancelar', exigeLogin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.boletoDoTitulo = boletoDoTitulo;
