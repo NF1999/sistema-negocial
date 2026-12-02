@@ -11,25 +11,12 @@ function senhaTemp() { // 8 dígitos numéricos
 
 const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 
-// "ativo" (ao vivo): não inativo E (não é cedente OU tem título em aberto OU operou/descontou
-// no último ano). Sacado puro é ativo se não inativo. Na listagem usa CTEs (rápido ~60ms);
-// no cadastro individual usa a versão correlata (uma linha só).
-const CTE = `with aberto as (
-    select distinct b.cedente_id cid from bordero b join titulo t on t.bordero_id=b.id where t.situacao in ('N','P')
-  ), recente as (
-    select distinct cedente_id cid from bordero where dt_movimentacao >= current_date - interval '1 year'
-  ), operou as (
-    select distinct cedente_id cid from bordero
-  )`;
-// Inativação automática só vale para cedente que JÁ OPEROU e ficou dormente (sem título em aberto
-// e +1 ano sem desconto). Cedente novo/recém-convertido, que nunca operou, conta como ativo.
-const ATIVO_CTE = `(not p.inativo and (not p.eh_cedente or p.id in (select cid from aberto) or p.id in (select cid from recente) or p.id not in (select cid from operou)))`;
-const ATIVO_EXPR = `(not p.inativo and (
-    not p.eh_cedente
-    or exists(select 1 from bordero b join titulo t on t.bordero_id=b.id where b.cedente_id=p.id and t.situacao in ('N','P'))
-    or exists(select 1 from bordero b where b.cedente_id=p.id and b.dt_movimentacao >= current_date - interval '1 year')
-    or not exists(select 1 from bordero b where b.cedente_id=p.id)
-  ))`;
+// Inativação automática CANCELADA (pedido do Leo, 02/12/2026): Ativo/Inativo é só manual
+// (campo p.inativo). Cadastros marcados manualmente como Inativo continuam inativos.
+// CTE mantido vazio para não quebrar as consultas que o referenciam.
+const CTE = ``;
+const ATIVO_CTE = `(not p.inativo)`;
+const ATIVO_EXPR = `(not p.inativo)`;
 
 // GET /api/cadastro/pessoas?q=&tipo=cedente|sacado&ativos=1&limit=&offset=
 router.get('/pessoas', async (req, res) => {
