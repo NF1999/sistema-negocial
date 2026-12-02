@@ -1191,22 +1191,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #ceddrive ol{margin:8px 0 0 18px;padding:0}#ceddrive ol li{margin-bottom:6px}
       </style>
       <div class="panel">
-        <div class="big">Documentos do cedente</div>
-        <div class="muted" style="margin:4px 0 14px">Cada cedente tem uma pasta no Google Drive, com os contratos assinados e as consultas de crédito do Geraldo. A conexão é feita uma vez, pela Diretoria.</div>
+        <div class="big">Google Drive</div>
+        <div class="muted" style="margin:4px 0 14px">Conexão do sistema com o Google Drive da Negocial (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a pasta de cada cedente abre direto pelo botão <b>Documentos de cedente</b> no cadastro.</div>
         <div class="gcard">
           <div class="gst"><span class="dot off" id="gDot"></span><span id="gStatus">Verificando conexão…</span></div>
           <div id="gActions"></div>
           <div class="ghelp" id="gHelp"></div>
-        </div>
-
-        <div class="gcard" id="cedArqCard" style="margin-top:16px;max-width:640px">
-          <div style="font-weight:600;margin-bottom:10px">Arquivos de um cedente</div>
-          <div class="ced-wrap" style="position:relative;max-width:420px">
-            <input type="text" id="cedArqQ" placeholder="digite o nome ou CNPJ do cedente" autocomplete="off" style="width:100%" onkeydown="if(event.key==='Enter'){document.getElementById('cedArqList').classList.remove('open');}">
-            <div class="ced-list" id="cedArqList"></div>
-          </div>
-          <div id="cedArqSel" class="muted" style="margin:10px 0;font-size:13px"></div>
-          <div id="cedArqFiles"></div>
         </div>
       </div>
     </div>
@@ -2148,8 +2138,8 @@ var MENUS={
  "COBRANÇA":["Emissão de boletos","Segunda via de boleto","Remessa/Retorno (CNAB)","Instruções bancárias","Cobrança de vencidos"],
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado"],
  "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
- "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Documentos do cedente","Manual do sistema"],
- "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Backup"]
+ "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Manual do sistema"],
+ "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Google Drive","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
@@ -2160,7 +2150,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='DOCUMENTOS'&&o==='Documentos do cedente'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Agenda de pagamentos'){openAgendaContas();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='UTILITÁRIOS'&&o==='Google Drive'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Agenda de pagamentos'){openAgendaContas();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -3124,7 +3114,6 @@ var MAN_DATA=[
    ['Comprovantes de liquidação','Reimprime o comprovante de qualquer título já liquidado.'],
    ['Contratos e cartas','Gera, em papel timbrado, o Contrato de fomento mercantil, a carta de cessão, a confissão de dívida e a carta de endosso. Escolhe o cedente, revisa o texto e emite o PDF.'],
    ['Nota promissória','Emite promissória do valor total do borderô para o cedente, individual por sacado, ou para um sacado específico do borderô.'],
-   ['Documentos do cedente','Pasta do cedente no Google Drive: contratos assinados e consultas de crédito do Geraldo.'],
    ['Manual do sistema','Este manual.']
  ]},
  {k:'UTILITÁRIOS',itens:[
@@ -3138,6 +3127,7 @@ var MAN_DATA=[
    ['Parâmetros da empresa','Dados da Negocial e da NF (CNPJ, PIX, endereço).'],
    ['Integração contábil','Exportação para a conciliação do Ubaldo.'],
    ['Feriados','Calendário de feriados para cálculo de prazos.'],
+   ['Google Drive','Conexão do sistema com o Google Drive (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a do cedente abre pelo botão Documentos de cedente no cadastro.'],
    ['Backup','Cópia de segurança dos dados.']
  ]}
 ];
@@ -4722,9 +4712,12 @@ function caAbrirDocs(){
   var nome=(document.getElementById('caNome').value||'').trim();
   if(!nome){toast('Informe o nome do cedente');return;}
   var doc=(document.getElementById('caDoc').value||'').trim();
-  closeModal();openCedDrive();
-  var q=document.getElementById('cedArqQ');if(q)q.value=nome;
-  cedArqListar(nome,doc);
+  toast('Abrindo a pasta do cedente no Drive…');
+  fetch('/api/google/cedente-pasta?nome='+encodeURIComponent(nome)+'&doc='+encodeURIComponent(doc)).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.link){window.open(d.link,'_blank');return;}
+    if(d&&d.nao_conectado){toast('Conecte o Google Drive em DOCUMENTOS antes de abrir a pasta');return;}
+    toast('Erro ao abrir a pasta'+(d&&d.error?': '+d.error:''));
+  }).catch(function(e){toast('Falha: '+e.message);});
 }
 // ---- seletor de pessoa para responsável financeiro / fiador (vínculo) ----
 var CA_PICK={resp:{},fiador:{}};
@@ -5401,7 +5394,7 @@ function driveOpen(){openModal('driveModal');var box=document.querySelector('#dr
   fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
     if(d&&d.conectado&&d.pastas){box.innerHTML=d.pastas.map(function(p){return '<a class="folder" href="'+p.link+'" target="_blank" rel="noopener"><span class="fi"></span>'+esc(p.nome)+'</a>';}).join('');
       if(note)note.innerHTML='Conectado. <a href="'+d.raiz+'" target="_blank" rel="noopener" style="color:var(--accent)">Abrir no Google Drive</a> · as pastas são criadas automaticamente.';}
-    else if(note){note.innerHTML='Exemplo. Conecte o Google Drive em <b>DOCUMENTOS › Documentos do cedente</b> para abrir as pastas reais.';}
+    else if(note){note.innerHTML='Exemplo. Conecte o Google Drive em <b>UTILITÁRIOS › Google Drive</b> para abrir as pastas reais.';}
   }).catch(function(){});}
 // ----- WhatsApp: pop-up flutuante grande que minimiza para dentro do ícone -----
 var waMinimized=false;
@@ -5425,15 +5418,19 @@ function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje
 // usa o cliente embutido do sistema (IMAP/SMTP configurado uma vez, do lado do servidor).
 // Shift+clique tenta abrir o Thunderbird instalado (protocolo registrado no NF3-PC do Leo).
 function tbMail(ev){
-  if(ev&&ev.shiftKey){
-    var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
-    try{window.location.href='negocial-thunderbird:open';}catch(e){}
+  // Shift+clique: vai direto ao cliente embutido do sistema.
+  if(ev&&ev.shiftKey){mlOpen();return;}
+  // Clique normal: tenta abrir o programa de e-mail do computador (Thunderbird).
+  // 1) protocolo registrado no PC do Leo; 2) mailto padrão; 3) cliente embutido.
+  var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
+  try{window.location.href='negocial-thunderbird:open';}catch(e){}
+  setTimeout(function(){
+    if(abriu||document.hidden){window.removeEventListener('blur',marcou);return;}
+    try{window.location.href='mailto:';}catch(e){}
     setTimeout(function(){window.removeEventListener('blur',marcou);
-      if(!(abriu||document.hidden)){mlOpen();toast('Thunderbird não está neste computador — abri o e-mail aqui no sistema.');}
-    },1300);
-    return;
-  }
-  mlOpen();
+      if(!(abriu||document.hidden)){mlOpen();toast('Nenhum programa de e-mail respondeu neste PC — abri o e-mail aqui no sistema.');}
+    },1200);
+  },1200);
 }
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
 function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}

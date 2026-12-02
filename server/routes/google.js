@@ -234,6 +234,19 @@ router.get('/cedente-arquivos', exigeLogin, async (req, res) => {
   } catch (err) { res.status(400).json({ error: String(err.message || err), arquivos: [] }); }
 });
 
+// GET /cedente-pasta?nome=&doc= -> GARANTE a pasta do cedente (cria se não existir) e devolve o link
+router.get('/cedente-pasta', exigeLogin, async (req, res) => {
+  try {
+    const nome = String(req.query.nome || '').trim();
+    const doc = String(req.query.doc || '').trim();
+    if (!nome) return res.status(400).json({ error: 'Informe o cedente' });
+    const refresh = await getCfgVal('google_refresh_token');
+    if (!refresh) return res.status(400).json({ error: 'Google Drive não está conectado', nao_conectado: true });
+    const folder = await pastaCedente(nome, doc);
+    res.json({ ok: true, link: 'https://drive.google.com/drive/folders/' + folder.id, nome: folder.name });
+  } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
+});
+
 // GET /arvore -> garante a estrutura de pastas e devolve os links de cada uma (para o ícone do Drive)
 router.get('/arvore', exigeLogin, async (req, res) => {
   try {
