@@ -4,10 +4,7 @@ const { query, pool } = require('../db');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
-function senhaTemp() { // 8 dígitos numéricos
-  let s = ''; for (let i = 0; i < 8; i++) s += Math.floor(Math.random() * 10);
-  return s;
-}
+const { senhaTemporaria: senhaTemp } = require('../auth');
 
 const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 

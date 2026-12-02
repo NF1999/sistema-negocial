@@ -253,7 +253,8 @@ function salvarSenha(){var a=document.getElementById('sAtual').value,n=document.
   if(n!==n2){toast('A confirmação não bate');return;}
   api('/api/auth/trocar-senha',{method:'POST',body:JSON.stringify({senha_atual:a,nova:n})})
    .then(function(x){if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível trocar a senha');return;}
-     document.getElementById('senhaModal').classList.remove('open');toast('Senha alterada');});}
+     if(x.d.token)setTok(x.d.token);
+     document.getElementById('senhaModal').classList.remove('open');toast('Senha alterada');iniciar();});}
 
 document.getElementById('entrar').onclick=entrar;
 document.getElementById('lpass').addEventListener('keydown',function(e){if(e.key==='Enter')entrar();});
