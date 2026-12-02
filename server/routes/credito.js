@@ -1,0 +1,376 @@
+'use strict';
+// Geraldo — análise de crédito.
+//  GET  /api/credito/ia/status            -> IA ligada? custo do mês
+//  POST /api/credito/analisar             -> regras fixas (custo zero), grava no histórico
+//  GET  /api/credito/historico/:pessoaId  -> análises e pareceres anteriores
+//  POST /api/credito/pesquisa-ia          -> pesquisa na internet + parecer (Claude, pago por uso)
+//  POST /api/credito/aplicar-limite       -> grava o limite sugerido no cadastro
+const express = require('express');
+const { query } = require('../db');
+const { exigeDiretoria } = require('../auth');
+const { analisar, POLITICA } = require('../credito_regras');
+const router = express.Router();
+
+const TOL = POLITICA.tolerancia_dias;
+// situações de cobrança que contam como ocorrência grave no histórico
+const OCORRENCIAS = ['Cartório / protesto', 'Negativado na Serasa', 'Cheque devolvido', 'Cheque reapresentado',
+  'Irrecuperável', 'Acordo jurídico', 'Acordo financeiro'];
+
+function empresas(emp) {
+  const e = String(emp || '').trim();
+  return e === '1' ? [1] : e === '2' ? [2] : [1, 2];
+}
+const dig = (s) => String(s || '').replace(/\D/g, '');
+const N = (v) => (v === null || v === undefined ? 0 : Number(v));
+
+// ---------- Receita Federal (BrasilAPI, dados públicos; só o CNPJ é enviado) ----------
+async function receita(cnpj) {
+  const d14 = dig(cnpj);
+  if (d14.length !== 14) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + d14, {
+      signal: ctrl.signal, headers: { 'User-Agent': 'sistema-negocial/1.0', Accept: 'application/json' },
+    });
+    if (r.status === 404) return { situacao: 'NÃO ENCONTRADA' };
+    if (!r.ok) return null;
+    const x = await r.json();
+    return {
+      situacao: String(x.descricao_situacao_cadastral || '').trim().toUpperCase() || null,
+      abertura: x.data_inicio_atividade || null,
+      capital_social: x.capital_social != null ? Number(x.capital_social) : null,
+      cnae: x.cnae_fiscal_descricao || null,
+      porte: x.porte || x.descricao_porte || null,
+      municipio: [x.municipio, x.uf].filter(Boolean).join(' - '),
+      socios: (x.qsa || []).map((s) => s.nome_socio).filter(Boolean).slice(0, 8),
+      razao_social: x.razao_social || null,
+      nome_fantasia: x.nome_fantasia || null,
+    };
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+
+// ---------- levantamento dos dados internos ----------
+const SQL_HIST = (filtro) => `
+  select
+    count(*) filter (where t.situacao <> 'C')::int as titulos_total,
+    count(*) filter (where t.situacao = 'B' and t.recompra_bordero_id is null and coalesce(t.baixa_pagante,'sacado') <> 'cedente')::int as pagos,
+    count(*) filter (where t.situacao = 'B' and t.recompra_bordero_id is null and coalesce(t.baixa_pagante,'sacado') <> 'cedente'
+                       and t.dt_baixa <= t.dt_vencimento + ${TOL})::int as pagos_em_dia,
+    avg(t.dt_baixa - t.dt_vencimento) filter (where t.situacao = 'B' and t.dt_baixa > t.dt_vencimento + ${TOL}) as atraso_medio,
+    count(*) filter (where t.recompra_bordero_id is not null or t.baixa_pagante = 'cedente')::int as recomprados,
+    max(t.valor_titulo) filter (where t.situacao = 'B' and t.recompra_bordero_id is null and coalesce(t.baixa_pagante,'sacado') <> 'cedente'
+                       and t.dt_baixa <= t.dt_vencimento + ${TOL}) as maior_pago_em_dia,
+    coalesce(sum(t.valor_titulo) filter (where t.situacao <> 'C' and t.dt_vencimento >= current_date - 365), 0) / 12 as vol_mensal_12m,
+    count(distinct b.cedente_id)::int as cedentes_qtd,
+    count(distinct t.sacado_id)::int as sacados_qtd,
+    count(*) filter (where t.situacao in ('N','P') and not coalesce(sc.esconde,false) and t.dt_vencimento < current_date - ${TOL})::int as vencidos_qtd,
+    coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)) filter (where t.situacao in ('N','P') and not coalesce(sc.esconde,false)
+                       and t.dt_vencimento < current_date - ${TOL}), 0) as vencidos_valor,
+    coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)) filter (where t.situacao in ('N','P') and not coalesce(sc.esconde,false)), 0) as exposicao,
+    min(b.dt_movimentacao) as primeira_operacao,
+    max(b.dt_movimentacao) as ultima_operacao
+  from titulo t
+  join bordero b on b.id = t.bordero_id
+  left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+  where ${filtro} and b.empresa_id = any($2)`;
+
+const SQL_OCORR = (filtro) => `
+  select sc.nome, count(*)::int as n
+  from titulo t
+  join bordero b on b.id = t.bordero_id
+  join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+  where ${filtro} and b.empresa_id = any($2) and sc.nome = any($3)
+    and t.dt_vencimento >= current_date - interval '5 years'
+  group by sc.nome order by n desc`;
+
+async function levantar(pessoaId, papel, emps) {
+  const pes = (await query(
+    `select p.*, r.descricao as restricao_desc,
+            (select count(*) from fiador f where f.cedente_id = p.id)::int
+              + (case when p.fiador_id is not null or coalesce(p.fiador_nome,'') <> '' then 1 else 0 end) as fiadores
+       from pessoa p left join restricao r on r.id = p.restricao_id where p.id = $1`, [pessoaId])).rows[0];
+  if (!pes) return null;
+  const filtro = papel === 'cedente' ? 'b.cedente_id = $1' : 't.sacado_id = $1';
+  // títulos em que o próprio cedente é o sacado (coringa trocado na migração) não contam no histórico do cedente
+  const filtroCed = papel === 'cedente' ? `${filtro} and t.sacado_id <> b.cedente_id` : filtro;
+  const h = (await query(SQL_HIST(filtroCed), [pessoaId, emps])).rows[0];
+  const oc = (await query(SQL_OCORR(filtroCed), [pessoaId, emps, OCORRENCIAS])).rows;
+  const hist = {
+    titulos_total: h.titulos_total, pagos: h.pagos, pagos_em_dia: h.pagos_em_dia,
+    atraso_medio: N(h.atraso_medio), recomprados: h.recomprados, maior_pago_em_dia: N(h.maior_pago_em_dia),
+    vol_mensal_12m: N(h.vol_mensal_12m), cedentes_qtd: h.cedentes_qtd, sacados_qtd: h.sacados_qtd,
+    vencidos_qtd: h.vencidos_qtd, vencidos_valor: N(h.vencidos_valor),
+    primeira_operacao: h.primeira_operacao, ultima_operacao: h.ultima_operacao,
+    ocorrencias_qtd: oc.reduce((s, r) => s + r.n, 0),
+    ocorrencias_txt: oc.map((r) => `${r.n} em ${r.nome}`).join(', '),
+  };
+  let exposicao = N(h.exposicao);
+
+  if (papel === 'cedente') {
+    const v = (await query(
+      `select coalesce(sum(valor_titulos) filter (where dt_movimentacao >= current_date - interval '6 months'),0) / 6 as vol6,
+              coalesce(sum(valor_titulos) filter (where dt_movimentacao >= current_date - 30),0) as vol1,
+              count(*)::int as borderos
+         from bordero where cedente_id = $1 and empresa_id = any($2)`, [pessoaId, emps])).rows[0];
+    hist.vol_mensal_6m = N(v.vol6); hist.vol_ultimo_mes = N(v.vol1); hist.borderos = v.borderos;
+    const top = (await query(
+      `select s.nome, sum(coalesce(t.saldo_devedor, t.valor_titulo)) as v
+         from titulo t join bordero b on b.id = t.bordero_id join pessoa s on s.id = t.sacado_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+        where b.cedente_id = $1 and t.sacado_id <> b.cedente_id and b.empresa_id = any($2)
+          and t.situacao in ('N','P') and not coalesce(sc.esconde,false)
+        group by s.nome order by v desc limit 1`, [pessoaId, emps])).rows[0];
+    if (top && exposicao > 0) { hist.top_sacado_share = N(top.v) / exposicao; hist.top_sacado_nome = top.nome; }
+    // pendências do cedente cruzam as duas empresas (regra do Leo)
+    hist.pendencias_valor = N((await query(
+      `select coalesce(sum(valor),0) v from pendencia where cedente_id = $1 and status = 'A' and sentido = 'C'`, [pessoaId])).rows[0].v);
+  }
+
+  // vínculos suspeitos: mesma raiz de CNPJ, mesmo telefone ou e-mail entre cedente e sacado
+  const outro = papel === 'cedente' ? 't.sacado_id' : 'b.cedente_id';
+  const self = papel === 'cedente' ? 'b.cedente_id' : 't.sacado_id';
+  const vinc = (await query(
+    `select distinct o.id, o.nome,
+            (length(regexp_replace(coalesce(o.cpf_cnpj,''),'\\D','','g')) = 14
+             and length(regexp_replace(coalesce(me.cpf_cnpj,''),'\\D','','g')) = 14
+             and left(regexp_replace(o.cpf_cnpj,'\\D','','g'),8) = left(regexp_replace(me.cpf_cnpj,'\\D','','g'),8)) as raiz,
+            (coalesce(o.email,'') <> '' and lower(o.email) = lower(coalesce(me.email,''))) as email,
+            (length(regexp_replace(coalesce(o.telefone,''),'\\D','','g')) >= 8
+             and regexp_replace(o.telefone,'\\D','','g') in (regexp_replace(coalesce(me.telefone,''),'\\D','','g'), regexp_replace(coalesce(me.celular,''),'\\D','','g'))) as fone
+       from titulo t join bordero b on b.id = t.bordero_id
+       join pessoa o on o.id = ${outro}
+       join pessoa me on me.id = ${self}
+      where ${self} = $1 and ${outro} <> $1 and b.empresa_id = any($2)
+        and t.dt_vencimento >= current_date - interval '2 years'`, [pessoaId, emps])).rows;
+  hist.vinculos = vinc.filter((r) => r.raiz || r.email || r.fone).slice(0, 10).map((r) => ({
+    nome: r.nome,
+    motivo: [r.raiz && 'a mesma raiz de CNPJ', r.email && 'o mesmo e-mail', r.fone && 'o mesmo telefone'].filter(Boolean).join(' e '),
+  }));
+
+  const cart = N((await query(
+    `select coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)),0) v
+       from titulo t join bordero b on b.id = t.bordero_id
+       left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+      where t.situacao in ('N','P') and not coalesce(sc.esconde,false) and b.empresa_id = any($1)`, [emps])).rows[0].v);
+
+  return {
+    pes, hist, exposicao, carteira_total: cart,
+    pessoa: {
+      nome: pes.nome, cpf_cnpj: pes.cpf_cnpj, pessoa_fisica: pes.pessoa_fisica ?? dig(pes.cpf_cnpj).length === 11,
+      limite: pes.limite, limite_sacado: pes.limite_sacado, restricao: pes.restricao_desc, status: pes.status,
+      inativo: pes.inativo, fiadores: pes.fiadores,
+      docs: {
+        contrato_social: pes.doc_contrato_social, contrato_fomento: pes.doc_contrato_fomento,
+        id_socios: pes.doc_id_socios, cartao_cnpj: pes.doc_cartao_cnpj,
+      },
+    },
+  };
+}
+
+// ---------- POST /analisar ----------
+// body: { pessoa_id, papel, empresa, valor_operacao, manual:{...} }
+router.post('/analisar', exigeDiretoria, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const id = Number(b.pessoa_id);
+    if (!id) return res.status(400).json({ error: 'Escolha o cliente.' });
+    const papel = b.papel === 'cedente' ? 'cedente' : 'sacado';
+    const emps = empresas(b.empresa);
+    const dados = await levantar(id, papel, emps);
+    if (!dados) return res.status(404).json({ error: 'Cadastro não encontrado.' });
+    const rec = dig(dados.pessoa.cpf_cnpj).length === 14 ? await receita(dados.pessoa.cpf_cnpj) : null;
+    const manual = b.manual || {};
+    const r = analisar({
+      papel, pessoa: dados.pessoa, receita: rec, hist: dados.hist,
+      carteira_total: dados.carteira_total, exposicao: dados.exposicao,
+      valor_operacao: b.valor_operacao, manual,
+    });
+    const resultado = { ...r, receita: rec, hist: dados.hist, carteira_total: dados.carteira_total };
+    const ins = (await query(
+      `insert into credito_analise (pessoa_id, papel, empresa, valor_operacao, entrada, resultado, nota, classe, limite_sugerido, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id, criado_em`,
+      [id, papel, emps.length === 1 ? String(emps[0]) : null, Number(b.valor_operacao) || null, manual, resultado,
+        r.nota, r.classe, r.limite.sugerido, req.user && (req.user.nome || req.user.login) || null])).rows[0];
+    res.json({ id: ins.id, criado_em: ins.criado_em, pessoa: { id, nome: dados.pessoa.nome, cpf_cnpj: dados.pessoa.cpf_cnpj }, ...resultado });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// ---------- GET /historico/:id ----------
+router.get('/historico/:id', exigeDiretoria, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const an = (await query(
+      `select id, papel, empresa, valor_operacao, entrada, nota, classe, limite_sugerido, criado_por, criado_em
+         from credito_analise where pessoa_id = $1 order by criado_em desc limit 20`, [id])).rows;
+    const ia = (await query(
+      `select id, analise_id, modelo, parecer, fontes, custo_usd, criado_por, criado_em
+         from credito_ia where pessoa_id = $1 order by criado_em desc limit 10`, [id])).rows;
+    res.json({ analises: an, pesquisas: ia });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// ---------- POST /aplicar-limite {pessoa_id, papel, valor} ----------
+router.post('/aplicar-limite', exigeDiretoria, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const v = Number(b.valor);
+    if (!b.pessoa_id || !(v >= 0)) return res.status(400).json({ error: 'Valor inválido.' });
+    const col = b.papel === 'cedente' ? 'limite' : 'limite_sacado';
+    const r = await query(`update pessoa set ${col} = $2 where id = $1 returning id, ${col} as valor`, [Number(b.pessoa_id), v]);
+    if (!r.rowCount) return res.status(404).json({ error: 'Cadastro não encontrado.' });
+    res.json({ ok: true, campo: col, valor: r.rows[0].valor });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// =====================================================================================
+// IA: pesquisa na internet + parecer. Usa UMA chave da empresa (ANTHROPIC_API_KEY no Render).
+// Sem a chave, o botão avisa e nada é cobrado. Teto mensal de pesquisas: CREDITO_IA_LIMITE_MES.
+// =====================================================================================
+const IA_MODELO = process.env.CREDITO_IA_MODELO || 'claude-opus-5-5';
+const IA_MAX_BUSCAS = Number(process.env.CREDITO_IA_MAX_BUSCAS) || 6;
+const IA_LIMITE_MES = Number(process.env.CREDITO_IA_LIMITE_MES) || 100;
+// preço por milhão de tokens (US$) e por busca, para registrar o custo de cada pesquisa
+const PRECO = {
+  'claude-opus-5-5': { in: 4, out: 20 },
+  'claude-sonnet-5-5': { in: 2, out: 10 },
+  'claude-haiku-5-5': { in: 0.10, out: 0.50 },
+};
+const PRECO_BUSCA = 10 / 1000;
+
+let _client = null;
+function cliente() {
+  if (!process.env.ANTHROPIC_API_KEY) return null;
+  if (!_client) {
+    const Anthropic = require('@anthropic-ai/sdk');
+    const C = Anthropic.default || Anthropic;
+    _client = new C(); // lê ANTHROPIC_API_KEY do ambiente
+  }
+  return _client;
+}
+
+async function usoMes() {
+  return (await query(
+    `select count(*)::int n, coalesce(sum(custo_usd),0) usd from credito_ia where criado_em >= date_trunc('month', now())`)).rows[0];
+}
+
+router.get('/ia/status', exigeDiretoria, async (req, res) => {
+  try {
+    const u = await usoMes();
+    res.json({ ligada: !!process.env.ANTHROPIC_API_KEY, modelo: IA_MODELO, limite_mes: IA_LIMITE_MES,
+      usadas_mes: u.n, custo_mes_usd: Number(u.usd) });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+const SISTEMA_IA = `Você é o Geraldo, analista de crédito da Negocial Factoring (fomento mercantil, Brasil).
+Sua tarefa: pesquisar na internet uma empresa que é cliente (cedente) ou devedora (sacado) e escrever um parecer curto de crédito em português do Brasil, linguagem simples, para os sócios da factoring.
+
+Pesquise, nesta ordem, só o que for útil:
+1. Processos judiciais (Jusbrasil, Escavador, tribunais): recuperação judicial, falência, execuções, ações de cobrança, sustação de protesto, ações trabalhistas em volume, e qualquer ação criminal ou cível envolvendo fraude, estelionato, duplicata simulada ou falsificação — da empresa e dos sócios informados.
+2. Notícias recentes (últimos 2 anos): crise, demissões, fechamento de unidades, atrasos a fornecedores, investigações, ou, ao contrário, crescimento e contratos novos.
+3. Reputação: Reclame Aqui, avaliações, site oficial e redes da empresa (se existe, parece ativa, endereço bate com o cadastro).
+4. Setor: se o ramo de atividade está em crise ou em alta no momento.
+
+Regras:
+- Cuidado com homônimos: só considere um resultado se o CNPJ, a razão social ou a cidade baterem. Se não tiver certeza, diga que pode ser homônimo.
+- Não invente. Se não encontrou nada sobre um ponto, escreva "nada encontrado".
+- Não repita os números internos que já vieram na análise; use-os só como contexto.
+- Formato da resposta, exatamente nestas seções (texto simples, sem tabelas):
+RISCO NA INTERNET: baixo | médio | alto
+PROCESSOS: ...
+NOTÍCIAS: ...
+REPUTAÇÃO E SITE: ...
+SETOR: ...
+PARECER: 3 a 5 frases juntando a análise interna com o que achou na internet, e se recomenda operar, operar com cautela ou não operar.`;
+
+function montaPedido(pes, rec, a) {
+  const linhas = [];
+  linhas.push(`Empresa: ${rec && rec.razao_social || pes.nome}${rec && rec.nome_fantasia ? ' (' + rec.nome_fantasia + ')' : ''}`);
+  linhas.push(`CNPJ: ${pes.cpf_cnpj}`);
+  linhas.push(`Papel para nós: ${a && a.papel === 'cedente' ? 'cedente (cliente que vende os títulos)' : 'sacado (devedor dos títulos)'}`);
+  if (rec) {
+    if (rec.municipio) linhas.push(`Cidade: ${rec.municipio}`);
+    if (rec.cnae) linhas.push(`Atividade: ${rec.cnae}`);
+    if (rec.abertura) linhas.push(`Abertura: ${rec.abertura}`);
+    if (rec.situacao) linhas.push(`Situação na Receita: ${rec.situacao}`);
+    if (rec.socios && rec.socios.length) linhas.push(`Sócios: ${rec.socios.join('; ')}`);
+  }
+  if (a) {
+    linhas.push(`Análise interna (regras): nota ${a.nota}/1000, classe ${a.classe} — ${a.decisao}`);
+    (a.alertas || []).slice(0, 8).forEach((x) => linhas.push(`Alerta interno: ${x.texto}`));
+  }
+  return linhas.join('\n');
+}
+
+router.post('/pesquisa-ia', exigeDiretoria, async (req, res) => {
+  try {
+    const client = cliente();
+    if (!client) return res.status(503).json({ error: 'A IA ainda não está ligada. Falta cadastrar a chave ANTHROPIC_API_KEY no Render.', sem_chave: true });
+    const u = await usoMes();
+    if (u.n >= IA_LIMITE_MES) return res.status(429).json({ error: `Limite de ${IA_LIMITE_MES} pesquisas com IA neste mês atingido.` });
+
+    const b = req.body || {};
+    const id = Number(b.pessoa_id);
+    const pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [id])).rows[0];
+    if (!pes) return res.status(404).json({ error: 'Cadastro não encontrado.' });
+    // Só PJ: não pesquisamos pessoa física na internet (LGPD).
+    if (dig(pes.cpf_cnpj).length !== 14) return res.status(400).json({ error: 'A pesquisa na internet é só para empresas (CNPJ).' });
+
+    let analise = null;
+    if (b.analise_id) {
+      const r = (await query('select id, resultado from credito_analise where id = $1 and pessoa_id = $2', [Number(b.analise_id), id])).rows[0];
+      if (r) analise = r.resultado;
+    }
+    const rec = (analise && analise.receita) || await receita(pes.cpf_cnpj);
+
+    const messages = [{ role: 'user', content: montaPedido(pes, rec, analise) }];
+    const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: IA_MAX_BUSCAS, user_location: { type: 'approximate', country: 'BR' } }];
+    let resp; let tin = 0; let tout = 0; let buscas = 0; const blocos = [];
+    // o servidor da Anthropic faz as buscas; "pause_turn" = continuar de onde parou
+    for (let i = 0; i < 4; i++) {
+      resp = await client.beta.messages.create({
+        model: IA_MODELO,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'medium' },
+        system: SISTEMA_IA,
+        tools,
+        messages,
+      });
+      tin += N(resp.usage && resp.usage.input_tokens) + N(resp.usage && resp.usage.cache_read_input_tokens) + N(resp.usage && resp.usage.cache_creation_input_tokens);
+      tout += N(resp.usage && resp.usage.output_tokens);
+      buscas += N(resp.usage && resp.usage.server_tool_use && resp.usage.server_tool_use.web_search_requests);
+      blocos.push(...resp.content);
+      if (resp.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: resp.content });
+    }
+    if (resp.stop_reason === 'refusal') return res.status(502).json({ error: 'A IA não conseguiu fazer esta pesquisa. Tente de novo mais tarde.' });
+
+    const parecer = blocos.filter((x) => x.type === 'text').map((x) => x.text).join('').trim();
+    const fontes = []; const vistos = new Set();
+    blocos.forEach((x) => {
+      if (x.type === 'web_search_tool_result' && Array.isArray(x.content)) {
+        x.content.forEach((s) => { if (s.url && !vistos.has(s.url)) { vistos.add(s.url); fontes.push({ titulo: s.title || s.url, url: s.url }); } });
+      }
+    });
+    const modelo = resp.model || IA_MODELO;
+    const pr = PRECO[modelo] || PRECO['claude-opus-5-5'];
+    const custo = (tin * pr.in + tout * pr.out) / 1e6 + buscas * PRECO_BUSCA;
+    const ins = (await query(
+      `insert into credito_ia (pessoa_id, analise_id, modelo, parecer, fontes, tokens_in, tokens_out, buscas, custo_usd, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id, criado_em`,
+      [id, b.analise_id ? Number(b.analise_id) : null, modelo, parecer, JSON.stringify(fontes.slice(0, 15)),
+        tin, tout, buscas, custo.toFixed(4), req.user && (req.user.nome || req.user.login) || null])).rows[0];
+    res.json({ id: ins.id, criado_em: ins.criado_em, modelo, parecer, fontes: fontes.slice(0, 15), buscas, custo_usd: Number(custo.toFixed(4)) });
+  } catch (e) {
+    const st = e && e.status;
+    const msg = st === 401 ? 'Chave da IA inválida. Confira a ANTHROPIC_API_KEY no Render.'
+      : st === 429 ? 'A IA está ocupada agora (limite de uso). Tente em alguns minutos.'
+      : st === 400 && /credit|balance/i.test(String(e.message)) ? 'Sem crédito na conta da API da Anthropic. Adicione saldo no console.'
+      : 'Erro na pesquisa com IA: ' + String(e.message || e);
+    res.status(502).json({ error: msg });
+  }
+});
+
+module.exports = router;
