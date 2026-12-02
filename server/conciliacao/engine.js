@@ -159,7 +159,8 @@ function processa({ lancamentos, borderosPeriodo, poolInicial, aliases, forcaSal
       l.dataISO = dia;
       const c = classifica(l);
       if (!c.gera) continue;
-      const base = { num: numFicha(), data: dia, valor: r2(l.debito), tipo: c.tipo, dcto: l.dcto, favExtrato: l.favorecido };
+      const favExtrato = (l.favorecido || '').replace(/^DES:\s*/i, '').replace(/^DEST\.\s*/i, '');
+      const base = { num: numFicha(), data: dia, valor: r2(l.debito), tipo: c.tipo, dcto: l.dcto, favExtrato };
       if (c.categoria === 'Despesa') {
         fichas.push({ ...base, categoria: 'Despesa', labelFicha: 'DESPESA', descricao: c.descricao, origem: '' });
         continue;
