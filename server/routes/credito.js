@@ -9,6 +9,8 @@ const express = require('express');
 const { query } = require('../db');
 const { exigeDiretoria } = require('../auth');
 const { analisar, POLITICA } = require('../credito_regras');
+const serasa = require('../serasa');
+const google = require('./google');
 const router = express.Router();
 
 const TOL = POLITICA.tolerancia_dias;
@@ -180,13 +182,34 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
     const dados = await levantar(id, papel, emps);
     if (!dados) return res.status(404).json({ error: 'Cadastro não encontrado.' });
     const rec = dig(dados.pessoa.cpf_cnpj).length === 14 ? await receita(dados.pessoa.cpf_cnpj) : null;
-    const manual = b.manual || {};
+    const manual = { ...(b.manual || {}) };
+    // Consulta Serasa só quando a caixa "Consultar Serasa" foi marcada para este cliente.
+    let ser = null;
+    if (b.consultar_serasa) {
+      const c = await serasa.consultar(dados.pessoa.cpf_cnpj);
+      ser = { pedida: true, ok: !!c.ok, motivo: c.motivo || null };
+      if (c.ok) {
+        ['score', 'restricoes_qtd', 'restricoes_valor', 'protestos_qtd', 'acoes_qtd'].forEach((k) => {
+          const dest = k === 'score' ? 'serasa_score' : k;
+          if (manual[dest] == null && c[k] != null) manual[dest] = c[k];
+        });
+        if (c.pdf) {
+          try {
+            const f = await google.arquivaConsulta(papel, dados.pessoa.nome, dados.pessoa.cpf_cnpj, c.pdf,
+              `Serasa ${new Date().toISOString().slice(0, 10)} - ${dados.pessoa.nome}.pdf`, 'application/pdf');
+            ser.link = f.link; ser.pasta_link = f.pasta_link;
+          } catch (e) { ser.erro_drive = String(e.message || e); }
+        }
+      }
+    }
     const r = analisar({
       papel, pessoa: dados.pessoa, receita: rec, hist: dados.hist,
       carteira_total: dados.carteira_total, exposicao: dados.exposicao,
       valor_operacao: b.valor_operacao, manual,
     });
-    const resultado = { ...r, receita: rec, hist: dados.hist, carteira_total: dados.carteira_total };
+    if (ser && !ser.ok) r.alertas.push({ nivel: 'atencao', texto: 'Consulta Serasa não feita: ' + ser.motivo, c: 'carater' });
+    if (ser && ser.erro_drive) r.alertas.push({ nivel: 'atencao', texto: 'Consulta feita, mas não consegui arquivar no Drive: ' + ser.erro_drive, c: null });
+    const resultado = { ...r, serasa: ser, receita: rec, hist: dados.hist, carteira_total: dados.carteira_total };
     const ins = (await query(
       `insert into credito_analise (pessoa_id, papel, empresa, valor_operacao, entrada, resultado, nota, classe, limite_sugerido, criado_por)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id, criado_em`,
@@ -194,6 +217,33 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
         r.nota, r.classe, r.limite.sugerido, req.user && (req.user.nome || req.user.login) || null])).rows[0];
     res.json({ id: ins.id, criado_em: ins.criado_em, pessoa: { id, nome: dados.pessoa.nome, cpf_cnpj: dados.pessoa.cpf_cnpj }, ...resultado });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// ---------- Serasa: status do robô e PDF anexado à mão ----------
+router.get('/serasa/status', exigeDiretoria, (req, res) => res.json(serasa.status()));
+
+// POST /serasa-pdf?pessoa_id=&papel=  corpo = bytes do PDF da consulta feita no site
+// Arquiva na pasta do cliente no Drive e tenta ler o score do texto (o Leo confere).
+router.post('/serasa-pdf', exigeDiretoria, express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
+  try {
+    const id = Number(req.query.pessoa_id);
+    const papel = req.query.papel === 'cedente' ? 'cedente' : 'sacado';
+    const pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [id])).rows[0];
+    if (!pes) return res.status(404).json({ error: 'Cadastro não encontrado.' });
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio.' });
+    let score = null;
+    try {
+      const txt = (await require('pdf-parse')(req.body)).text || '';
+      const m = txt.match(/score[^0-9]{0,40}(\d{1,4})/i);
+      if (m && Number(m[1]) <= 1000) score = Number(m[1]);
+    } catch (e) { /* PDF sem texto: só arquiva */ }
+    const f = await google.arquivaConsulta(papel, pes.nome, pes.cpf_cnpj, req.body,
+      `Serasa ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.pdf`, 'application/pdf');
+    res.json({ ok: true, link: f.link, pasta_link: f.pasta_link, score_lido: score });
+  } catch (e) {
+    const msg = String(e.message || e);
+    res.status(/não conectado|não configurado/i.test(msg) ? 503 : 500).json({ error: /não conectado|não configurado/i.test(msg) ? 'O Google Drive não está conectado (UTILITÁRIOS).' : msg });
+  }
 });
 
 // ---------- GET /historico/:id ----------

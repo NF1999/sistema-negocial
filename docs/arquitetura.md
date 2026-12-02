@@ -61,3 +61,7 @@
   procura processos, notícias, reputação e site, e escreve o parecer. Só para CNPJ. Precisa de `ANTHROPIC_API_KEY` no Render;
   sem a chave o resto funciona normalmente. Teto: `CREDITO_IA_LIMITE_MES` (padrão 100 pesquisas/mês). Cada pesquisa
   grava parecer, fontes, tokens e custo estimado em `credito_ia`.
+- **Serasa (02/12/2026):** tela com cedente em cima e sacado embaixo; só analisa quem for preenchido e só consulta a Serasa
+  com a caixa "Consultar Serasa" marcada. Decisão do Leo: robô no site com o login dele (`SERASA_USUARIO`/`SERASA_SENHA`
+  no Render). `server/serasa.js` ainda é o esqueleto (telas do site não mapeadas). O PDF de uma consulta feita à mão pode ser
+  anexado: vai para a pasta do sacado (Consultas de crédito) ou do cedente (Documentos dos cedentes) no Drive.
