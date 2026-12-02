@@ -18,12 +18,17 @@ const CTE = `with aberto as (
     select distinct b.cedente_id cid from bordero b join titulo t on t.bordero_id=b.id where t.situacao in ('N','P')
   ), recente as (
     select distinct cedente_id cid from bordero where dt_movimentacao >= current_date - interval '1 year'
+  ), operou as (
+    select distinct cedente_id cid from bordero
   )`;
-const ATIVO_CTE = `(not p.inativo and (not p.eh_cedente or p.id in (select cid from aberto) or p.id in (select cid from recente)))`;
+// Inativação automática só vale para cedente que JÁ OPEROU e ficou dormente (sem título em aberto
+// e +1 ano sem desconto). Cedente novo/recém-convertido, que nunca operou, conta como ativo.
+const ATIVO_CTE = `(not p.inativo and (not p.eh_cedente or p.id in (select cid from aberto) or p.id in (select cid from recente) or p.id not in (select cid from operou)))`;
 const ATIVO_EXPR = `(not p.inativo and (
     not p.eh_cedente
     or exists(select 1 from bordero b join titulo t on t.bordero_id=b.id where b.cedente_id=p.id and t.situacao in ('N','P'))
     or exists(select 1 from bordero b where b.cedente_id=p.id and b.dt_movimentacao >= current_date - interval '1 year')
+    or not exists(select 1 from bordero b where b.cedente_id=p.id)
   ))`;
 
 // GET /api/cadastro/pessoas?q=&tipo=cedente|sacado&ativos=1&limit=&offset=
