@@ -1384,7 +1384,11 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
               coalesce(rf.nome, p.resp_financeiro_nome) as resp_financeiro_nome,
               coalesce(rf.cpf_cnpj, p.resp_financeiro_cpf) as resp_financeiro_cpf,
               coalesce(fi.nome, p.fiador_nome) as fiador_nome,
-              coalesce(fi.cpf_cnpj, p.fiador_cpf) as fiador_cpf
+              coalesce(fi.cpf_cnpj, p.fiador_cpf) as fiador_cpf,
+              rf.nacionalidade as resp_financeiro_nacionalidade, rf.estado_civil as resp_financeiro_estado_civil,
+              rf.profissao as resp_financeiro_profissao, rf.naturalidade as resp_financeiro_naturalidade, rf.rg as resp_financeiro_rg,
+              fi.nacionalidade as fiador_nacionalidade, fi.estado_civil as fiador_estado_civil,
+              fi.profissao as fiador_profissao, fi.naturalidade as fiador_naturalidade, fi.rg as fiador_rg
          from pessoa p
          left join pessoa rf on rf.id = p.resp_financeiro_id
          left join pessoa fi on fi.id = p.fiador_id

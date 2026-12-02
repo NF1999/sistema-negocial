@@ -136,7 +136,8 @@ const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', '
   'float_padrao', 'taxa_despesa', 'inativo', 'obs', 'mostra_taxas_pdf',
   'banco_nome', 'agencia', 'conta', 'pix_chave',
   'doc_contrato_social', 'doc_contrato_fomento', 'doc_id_socios', 'doc_cartao_cnpj',
-  'doc_comprov_endereco', 'doc_mov_financeira', 'doc_id_representante'];
+  'doc_comprov_endereco', 'doc_mov_financeira', 'doc_id_representante',
+  'profissao', 'estado_civil', 'naturalidade', 'nacionalidade', 'rg'];
 
 // GET /api/cadastro/cnpj/:cnpj -> consulta dados públicos na Receita (via BrasilAPI)
 // Envia só o CNPJ (identificador público da empresa) ao serviço — nenhum dado do usuário.
@@ -237,6 +238,15 @@ router.post('/sacados/receita/processar', exigeLogin, exigeDiretoria, async (req
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// Colunas numéricas NOT NULL que não podem receber null (ex.: PF sem float preenchido).
+const NUM_DEFAULT_ZERO = ['float_padrao'];
+function normalizaNumericos(body) {
+  for (const c of NUM_DEFAULT_ZERO) {
+    // só mexe quando o campo foi enviado como vazio/null; se não veio (undefined), não altera
+    if (c in body && (body[c] === null || body[c] === '')) body[c] = 0;
+  }
+  return body;
+}
 function montaUpdate(body) {
   const sets = [], vals = [];
   for (const c of CAMPOS) {
@@ -267,7 +277,7 @@ async function salvarTaxasTipo(pessoaId, arr) {
 router.patch('/pessoas/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { sets, vals } = montaUpdate(req.body);
+    const { sets, vals } = montaUpdate(normalizaNumericos(req.body || {}));
     if (!sets.length && req.body.taxas_tipo === undefined) return res.status(400).json({ error: 'Nada para alterar' });
     if (sets.length) {
       vals.push(id);
@@ -282,7 +292,7 @@ router.patch('/pessoas/:id', async (req, res) => {
 // POST /api/cadastro/pessoas -> novo cadastro
 router.post('/pessoas', async (req, res) => {
   try {
-    const b = req.body || {};
+    const b = normalizaNumericos(req.body || {});
     if (!b.nome || !String(b.nome).trim()) return res.status(400).json({ error: 'Informe o nome' });
     if (b.eh_cedente === true) b.eh_sacado = true; // cadastro único
     const { sets, vals } = montaUpdate(b);
