@@ -11,6 +11,7 @@ const cobranca = require('./routes/cobranca');
 const google = require('./routes/google');
 const mail = require('./routes/mail');
 const config = require('./routes/config');
+const credito = require('./routes/credito');
 const { comUsuario, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 
@@ -30,6 +31,7 @@ app.use('/api/cobranca', cobranca);
 app.use('/api/google', google);
 app.use('/api/mail', mail);
 app.use('/api/config', config);
+app.use('/api/credito', credito);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 

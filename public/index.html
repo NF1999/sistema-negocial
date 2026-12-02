@@ -246,6 +246,33 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .face{width:42px;height:42px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:13px;background:#2a2a33;color:#8f8f9b}
 .face img{width:100%;height:100%;object-fit:cover}
 .mbody{padding:16px;overflow:auto}
+/* análise de crédito (Geraldo) */
+.crgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 12px}
+.crgrid .field{margin-bottom:6px}
+.crgrid .field select{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px}
+.crseg{display:flex;gap:6px}.crseg .mini{padding:8px 14px}
+.crdet{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}
+.crdet summary{cursor:pointer;font-size:12.5px;color:var(--soft)}.crdet[open] summary{margin-bottom:10px;color:var(--accent)}
+.crtop{display:flex;gap:16px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;background:rgba(255,255,255,.03)}
+.crnota{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;text-align:center;border:3px solid var(--accent);flex:none}
+.crnota b{font-size:24px;display:block;line-height:1}.crnota span{font-size:11px;color:var(--muted)}
+.crcl{font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;display:inline-block}
+.crcl.A{background:rgba(56,211,154,.18);color:var(--good)}.crcl.B{background:rgba(56,211,154,.1);color:#9be3c4}
+.crcl.C{background:rgba(240,169,59,.16);color:var(--warn)}.crcl.D,.crcl.E{background:rgba(242,109,109,.16);color:var(--bad)}
+.crsec{margin-top:14px}.crsec h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px}
+.crbars{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 18px}
+.crbar{font-size:12px}.crbar .t{display:flex;justify-content:space-between;color:var(--soft);margin-bottom:3px}
+.crbar .b{height:7px;border-radius:9px;background:var(--panel-3);overflow:hidden}.crbar .b i{display:block;height:100%;background:var(--accent);border-radius:9px}
+.cral{font-size:12.5px;padding:7px 10px;border-radius:9px;margin-bottom:6px;border-left:3px solid var(--warn);background:rgba(240,169,59,.07)}
+.cral.forte{border-color:var(--bad);background:rgba(242,109,109,.08)}.cral.impeditivo{border-color:var(--bad);background:rgba(242,109,109,.2);font-weight:600}
+.cral.pos{border-color:var(--good);background:rgba(56,211,154,.07)}
+.crtab{width:100%;border-collapse:collapse;font-size:12.5px}.crtab td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.crtab td.ok{color:var(--good)}.crtab td.nok{color:var(--bad)}
+.crlim{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}.crlim .v{font-size:18px;font-weight:700}.crlim .l{font-size:11px;color:var(--muted)}
+.crmem{font-size:11.5px;color:var(--muted);margin:6px 0 0 16px;padding:0}
+.cria{white-space:pre-wrap;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.03)}
+.crfon a{color:var(--accent);font-size:12px;display:block;margin:3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crhist{font-size:12px;color:var(--soft)}.crhist div{padding:5px 0;border-bottom:1px solid var(--line)}
 /* chat */
 .chatbox{display:flex;flex-direction:column;gap:10px}
 .colabacts{display:flex;gap:7px;flex-wrap:wrap;padding:10px 16px 2px}
@@ -1898,6 +1925,44 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
+
+<!-- MODAL: análise de crédito do Geraldo (regras das apostilas + pesquisa na internet com IA) -->
+<div class="modal" id="credModal"><div class="sheet" style="max-width:860px">
+  <div class="mh"><span class="face" id="crFace"></span><div><div class="nm2">Análise de crédito</div><div class="rl">Geraldo · regras fixas (custo zero) e pesquisa na internet com IA</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="crgrid">
+      <div class="field"><label>Analisar como</label><div class="crseg"><button class="mini on" data-pap="sacado" onclick="crPapel('sacado')">Sacado</button><button class="mini" data-pap="cedente" onclick="crPapel('cedente')">Cedente</button></div></div>
+      <div class="field" style="position:relative;grid-column:span 2"><label>Cliente</label><input id="crPesInput" placeholder="nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="crPesList"></div></div>
+      <div class="field"><label>Empresa</label><select id="crEmp"><option value="">Negocial e NF</option><option value="1">Negocial</option><option value="2">NF</option></select></div>
+      <div class="field"><label>Valor da operação (R$)</label><input id="crValor" class="crmoney" placeholder="0,00"></div>
+    </div>
+    <details class="crdet"><summary>Consulta Serasa (opcional): digite o que está no relatório</summary>
+      <div class="crgrid">
+        <div class="field"><label>Score (0 a 1000)</label><input id="crScore" inputmode="numeric" placeholder="ex.: 712"></div>
+        <div class="field"><label>Restrições (qtd)</label><input id="crRestQ" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label>Valor das restrições (R$)</label><input id="crRestV" class="crmoney" placeholder="0,00"></div>
+        <div class="field"><label>Protestos (qtd)</label><input id="crProtQ" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label>Ações judiciais (qtd)</label><input id="crAcoesQ" inputmode="numeric" placeholder="0"></div>
+      </div>
+    </details>
+    <details class="crdet"><summary>Faturamento e balanço (opcional): melhora a nota e o limite</summary>
+      <div class="crgrid">
+        <div class="field"><label>Faturamento mensal médio (R$)</label><input id="crFat" class="crmoney" placeholder="0,00"></div>
+        <div class="field"><label>Ativo circulante</label><input id="crAC" class="crmoney"></div>
+        <div class="field"><label>Estoques</label><input id="crEst" class="crmoney"></div>
+        <div class="field"><label>Disponível (caixa e bancos)</label><input id="crDisp" class="crmoney"></div>
+        <div class="field"><label>Passivo circulante</label><input id="crPC" class="crmoney"></div>
+        <div class="field"><label>Passivo não circulante</label><input id="crPNC" class="crmoney"></div>
+        <div class="field"><label>Ativo total</label><input id="crAT" class="crmoney"></div>
+        <div class="field"><label>Patrimônio líquido</label><input id="crPL" class="crmoney"></div>
+        <div class="field"><label>Receita líquida (ano)</label><input id="crRL" class="crmoney"></div>
+        <div class="field"><label>Lucro líquido (ano)</label><input id="crLL" class="crmoney"></div>
+      </div>
+    </details>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin:6px 0 4px"><button class="mini" onclick="crLimpar()">Limpar</button><button class="mini on" id="crBtn" onclick="crAnalisar()">Analisar</button></div>
+    <div id="crRes"></div>
+  </div>
+</div></div>
 <!-- MODAL: pagamento ao cedente -->
 <div class="modal" id="pagModal"><div class="sheet" style="max-width:440px">
   <div class="mh"><div><div class="nm2">Pagar cedente</div><div class="rl" id="pgMsg">registrar pagamento</div></div><button class="x" data-close>×</button></div>
@@ -3095,6 +3160,7 @@ var MAN_DATA=[
    ['Vencidos (card)','Os 4 botões de cima filtram os vencidos por faixa de atraso; o gráfico guarda a última faixa escolhida.'],
    ['Calendário / agenda','Clique no dia para abrir a agenda daquele dia (avisos e compromissos).'],
    ['Colaboradores (rail direito)','Betina (secretária), Geraldo (crédito) e Ubaldo (contábil): cada um com ações prontas e um campo de conversa.'],
+   ['Análise de crédito (Geraldo)','Nota de 0 a 1000 pelos 6 Cs do crédito, alertas e limite sugerido, com regras das apostilas de crédito para factoring (sacado até 2% da carteira, cedente até 10%, compra até 1/3 do faturamento). Pesquisa na internet com IA opcional: precisa da chave ANTHROPIC_API_KEY no Render.'],
    ['Atalhos (menu esquerdo)','Atalhos trocáveis para as funções mais usadas, além de Google Drive e Thunderbird.']
  ]},
  {k:'OPERAÇÕES',itens:[
@@ -5739,7 +5805,8 @@ function addBub(who,t){var b=document.createElement('div');b.className='bub '+(w
 // uma mensagem pronta (e-mail/WhatsApp) para o Leo só confirmar o envio.
 var COLAB_ACOES={
  geraldo:[
-   {t:'Cadastro / consulta de crédito',diz:'Abri o cadastro completo para você analisar o cliente (Serasa, histórico e limite).',run:function(){closeModal();openCadastro();}},
+   {t:'Análise de crédito',diz:'Abri a análise de crédito. Escolha o cliente e, se tiver, digite o que veio na consulta Serasa. Eu calculo a nota, os alertas e o limite.',run:function(){closeModal();openCredito();}},
+   {t:'Cadastro do cliente',diz:'Abri o cadastro completo do cliente.',run:function(){closeModal();openCadastro();}},
    {t:'Pedir documentos ao cliente',diz:'Preparei um e-mail pedindo os documentos para a análise. Confere e envia?',run:function(){draftConfirm({
        titulo:'Pedido de documentos',who:'Geraldo · Análise de crédito',
        assunto:'Negocial Factoring — documentos para análise de crédito',
@@ -5785,6 +5852,108 @@ function sendChat(){var inp=document.getElementById('chatinput');if(!inp.value.t
 document.getElementById('chatsend').onclick=sendChat;
 document.getElementById('chatinput').addEventListener('keydown',function(e){if(e.key==='Enter')sendChat();});
 
+
+// ===== ANÁLISE DE CRÉDITO (Geraldo) =====
+// Regras fixas tiradas das apostilas (servidor: server/credito_regras.js) + pesquisa na internet com IA (opcional, paga por uso).
+var CR={papel:'sacado',pesId:null,pesNome:'',analise:null};
+function crEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function crBRL(v){return 'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function crDt(s){if(!s)return '';var d=new Date(s);return isNaN(d)?s:d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+function openCredito(pes,papel){
+  var g=TEAM.filter(function(t){return t.id==='geraldo';})[0];if(g)document.getElementById('crFace').innerHTML=faceHTML(g);
+  if(papel)crPapel(papel);
+  if(pes&&pes.id){CR.pesId=pes.id;CR.pesNome=pes.nome;document.getElementById('crPesInput').value=pes.nome;}
+  openModal('credModal');
+}
+function crPapel(p){CR.papel=p;document.querySelectorAll('#credModal [data-pap]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-pap')===p);});}
+function crLimpar(){CR.pesId=null;CR.analise=null;document.querySelectorAll('#credModal input').forEach(function(i){i.value='';});document.getElementById('crRes').innerHTML='';}
+(function(){var tm=null,inp=document.getElementById('crPesInput');if(!inp)return;
+  inp.addEventListener('input',function(){CR.pesId=null;clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('crPesList');
+    if(q.length<2){list.classList.remove('open');return;}
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo='+CR.papel+'&ativos=0&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
+        b.onclick=function(){inp.value=c.nome;CR.pesId=c.id;CR.pesNome=c.nome;list.classList.remove('open');};list.appendChild(b);});
+      if(!(d.pessoas||[]).length)list.innerHTML='<button disabled>Nenhum '+CR.papel+' encontrado</button>';
+      list.classList.add('open');});},250);});
+  document.querySelectorAll('#credModal .crmoney').forEach(function(i){i.addEventListener('blur',function(){if(i.value.trim())i.value=moneyFmt(i.value);});});
+})();
+function crNum(id){var v=document.getElementById(id).value;return moneyToNum(v);}
+function crAnalisar(){
+  if(!CR.pesId){toast('Escolha o cliente na lista');return;}
+  var manual={serasa_score:crNum('crScore'),restricoes_qtd:crNum('crRestQ'),restricoes_valor:crNum('crRestV'),protestos_qtd:crNum('crProtQ'),acoes_qtd:crNum('crAcoesQ'),
+    faturamento_mensal:crNum('crFat'),ativo_circulante:crNum('crAC'),estoques:crNum('crEst'),disponivel:crNum('crDisp'),passivo_circulante:crNum('crPC'),
+    passivo_nao_circulante:crNum('crPNC'),ativo_total:crNum('crAT'),pl:crNum('crPL'),receita_liquida:crNum('crRL'),lucro_liquido:crNum('crLL')};
+  Object.keys(manual).forEach(function(k){if(manual[k]==null)delete manual[k];});
+  var btn=document.getElementById('crBtn');btn.disabled=true;btn.textContent='Analisando…';
+  document.getElementById('crRes').innerHTML='<div class="cral pos">Geraldo está cruzando o histórico, a Receita Federal e a política de crédito…</div>';
+  fetch('/api/credito/analisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:CR.pesId,papel:CR.papel,
+    empresa:document.getElementById('crEmp').value,valor_operacao:crNum('crValor'),manual:manual})})
+  .then(function(r){return r.json();}).then(function(d){
+    if(d.error){document.getElementById('crRes').innerHTML='<div class="cral forte">'+crEsc(d.error)+'</div>';return;}
+    CR.analise=d;crRender(d);
+  }).catch(function(e){document.getElementById('crRes').innerHTML='<div class="cral forte">Erro: '+crEsc(e.message)+'</div>';})
+  .finally(function(){btn.disabled=false;btn.textContent='Analisar';});
+}
+var CR_CS={carater:'Caráter (paga em dia?)',capacidade:'Capacidade (gera caixa?)',capital:'Capital (solidez)',colateral:'Colateral (garantias)',condicoes:'Condições (política e Receita)',conglomerado:'Conglomerado (vínculos)'};
+function crRender(d){
+  var h='';
+  h+='<div class="crtop"><div class="crnota"><div><b>'+d.nota+'</b><span>de 1000</span></div></div><div style="flex:1;min-width:220px">'+
+     '<div style="font-size:15px;font-weight:700;margin-bottom:6px">'+crEsc(d.pessoa.nome)+' <span class="crcl '+d.classe+'">Classe '+d.classe+'</span></div>'+
+     '<div style="font-size:14px">'+crEsc(d.decisao)+'</div>'+
+     '<div style="font-size:11.5px;color:var(--muted);margin-top:4px">Analisado como '+d.papel+' · confiança '+d.confianca+' · '+crDt(d.criado_em)+'</div></div></div>';
+  // limite
+  var L=d.limite||{};
+  h+='<div class="crsec"><h4>Limite</h4><div class="crlim"><div><div class="l">Atual no cadastro</div><div class="v">'+(L.atual!=null?crBRL(L.atual):'—')+'</div></div>'+
+     '<div><div class="l">Sugerido pelo Geraldo</div><div class="v" style="color:var(--accent)">'+crBRL(L.sugerido)+'</div></div>'+
+     '<div><div class="l">Já em aberto</div><div class="v">'+crBRL(d.exposicao)+'</div></div>'+
+     ((NEG_USER&&NEG_USER.nivel==='diretoria')?'<button class="mini" onclick="crAplicar()">Aplicar limite sugerido</button>':'')+'</div>'+
+     '<ul class="crmem">'+(L.memoria||[]).map(function(m){return '<li>'+crEsc(m)+'</li>';}).join('')+'</ul></div>';
+  // alertas e positivos
+  if((d.alertas||[]).length)h+='<div class="crsec"><h4>Alertas</h4>'+d.alertas.map(function(a){return '<div class="cral '+a.nivel+'">'+(a.nivel==='impeditivo'?'⛔ ':a.nivel==='forte'?'● ':'○ ')+crEsc(a.texto)+'</div>';}).join('')+'</div>';
+  if((d.positivos||[]).length)h+='<div class="crsec"><h4>Pontos a favor</h4>'+d.positivos.map(function(p){return '<div class="cral pos">✓ '+crEsc(p)+'</div>';}).join('')+'</div>';
+  // 6 Cs
+  h+='<div class="crsec"><h4>Os 6 Cs do crédito</h4><div class="crbars">'+(d.cs||[]).map(function(c){var w=Math.round(100*c.pontos/c.max);
+    return '<div class="crbar"><div class="t"><span>'+CR_CS[c.c]+'</span><span>'+c.pontos+' / '+c.max+'</span></div><div class="b"><i style="width:'+w+'%"></i></div></div>';}).join('')+'</div></div>';
+  // indicadores
+  if((d.indicadores||[]).length)h+='<div class="crsec"><h4>Indicadores</h4><table class="crtab">'+d.indicadores.map(function(i){
+    return '<tr><td>'+crEsc(i.nome)+'</td><td class="'+(i.ok?'ok':'nok')+'" style="text-align:right;font-weight:600">'+crEsc(i.valor)+'</td><td style="color:var(--muted)">ref.: '+crEsc(i.ref)+'</td></tr>';}).join('')+'</table></div>';
+  // receita e histórico
+  var r=d.receita,hs=d.hist||{};
+  h+='<div class="crsec"><h4>Dados usados</h4><table class="crtab">'+
+     (r?'<tr><td>Receita Federal</td><td>'+crEsc([r.situacao,r.cnae,r.municipio,r.abertura?'aberta em '+new Date(r.abertura+'T12:00').toLocaleDateString('pt-BR'):'',r.capital_social!=null?'capital '+crBRL(r.capital_social):''].filter(Boolean).join(' · '))+'</td></tr>':'<tr><td>Receita Federal</td><td style="color:var(--muted)">não consultada (CPF ou Receita fora do ar)</td></tr>')+
+     '<tr><td>Histórico conosco</td><td>'+(hs.titulos_total||0)+' títulos · '+(hs.pagos||0)+' pagos ('+(hs.pagos_em_dia||0)+' em dia) · '+(hs.vencidos_qtd||0)+' vencidos em aberto'+(hs.primeira_operacao?' · desde '+new Date(hs.primeira_operacao).toLocaleDateString('pt-BR'):'')+'</td></tr>'+
+     '<tr><td>Carteira em aberto (empresa escolhida)</td><td>'+crBRL(d.carteira_total)+'</td></tr></table></div>';
+  // IA
+  h+='<div class="crsec"><h4>Pesquisa na internet (IA)</h4><div id="crIaSt" style="font-size:12px;color:var(--muted);margin-bottom:8px">Processos, notícias, reputação e site da empresa, com parecer. Custa centavos por pesquisa.</div>'+
+     '<button class="mini on" id="crIaBtn" onclick="crPesquisaIA()">Pesquisar na internet com IA</button><div id="crIaRes" style="margin-top:10px"></div></div>';
+  h+='<div class="crsec"><h4>Análises anteriores</h4><div class="crhist" id="crHist">carregando…</div></div>';
+  document.getElementById('crRes').innerHTML=h;
+  crIaStatus();crHistorico(d.pessoa.id);
+}
+function crIaStatus(){fetch('/api/credito/ia/status').then(function(r){return r.json();}).then(function(s){var el=document.getElementById('crIaSt');if(!el||s.error)return;
+  if(!s.ligada){el.innerHTML='A IA ainda está <b>desligada</b>: falta cadastrar a chave da empresa no Render (ANTHROPIC_API_KEY). As regras acima funcionam sem ela.';}
+  else el.innerHTML='IA ligada. Neste mês: '+s.usadas_mes+' de '+s.limite_mes+' pesquisas, custo aproximado US$ '+Number(s.custo_mes_usd||0).toFixed(2).replace('.',',')+'.';});}
+function crPesquisaIA(){
+  if(!CR.analise)return;var btn=document.getElementById('crIaBtn');btn.disabled=true;btn.textContent='Pesquisando… (pode levar 1 a 2 minutos)';
+  fetch('/api/credito/pesquisa-ia',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:CR.analise.pessoa.id,analise_id:CR.analise.id})})
+  .then(function(r){return r.json();}).then(function(d){var box=document.getElementById('crIaRes');
+    if(d.error){box.innerHTML='<div class="cral forte">'+crEsc(d.error)+'</div>';return;}
+    box.innerHTML=crIaHTML(d);crIaStatus();crHistorico(CR.analise.pessoa.id);
+  }).catch(function(e){document.getElementById('crIaRes').innerHTML='<div class="cral forte">Erro: '+crEsc(e.message)+'</div>';})
+  .finally(function(){btn.disabled=false;btn.textContent='Pesquisar na internet com IA';});
+}
+function crIaHTML(d){var f=d.fontes||[];if(typeof f==='string'){try{f=JSON.parse(f);}catch(e){f=[];}}
+  return '<div class="cria">'+crEsc(d.parecer||'(sem texto)')+'</div>'+(f.length?'<div class="crfon" style="margin-top:8px"><div style="font-size:11px;color:var(--muted)">Fontes</div>'+
+    f.map(function(x){return '<a href="'+crEsc(x.url)+'" target="_blank" rel="noopener">'+crEsc(x.titulo)+'</a>';}).join('')+'</div>':'')+
+    '<div style="font-size:11px;color:var(--muted);margin-top:6px">'+crDt(d.criado_em)+(d.custo_usd!=null?' · custo US$ '+Number(d.custo_usd).toFixed(2).replace('.',','):'')+'</div>';}
+function crHistorico(id){fetch('/api/credito/historico/'+id).then(function(r){return r.json();}).then(function(d){var el=document.getElementById('crHist');if(!el)return;
+  if(d.error){el.textContent=d.error;return;}
+  var h=(d.analises||[]).slice(0,8).map(function(a){return '<div>'+crDt(a.criado_em)+' · '+a.papel+' · nota '+a.nota+' · <span class="crcl '+a.classe+'">'+a.classe+'</span> · limite sugerido '+crBRL(a.limite_sugerido)+(a.criado_por?' · '+crEsc(a.criado_por):'')+'</div>';}).join('');
+  if((d.pesquisas||[]).length){h+='<div style="margin-top:8px;color:var(--muted)">Última pesquisa na internet:</div>'+crIaHTML(d.pesquisas[0]);}
+  el.innerHTML=h||'Nenhuma.';});}
+function crAplicar(){if(!CR.analise)return;var v=CR.analise.limite.sugerido;
+  fetch('/api/credito/aplicar-limite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:CR.analise.pessoa.id,papel:CR.analise.papel,valor:v})})
+  .then(function(r){return r.json();}).then(function(d){if(d.error){toast(d.error);return;}CR.analise.limite.atual=v;crRender(CR.analise);toast('Limite gravado no cadastro: '+crBRL(v));});}
 // ----- Rascunho pronto para o Leo confirmar o envio -----
 var DRAFT={para:'',fone:'',assunto:'',texto:'',textoBase:'',periodo:false};
 function dfFmtData(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return s;var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0];}

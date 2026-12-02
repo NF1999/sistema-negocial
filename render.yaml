@@ -14,3 +14,7 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
+      # Chave da API da Anthropic para a pesquisa na internet do Geraldo (opcional).
+      # Cadastrada pelo Leo direto no painel do Render (Environment), nunca no código.
+      - key: ANTHROPIC_API_KEY
+        sync: false
