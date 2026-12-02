@@ -5974,7 +5974,7 @@ function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={c
 ['ced','sac'].forEach(function(k){var tm=null,K=CR_K[k],inp=document.getElementById('cr'+K+'Input');if(!inp)return;
   inp.addEventListener('input',function(){CR.p[k]={id:null,nome:''};clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('cr'+K+'List');
     if(q.length<2){list.classList.remove('open');return;}
-    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo='+CR_PAPEL[k]+'&ativos=0&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+    tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo='+CR_PAPEL[k]+'&ativos='+(k==='ced'?'1':'0')+'&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
       list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'');
         b.onclick=function(){inp.value=c.nome;CR.p[k]={id:c.id,nome:c.nome};list.classList.remove('open');};list.appendChild(b);});
       if(!(d.pessoas||[]).length)list.innerHTML='<button disabled>Nenhum '+CR_PAPEL[k]+' encontrado</button>';
