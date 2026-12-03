@@ -173,7 +173,8 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
     const id = Number(req.params.id);
     const b = (await query(
       `select b.id, b.numero, b.empresa_id, b.dt_movimentacao::text as dt_movimentacao, b.simulacao,
-              e.nome_fantasia, e.cnpj, e.oficial, p.nome as cedente, p.cpf_cnpj as cedente_doc
+              e.nome_fantasia, e.cnpj, e.oficial, p.nome as cedente, p.cpf_cnpj as cedente_doc,
+              p.email as cedente_email, coalesce(p.cessao_bcc_cedente,false) as cessao_bcc
          from bordero b join empresa e on e.id=b.empresa_id
          left join pessoa p on p.id=b.cedente_id where b.id=$1`, [id])).rows[0];
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
@@ -206,6 +207,7 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
       bordero: { id: b.id, numero: b.numero, simulacao: b.simulacao, dt_movimentacao: b.dt_movimentacao },
       empresa: { nome: isNF ? 'NF' : (b.nome_fantasia || 'Negocial'), pix: (!isNF && b.oficial) ? (b.cnpj || '') : '' },
       cedente: b.cedente || '', cedente_doc: b.cedente_doc || '', modelo,
+      cedente_bcc: (b.cessao_bcc && b.cedente_email) ? String(b.cedente_email).trim() : '',
       sacados: Object.values(grupos)
     });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -283,7 +285,7 @@ router.get('/cedentes', async (req, res) => {
                  'float_padrao', tt.float_padrao)), '[]'::json)
                  from pessoa_taxa_tipo tt where tt.pessoa_id = pessoa.id) as taxas_tipo
          from pessoa
-        where eh_cedente and (nome ilike $1${docCond})
+        where eh_cedente and (nome ilike $1${docCond})${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''}
         order by inativo asc, nome
         limit 20`,
       params
@@ -927,7 +929,7 @@ router.get('/sacados', async (req, res) => {
     if (digits) { params.push('%' + digits + '%'); docCond = ` or regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
     const rows = (await query(
       `select id, nome, cpf_cnpj, status from pessoa
-        where eh_sacado and (nome ilike $1${docCond}) order by nome limit 20`, params)).rows;
+        where eh_sacado and (nome ilike $1${docCond})${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''} order by nome limit 20`, params)).rows;
     res.json({ sacados: rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1459,6 +1461,15 @@ router.get('/titulos/consulta', async (req, res) => {
     // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
     if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
+    const fromSql = `         from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join pessoa s on s.id = t.sacado_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+         ${wsql}
+`;
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
@@ -1468,18 +1479,18 @@ router.get('/titulos/consulta', async (req, res) => {
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               b.perc_desagio,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
-         from titulo t
-         join bordero b on b.id = t.bordero_id
-         join empresa e on e.id = b.empresa_id
-         left join pessoa c on c.id = b.cedente_id
-         left join pessoa s on s.id = t.sacado_id
-         left join tipo_documento td on td.id = t.tipo_doc_id
-         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
-         ${wsql}
-         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
+${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
     )).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
-    res.json({ titulos: rows });
+    // somatório de TODOS os filtrados (não só os 300 mostrados), separado por empresa
+    let soma;
+    if (req.query.soma === '1') {
+      soma = (await query(
+        `select b.empresa_id, e.nome_fantasia as empresa, count(*)::int as qtd,
+                coalesce(sum(t.valor_titulo),0) as valor, coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)),0) as saldo
+         ${fromSql} group by b.empresa_id, e.nome_fantasia order by b.empresa_id`, p)).rows;
+    }
+    res.json({ titulos: rows, soma });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
