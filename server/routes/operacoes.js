@@ -148,7 +148,10 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
     const recompra = (await query(
       `select t.numero_doc, s.nome as sacado, e.nome_fantasia as empresa,
               t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-              greatest(current_date - t.dt_vencimento, 0) as dias_atraso
+              ((select dt_movimentacao from bordero where id=$1) - t.dt_vencimento) as dias_atraso,
+              (select sum(bt.valor) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as valor_recompra,
+              (select sum(bt.rec_juros) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as rec_juros,
+              (select sum(bt.rec_tarifa) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as rec_tarifa
          from titulo t join bordero bo on bo.id=t.bordero_id
          join empresa e on e.id=bo.empresa_id
          left join pessoa s on s.id=t.sacado_id
@@ -319,6 +322,7 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
     const p = [id];
     let empCond = '';
     if (empresa) { p.push(empresa); empCond = ` and b.empresa_id = $${p.length}`; }
+    if (Number(req.query.exceto)) { p.push(Number(req.query.exceto)); empCond += ` and t.bordero_id <> $${p.length}`; }
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
               (current_date - t.dt_vencimento) as dias_atraso,
@@ -333,8 +337,8 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
          join empresa e on e.id = b.empresa_id
          left join pessoa s on s.id = t.sacado_id
          left join tipo_documento td on td.id = t.tipo_doc_id
-        where b.cedente_id = $1 and t.situacao in ('N','P')
-          and t.dt_vencimento < current_date${empCond}
+        where b.cedente_id = $1 and t.situacao in ('N','P') and coalesce(b.situacao,'') <> 'C' and not coalesce(b.simulacao,false)
+          and t.dt_vencimento is not null${empCond}
         order by t.dt_vencimento, t.id
         limit 500`, p)).rows;
     const total = rows.reduce((a, r) => a + Number(r.valor_titulo || 0), 0);
@@ -376,7 +380,8 @@ async function aplicarVinculos(client, o) {
       val = Math.round(val * 100) / 100;
       const totalRec = val >= saldo - 0.005;
       const det = recDet[r.id] || null;
-      const jur = det ? Math.max(0, Math.round((Number(det.juros) || 0) * 100) / 100) : null;
+      // juros negativo = deságio por antecipação (título a vencer): devolve ao cedente, nunca mais que o valor recomprado
+      const jur = det ? Math.max(-val, Math.round((Number(det.juros) || 0) * 100) / 100) : null;
       const tar = det ? Math.max(0, Math.round((Number(det.taxa) || 0) * 100) / 100) : null;
       if (det) { temDet = true; detJuros += jur; detTaxas += tar; }
       await client.query(
