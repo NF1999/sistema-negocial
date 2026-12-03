@@ -14,9 +14,12 @@ const config = require('./routes/config');
 const credito = require('./routes/credito');
 const { portaoApi, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
+const { docsNaResposta } = require('./formato');
 
 const app = express();
 app.use(express.json());
+// CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
+app.use('/api', docsNaResposta);
 
 // toda a API exige login; cedente só alcança o portal (ver auth.portaoApi)
 app.use('/api', portaoApi);

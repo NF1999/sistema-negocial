@@ -341,7 +341,8 @@ router.get('/avalistas', exigeLogin, async (req, res) => {
     const q = String(req.query.q || '').trim();
     const args = [];
     let filtro = '';
-    if (q) { args.push('%' + q + '%'); filtro = ` and (p.nome ilike $1 or p.cpf_cnpj ilike $1 or c.nome ilike $1)`; }
+    if (q) { args.push('%' + q + '%'); const dq = q.replace(/\D/g, '');
+      filtro = ` and (p.nome ilike $1 or c.nome ilike $1` + (dq.length >= 3 ? ` or regexp_replace(coalesce(p.cpf_cnpj,''),'\\D','','g') like '%${dq}%'` : '') + `)`; }
     const rows = (await query(
       `select coalesce(nullif(f.tipo_fiador,''), nullif(f.tipo_responsavel,'')) as tipo,
               f.qtd_cota, f.valor_cota,

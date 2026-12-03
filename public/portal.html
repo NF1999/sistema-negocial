@@ -72,7 +72,7 @@ input:focus{outline:none;border-color:var(--accent)}
     <div class="lgb"><b>NF</b></div>
     <h2>Portal do <b>Cedente</b></h2>
     <div class="sub">Negocial Factoring</div>
-    <div class="field"><label>CNPJ</label><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="username"></div>
+    <div class="field"><label>CNPJ</label><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="username" oninput="var x=this.value.replace(/\D/g,'').slice(0,14);this.value=x.length<=11?x.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/,'$1.$2.$3-$4'):x.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2})$/,'$1.$2.$3/$4-$5')"></div>
     <div class="field"><label>Senha (8 dígitos)</label><input id="pass" type="password" inputmode="numeric" maxlength="8" placeholder="••••••••" autocomplete="current-password"></div>
     <button class="btn" id="entrar">Entrar</button>
   </div>

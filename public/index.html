@@ -191,6 +191,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .cadgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cadgrid .field{margin-bottom:0}
 .cadgrid .field input,.cadgrid .field select{width:100%;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:8px 10px;font:inherit}
+.up{text-transform:uppercase}.up::placeholder{text-transform:none}
 .cadsep{grid-column:span 2;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--accent);border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
 .ck{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer}
 .picklist{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;background:var(--panel-2,#1a1a22);border:1px solid var(--line);border-radius:8px;margin-top:2px;max-height:220px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.4)}
@@ -1524,7 +1525,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="pgrid">
           <div class="pf full"><label>Razão social</label><input id="pRazao"></div>
           <div class="pf"><label>Nome fantasia</label><input id="pFantasia"></div>
-          <div class="pf"><label>CNPJ</label><input id="pCnpj" placeholder="(deixe vazio se não tiver)"></div>
+          <div class="pf"><label>CNPJ</label><input id="pCnpj" inputmode="numeric" placeholder="(deixe vazio se não tiver)" oninput="docMascara(this)"></div>
           <div class="pf full"><label>Endereço</label><input id="pEndereco"></div>
           <div class="pf"><label>Bairro</label><input id="pBairro"></div>
           <div class="pf"><label>CEP</label><input id="pCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value);cepAuto('p')"><div id="pCepMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
@@ -2140,18 +2141,18 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" style="max-height:72vh;overflow:auto">
     <div id="caOpInfo" class="muted" style="font-size:12px;margin-bottom:10px"></div>
     <div class="cadgrid">
-      <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome"></div>
-      <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant"></div>
-      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1" onblur="caCheckDoc()"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div><div id="caDupMsg" style="font-size:12px;margin-top:5px"></div></div>
+      <div class="field" style="grid-column:span 2"><label>Nome / Razão social</label><input id="caNome" class="up"></div>
+      <div class="field" style="grid-column:span 2"><label>Nome fantasia</label><input id="caFant" class="up"></div>
+      <div class="field"><label>CPF / CNPJ</label><div style="display:flex;gap:6px"><input id="caDoc" style="flex:1" inputmode="numeric" placeholder="000.000.000-00 ou 00.000.000/0000-00" oninput="docMascara(this)" onblur="caCheckDoc()"><button class="mini" type="button" onclick="caBuscarCnpj()" title="Preencher pela Receita (CNPJ)">Receita</button></div><div id="caCnpjMsg" class="muted" style="font-size:11px;margin-top:3px"></div><div id="caDupMsg" style="font-size:12px;margin-top:5px"></div></div>
       <div class="field"><label>Tipo de pessoa</label><select id="caPF" onchange="caPFToggle()"><option value="false">Jurídica (PJ)</option><option value="true">Física (PF)</option></select></div>
       <div class="field"><label>E-mail</label><input id="caEmail"></div>
       <div class="field"><label>Telefone</label><input id="caTel" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
       <div class="field"><label>Celular</label><input id="caCel" inputmode="numeric" placeholder="(00) 00000-0000" oninput="this.value=foneFmt(this.value)"></div>
-      <div class="field"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
-      <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
+      <div class="field"><label>Sócio / responsável</label><input id="caSocio" class="up" placeholder="nome do sócio ou responsável"></div>
+      <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco" class="up"></div>
       <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value);cepAuto('ca')"><div id="caCepMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
-      <div class="field"><label>Cidade</label><input id="caCidade"></div>
-      <div class="field"><label>UF</label><input id="caUf" maxlength="2" style="text-transform:uppercase"></div>
+      <div class="field"><label>Cidade</label><input id="caCidade" class="up"></div>
+      <div class="field"><label>UF</label><input id="caUf" class="up" maxlength="2"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
@@ -2188,7 +2189,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Prazo mínimo (dias)</label><input id="caPrazoMin" type="number" step="1"></div>
       <div class="field"><label>Prazo máximo (dias)</label><input id="caPrazoMax" type="number" step="1"></div>
       <div class="cadsep" style="grid-column:span 2">Dados bancários / PIX <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">(para o pagamento ao cedente)</span></div>
-      <div class="field"><label>Banco</label><input id="caBanco" placeholder="nome ou número do banco"></div>
+      <div class="field"><label>Banco</label><input id="caBanco" class="up" placeholder="nome ou número do banco"></div>
       <div class="field"><label>Chave PIX</label><input id="caPix" placeholder="CPF/CNPJ, e-mail, telefone ou aleatória"></div>
       <div class="field"><label>Agência</label><input id="caAgencia"></div>
       <div class="field"><label>Conta</label><input id="caConta"></div>
@@ -2196,11 +2197,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div id="caPFBox" style="display:none;grid-column:span 2">
         <div class="cadsep">Dados de pessoa física <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">(opcionais, usados na qualificação do contrato de fomento quando esta pessoa for responsável financeiro ou fiador de um cedente)</span></div>
         <div class="cadgrid" style="padding:0">
-          <div class="field"><label>Nacionalidade</label><input id="caNacionalidade" placeholder="ex.: brasileiro(a)"></div>
-          <div class="field"><label>Estado civil</label><input id="caEstadoCivil" placeholder="ex.: casado(a)"></div>
-          <div class="field"><label>Profissão</label><input id="caProfissao"></div>
-          <div class="field"><label>Naturalidade</label><input id="caNaturalidade" placeholder="cidade / UF de nascimento"></div>
-          <div class="field"><label>RG</label><input id="caRg" placeholder="nº e órgão emissor"></div>
+          <div class="field"><label>Nacionalidade</label><input id="caNacionalidade" class="up" placeholder="ex.: brasileiro(a)"></div>
+          <div class="field"><label>Estado civil</label><input id="caEstadoCivil" class="up" placeholder="ex.: casado(a)"></div>
+          <div class="field"><label>Profissão</label><input id="caProfissao" class="up"></div>
+          <div class="field"><label>Naturalidade</label><input id="caNaturalidade" class="up" placeholder="cidade / UF de nascimento"></div>
+          <div class="field"><label>RG</label><input id="caRg" class="up" placeholder="nº e órgão emissor"></div>
           <div class="field"><label>Data de nascimento</label><input id="caNascimento" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" oninput="this.value=dataBrFmt(this.value)"></div>
         </div>
       </div>
@@ -5133,6 +5134,18 @@ function foneFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,11);if(!x)retu
   if(r.length<=4)return dd+r;
   if(r.length<=8)return dd+r.slice(0,r.length-4)+'-'+r.slice(-4);
   return dd+r.slice(0,5)+'-'+r.slice(5);}
+// ---- CPF XXX.XXX.XXX-XX / CNPJ XX.XXX.XXX/XXXX-XX (só visual; o banco guarda só os dígitos) ----
+function docInputFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,14);if(!x)return '';
+  if(x.length<=11){if(x.length<=3)return x;if(x.length<=6)return x.slice(0,3)+'.'+x.slice(3);if(x.length<=9)return x.slice(0,3)+'.'+x.slice(3,6)+'.'+x.slice(6);return x.slice(0,3)+'.'+x.slice(3,6)+'.'+x.slice(6,9)+'-'+x.slice(9);}
+  return x.slice(0,2)+'.'+x.slice(2,5)+'.'+x.slice(5,8)+'/'+x.slice(8,12)+'-'+x.slice(12);}
+function docMascara(el){var a=el.value,pos=el.selectionStart,dAntes=a.slice(0,pos).replace(/\D/g,'').length;
+  if(/[^\d.\-\/\s]/.test(a))return; // texto livre (ex.: "isento"): não mexe
+  var n=docInputFmt(a);if(n===a)return;el.value=n;
+  var i=0,c=0;while(i<n.length&&c<dAntes){if(/\d/.test(n[i]))c++;i++;}try{el.setSelectionRange(i,i);}catch(e){}}
+// ---- textos de cadastro em MAIÚSCULAS (inputs class="up"; e-mail, PIX e observações ficam como digitados) ----
+document.addEventListener('input',function(e){var el=e.target;if(!el||!el.classList||!el.classList.contains('up'))return;
+  var v=el.value,u=v.toLocaleUpperCase('pt-BR');if(u===v)return;var a=el.selectionStart,b=el.selectionEnd;el.value=u;try{el.setSelectionRange(a,b);}catch(x){}},true);
+function upVal(id){var el=document.getElementById(id);return String(el&&el.value||'').toLocaleUpperCase('pt-BR');}
 // ---- máscara de CEP: XX.XXX-XXX (só visual; guarda/envia 8 dígitos) ----
 function cepFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,8);if(!x)return '';
   if(x.length<=2)return x;
@@ -5221,7 +5234,7 @@ function cadEditar(id){
     document.getElementById('caTitle').textContent='Alterar cadastro';
     document.getElementById('caSub').textContent=p.nome;
     document.getElementById('caOpInfo').innerHTML='Borderôs como cedente: <b>'+(o.borderos_cedente||0)+'</b> · Títulos como sacado: <b>'+(o.titulos_sacado||0)+'</b> · Último desconto: <b>'+(o.ultimo_desconto?fmtD(o.ultimo_desconto):'—')+'</b> · Em aberto (cedente): <b>R$ '+fmtM(o.em_aberto_cedente)+'</b> · '+(p.ativo?'ATIVO':'INATIVO');
-    cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
+    cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',docInputFmt(p.cpf_cnpj)||p.cpf_cnpj);
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
     cadSet('caNacionalidade',p.nacionalidade);cadSet('caEstadoCivil',p.estado_civil);cadSet('caProfissao',p.profissao);cadSet('caNaturalidade',p.naturalidade);cadSet('caRg',p.rg);cadSet('caNascimento',isoParaBr(p.dt_nascimento));caPFToggle();
     cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caSocio',p.socio_responsavel);cadSet('caEndereco',p.endereco);
@@ -5348,7 +5361,7 @@ function cadNum(id){var v=document.getElementById(id).value;return v===''?null:+
 function caPFToggle(){var box=document.getElementById('caPFBox');if(box)box.style.display=document.getElementById('caPF').value==='true'?'':'none';}
 function cadSalvar(){
   var body={nome:document.getElementById('caNome').value,nome_fantasia:document.getElementById('caFant').value,
-    cpf_cnpj:document.getElementById('caDoc').value,pessoa_fisica:document.getElementById('caPF').value==='true',
+    cpf_cnpj:(function(v){return /[^\d.\-\/\s]/.test(v)?v:v.replace(/\D/g,'');})(document.getElementById('caDoc').value||''),pessoa_fisica:document.getElementById('caPF').value==='true',
     email:document.getElementById('caEmail').value,telefone:document.getElementById('caTel').value,celular:document.getElementById('caCel').value,
     socio_responsavel:document.getElementById('caSocio').value,
     resp_financeiro_id:cadNum('caRespId'),fiador_id:cadNum('caFiadorId'),
@@ -5723,7 +5736,7 @@ async function nbImportFiles(files){
     try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
       if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
         nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);nbAvisaDocsCedente(ced);
-      }else erros.push('Cedente do arquivo (CNPJ '+ctx.cedDoc+') não está cadastrado — selecione ou cadastre.');
+      }else erros.push('Cedente do arquivo (CNPJ '+fmtDoc(ctx.cedDoc)+') não está cadastrado — selecione ou cadastre.');
     }catch(e){}
   }
   nbRecalc();
