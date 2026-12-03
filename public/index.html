@@ -1399,10 +1399,18 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div id="blCepTodosTxt">—</div>
           <button class="cvbtn2" id="blCepTodosBtn" onclick="blCepLote('todos')" style="border-color:#8bd0e0;color:#8bd0e0">Preencher CEP de TODOS os sacados (Receita)</button>
         </div>
-        <div class="blbar"><div id="blRemResumo">—</div><button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
-        <h3 style="font-size:14px;margin:0 0 8px">Novos títulos a registrar</h3>
+        <div class="blbar"><div id="blRemResumo">—</div>
+          <button class="cvbtn2" id="blRemRetirarBtn" onclick="blRemRetirar()" style="border-color:#a44;color:#e8a0a0;display:none">Retirar do envio (0)</button>
+          <button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
+        <h3 style="font-size:14px;margin:0 0 8px">Novos títulos a registrar <span class="muted" style="font-size:12px;font-weight:400">— marque para retirar do envio; marcar o borderô marca todos os títulos dele</span></h3>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
-          <table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th></tr></thead><tbody id="blRemRows"><tr><td colspan="6" class="muted" style="padding:16px">Carregando…</td></tr></tbody></table>
+          <table><thead><tr><th style="width:28px"><input type="checkbox" id="blRemAll" onchange="blRemMarcarTodos(this.checked)"></th><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th></tr></thead><tbody id="blRemRows"><tr><td colspan="7" class="muted" style="padding:16px">Carregando…</td></tr></tbody></table>
+        </div>
+        <div id="blRetiradosWrap" style="display:none">
+          <h3 style="font-size:14px;margin:0 0 8px">Retirados do envio <span class="muted" id="blRetiradosCnt"></span> <span class="muted" style="font-size:12px;font-weight:400">— continuam emitidos; não vão na remessa até devolver</span></h3>
+          <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
+            <table><thead><tr><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th><th></th></tr></thead><tbody id="blRetiradosRows"></tbody></table>
+          </div>
         </div>
         <div id="blInstrWrap" style="display:none">
           <h3 style="font-size:14px;margin:0 0 8px">Instruções ao banco <span class="muted" id="blInstrCnt"></span> <button class="avlink" onclick="blInstrMarcar(true)">marcar todas</button> · <button class="avlink" onclick="blInstrMarcar(false)">nenhuma</button></h3>
@@ -4502,29 +4510,88 @@ function openBoletos(modo){
 }
 // ---- Remessa CNAB ----
 function blRemPrevia(){
-  var tb=document.getElementById('blRemRows');tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:16px">Carregando…</td></tr>';
+  var tb=document.getElementById('blRemRows');tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Carregando…</td></tr>';
   fetch('/api/cobranca/boletos/remessa/previa').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='';return;}
-    BL.rem=d.titulos||[];
-    if(!BL.rem.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:16px">Nenhum boleto emitido pendente de remessa.</td></tr>';}
-    else{tb.innerHTML=BL.rem.map(function(t){
-      return '<tr><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
-        '<td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';
-    }).join('');}
-    var sc=(d.sem_cep||[]);
+    BL.rem=d.titulos||[];BL.remSemCep=d.sem_cep||[];BL.retirados=d.retirados||[];BL.remSel={};
     blCepPendentes();
     // instruções pendentes (baixa, prorrogação, abatimento, protesto...)
     BL.instr=d.instrucoes||[];BL.instrSel={};BL.instr.forEach(function(i){BL.instrSel[i.id]=true;});
     blInstrRender();
     var nInstr=BL.instr.length;
-    var aviso=sc.length?' &nbsp;·&nbsp; <span style="color:#e8a047">⚠ '+sc.length+' sem CEP (não entram na remessa)</span>':'';
+    var aviso=BL.remSemCep.length?' &nbsp;·&nbsp; <span style="color:#e8a047">⚠ '+BL.remSemCep.length+' sem CEP (não entram na remessa)</span>':'';
     var avInstr=nInstr?' &nbsp;·&nbsp; <b style="color:#8bd0e0">'+nInstr+'</b> instrução(ões) ao banco':'';
-    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) novo(s) · R$ '+blMoeda(d.total)+avInstr+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
-    var tbl=document.getElementById('blRemRows');
-    if(sc.length){
-      tbl.innerHTML+='<tr class="grp"><td colspan="6"><b style="color:#e8a047">Sem CEP — preencha no cadastro do sacado (botão Receita) para enviar ao banco</b></td></tr>'+
-        sc.map(function(t){return '<tr style="opacity:.7"><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';}).join('');
-    }
+    var avRet=BL.retirados.length?' &nbsp;·&nbsp; <span style="color:#e8a0a0">'+BL.retirados.length+' retirado(s) do envio</span>':'';
+    document.getElementById('blRemResumo').innerHTML='<b>'+BL.rem.length+'</b> boleto(s) novo(s) · R$ '+blMoeda(d.total)+avInstr+avRet+' &nbsp;·&nbsp; <span class="muted">próxima remessa nº '+d.proxima_sequencia+'</span>'+aviso;
+    blRemRender();blRetiradosRender();
+    var a=document.getElementById('blRemAll');if(a)a.checked=false;
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+// agrupa a prévia da remessa por borderô (para marcar o borderô inteiro)
+function blRemGrupos(){
+  var g=[],idx={};
+  (BL.rem||[]).forEach(function(t){var k=(t.bordero_numero!=null?('n'+t.bordero_numero):('i'+t.id));if(idx[k]==null){idx[k]=g.length;g.push({numero:t.bordero_numero,titulos:[]});}g[idx[k]].titulos.push(t);});
+  return g;
+}
+function blRemRender(){
+  var tb=document.getElementById('blRemRows');var grupos=blRemGrupos();
+  if(!grupos.length&&!(BL.remSemCep&&BL.remSemCep.length)){
+    tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Nenhum boleto emitido pendente de remessa.</td></tr>';blRemSelResumo();return;
+  }
+  tb.innerHTML=grupos.map(function(gr,gi){
+    var totG=gr.titulos.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
+    var allck=gr.titulos.every(function(t){return BL.remSel[t.id];});
+    var head='<tr class="grp"><td><input type="checkbox" class="blremgrp" data-g="'+gi+'" '+(allck?'checked':'')+' onchange="blRemMarcarGrupo('+gi+',this.checked)"></td>'+
+      '<td colspan="6"><b>Borderô '+esc(gr.numero||'—')+'</b> <span class="muted">· '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
+    var rows=gr.titulos.map(function(t){
+      return '<tr><td style="padding-left:24px"><input type="checkbox" class="blremck" data-g="'+gi+'" value="'+t.id+'" '+(BL.remSel[t.id]?'checked':'')+' onchange="blRemToggle('+t.id+','+gi+',this.checked)"></td>'+
+        '<td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
+        '<td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';
+    }).join('');
+    return head+rows;
+  }).join('');
+  if(BL.remSemCep&&BL.remSemCep.length){
+    tb.innerHTML+='<tr class="grp"><td colspan="7"><b style="color:#e8a047">Sem CEP — preencha no cadastro do sacado (botão Receita) para enviar ao banco</b></td></tr>'+
+      BL.remSemCep.map(function(t){return '<tr style="opacity:.7"><td></td><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td></tr>';}).join('');
+  }
+  blRemSelResumo();
+}
+function blRemSelecionados(){return Object.keys(BL.remSel||{}).filter(function(k){return BL.remSel[k];}).map(Number);}
+function blRemSelResumo(){var n=blRemSelecionados().length;var b=document.getElementById('blRemRetirarBtn');if(b){b.style.display=n?'':'none';b.textContent='Retirar do envio ('+n+')';}}
+function blRemToggle(id,gi,v){BL.remSel[id]=v;blRemSyncGrupo(gi);blRemSelResumo();}
+function blRemMarcarGrupo(gi,v){document.querySelectorAll('#blRemRows .blremck[data-g="'+gi+'"]').forEach(function(c){c.checked=v;BL.remSel[+c.value]=v;});blRemSelResumo();}
+function blRemMarcarTodos(v){(BL.rem||[]).forEach(function(t){BL.remSel[t.id]=v;});blRemRender();var a=document.getElementById('blRemAll');if(a)a.checked=v;}
+function blRemSyncGrupo(gi){
+  var all=document.querySelectorAll('#blRemRows .blremck[data-g="'+gi+'"]');
+  var chk=document.querySelectorAll('#blRemRows .blremck[data-g="'+gi+'"]:checked');
+  var grp=document.querySelector('#blRemRows .blremgrp[data-g="'+gi+'"]');
+  if(grp){grp.checked=(chk.length===all.length&&all.length>0);grp.indeterminate=(chk.length>0&&chk.length<all.length);}
+}
+function blRemRetirar(){
+  var ids=blRemSelecionados();if(!ids.length){toast('Marque ao menos um boleto');return;}
+  confirmaAcao({titulo:'Retirar do envio',rotulo:'Retirar do envio',
+    msg:ids.length+' boleto(s) serão retirados da remessa e NÃO serão enviados ao banco.\n\nEles continuam emitidos; depois você pode devolvê-los pela lista "Retirados do envio".',
+    onOk:function(){
+      apiPatch('/api/cobranca/boletos/remessa/retirar',{titulo_ids:ids},'POST').then(function(r){
+        if(r.error){toast('Erro: '+r.error);return;}
+        toast(r.retirados+' boleto(s) retirado(s) do envio.');blRemPrevia();
+      }).catch(function(e){toast('Falha: '+e.message);});
+    }});
+}
+function blRetiradosRender(){
+  var wrap=document.getElementById('blRetiradosWrap');var tb=document.getElementById('blRetiradosRows');var list=BL.retirados||[];
+  if(!list.length){wrap.style.display='none';tb.innerHTML='';return;}
+  wrap.style.display='';document.getElementById('blRetiradosCnt').textContent='('+list.length+')';
+  tb.innerHTML=list.map(function(t){
+    return '<tr><td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
+      '<td>'+esc(t.nosso_numero)+'</td><td>'+blData(t.dt_vencimento)+'</td><td style="text-align:right">R$ '+blMoeda(t.valor_boleto)+'</td>'+
+      '<td style="text-align:right"><button class="mini" onclick="blRemRetomar('+t.id+')">Devolver ao envio</button></td></tr>';
+  }).join('');
+}
+function blRemRetomar(id){
+  apiPatch('/api/cobranca/boletos/remessa/retomar',{titulo_ids:[id]},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    toast('Boleto devolvido à remessa.');blRemPrevia();
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function blCepPendentes(){
@@ -4826,10 +4893,14 @@ function blEmitir(){
   }).catch(function(e){if(btn){btn.disabled=false;btn.textContent='Emitir boletos selecionados';}toast('Falha: '+e.message);});
 }
 function blDispensar(id){
-  apiPatch('/api/cobranca/boletos/dispensar',{titulo_ids:[id]},'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}
-    toast('Título retirado da lista. Para trazer de volta, use o filtro "Dispensados" e clique em Estornar.');blBuscar();
-  }).catch(function(e){toast('Falha: '+e.message);});
+  confirmaAcao({titulo:'Não emitir boleto',rotulo:'Não emitir',
+    msg:'Marcar este título como "não emitir pelo sistema"?\n\nEle sai da lista de emissão. Para trazer de volta, use o filtro "Dispensados" e clique em Estornar.',
+    onOk:function(){
+      apiPatch('/api/cobranca/boletos/dispensar',{titulo_ids:[id]},'POST').then(function(r){
+        if(r.error){toast('Erro: '+r.error);return;}
+        toast('Título retirado da lista. Para trazer de volta, use o filtro "Dispensados" e clique em Estornar.');blBuscar();
+      }).catch(function(e){toast('Falha: '+e.message);});
+    }});
 }
 function blEstornarDispensa(id){
   apiPatch('/api/cobranca/boletos/estornar-dispensa',{titulo_ids:[id]},'POST').then(function(r){

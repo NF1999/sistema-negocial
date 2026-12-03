@@ -237,6 +237,20 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''
           and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1
+          and coalesce(t.remessa_dispensada,false)=false
+        order by b.numero nulls last, b.id, t.dt_vencimento, t.id
+        limit 2000`, [cfg.banco])).rows;
+    // boletos retirados do envio (não vão na remessa até o Retomar)
+    const retirados = (await query(
+      `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
+              coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
+              s.nome as sacado, b.numero as bordero_numero
+         from titulo t join bordero b on b.id=t.bordero_id
+         left join pessoa s on s.id=t.sacado_id
+        where t.tipo_doc_id=2 and t.situacao in ('N','P')
+          and t.nosso_numero is not null and t.nosso_numero<>''
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false
+          and coalesce(t.remessa_dispensada,false)=true
         order by b.numero nulls last, b.id, t.dt_vencimento, t.id
         limit 2000`, [cfg.banco])).rows;
     // o Bradesco rejeita registro sem CEP válido do pagador -> separa os pendentes
@@ -255,7 +269,34 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
          left join pessoa s on s.id=t.sacado_id
         where i.status='P' and t.banco_id=$1
         order by i.id limit 2000`, [cfg.banco])).rows;
-    res.json({ titulos: prontos, sem_cep: semCep, total, instrucoes, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
+    res.json({ titulos: prontos, sem_cep: semCep, total, instrucoes, retirados, proxima_sequencia: Number(cfg.remessa_seq) + 1 });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/remessa/retirar { titulo_ids } -> tira o(s) boleto(s) da lista de remessa
+// (não envia ao banco), sem anular. Só boletos emitidos ainda não enviados em remessa.
+router.post('/boletos/remessa/retirar', exigeLogin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um boleto' });
+    const r = await query(
+      `update titulo set remessa_dispensada=true, remessa_dispensada_em=now()
+         where id = any($1::bigint[]) and nosso_numero is not null and nosso_numero <> ''
+           and coalesce(cobranca_remessa,false)=false
+         returning id`, [ids]);
+    res.json({ ok: true, retirados: r.rows.length });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /boletos/remessa/retomar { titulo_ids } -> devolve o(s) boleto(s) à lista de remessa
+router.post('/boletos/remessa/retomar', exigeLogin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um boleto' });
+    const r = await query(
+      `update titulo set remessa_dispensada=false, remessa_dispensada_em=null
+         where id = any($1::bigint[]) returning id`, [ids]);
+    res.json({ ok: true, retomados: r.rows.length });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
@@ -279,7 +320,8 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
          left join pessoa s on s.id=t.sacado_id
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''
-          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1${filtroIds}
+          and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1
+          and coalesce(t.remessa_dispensada,false)=false${filtroIds}
         order by b.numero nulls last, b.id, t.dt_vencimento, t.id`, params)).rows;
     // só entram na remessa os títulos com CEP válido do pagador (exigência do banco)
     const rows = todos.filter(t => cepDoSacado(t));
