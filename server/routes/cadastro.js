@@ -89,7 +89,11 @@ router.get('/pessoas/:id', async (req, res) => {
               (select count(*) from titulo t where t.sacado_id=$1) as titulos_sacado,
               (select max(b.dt_movimentacao) from bordero b where b.cedente_id=$1) as ultimo_desconto,
               (select coalesce(sum(t.valor_titulo),0) from bordero b join titulo t on t.bordero_id=b.id
-                 where b.cedente_id=$1 and t.situacao in ('N','P')) as em_aberto_cedente`, [id])).rows[0];
+                 where b.cedente_id=$1 and t.situacao in ('N','P')) as em_aberto_cedente,
+              (select coalesce(sum(t.valor_titulo),0) from bordero b join titulo t on t.bordero_id=b.id join empresa e on e.id=b.empresa_id
+                 where b.cedente_id=$1 and t.situacao in ('N','P') and e.oficial) as em_aberto_negocial,
+              (select coalesce(sum(t.valor_titulo),0) from bordero b join titulo t on t.bordero_id=b.id join empresa e on e.id=b.empresa_id
+                 where b.cedente_id=$1 and t.situacao in ('N','P') and not e.oficial) as em_aberto_nf`, [id])).rows[0];
     // acesso ao portal do cedente
     const u = (await query(
       `select login, ativo, trocar_senha, ultimo_acesso from usuario where cedente_id=$1 and nivel='cedente'`, [id])).rows[0];
