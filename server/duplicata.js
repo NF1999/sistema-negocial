@@ -16,10 +16,67 @@ function dmInferIso(dm, emiYear) {
   return (m[3] || String(emiYear || new Date().getFullYear())) + '-' + m[2] + '-' + m[1];
 }
 
+// DANFE: o emitente sai da chave de acesso (44 dígitos: posições 7-20 = CNPJ, 26-34 = nº da NF),
+// o sacado é o bloco DESTINATÁRIO/REMETENTE e as duplicatas vêm do quadro FATURA/DUPLICATA.
+const DOC_RE = /(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/;
+function parseDanfe(t) {
+  if (!/DANFE/i.test(t) && !/NOTA FISCAL ELETR/i.test(t)) return null;
+  const km = t.match(/(?:\d{4}[ .]?){10}\d{4}/g) || [];
+  const chave = km.map(onlyDigits).find(d => d.length === 44 && /^\d{2}\d{4}\d{14}55/.test(d)) ||
+                km.map(onlyDigits).find(d => d.length === 44);
+  if (!chave) return null;
+  const out = { formato: 'danfe', cedente_doc: chave.slice(6, 20), sacado_doc: null, sacado_nome: '', titulos: [] };
+  const nNF = String(parseInt(chave.slice(25, 34), 10) || '');
+
+  // destinatário: do cabeçalho DESTINATÁRIO até o quadro seguinte
+  const di = t.search(/DESTINAT[ÁA]RIO\s*\/\s*REMETENTE/i);
+  if (di >= 0) {
+    let fim = t.slice(di).search(/FATURA|C[ÁA]LCULO DO IMPOSTO/i);
+    const bloco = t.slice(di, fim > 0 ? di + fim : di + 1500);
+    const linhas = bloco.split('\n').map(l => l.trim()).filter(Boolean);
+    for (let i = 0; i < linhas.length; i++) {
+      const m = linhas[i].match(DOC_RE); if (!m) continue;
+      const doc = onlyDigits(m[1]); if (doc === out.cedente_doc) continue;
+      out.sacado_doc = doc;
+      let nome = linhas[i].slice(0, m.index).trim();
+      if (!nome || /NOME|RAZ[ÃA]O|CNPJ/i.test(nome)) nome = '';
+      out.sacado_nome = nome;
+      break;
+    }
+  }
+  if (!out.sacado_nome) { // canhoto: "Destinatário: NOME ENDEREÇO..."
+    const cm = t.match(/Destinat[áa]rio:\s*\n?\s*([^\n]+)/i);
+    if (cm) out.sacado_nome = cm[1].replace(/\s+(AVENIDA|AV\.?|RUA|R\.|ESTRADA|ROD(OVIA)?\.?|PRA[ÇC]A|TRAVESSA|ALAMEDA|LOTEAMENTO)\s.*$/i, '').trim();
+  }
+  if (!out.sacado_doc) { const outros = allCnpjs(t).filter(c => c !== out.cedente_doc); out.sacado_doc = outros[0] || null; }
+
+  // duplicatas: "<nº><dd/mm/aaaa>[R$] <valor>" repetido (o pdf-parse cola os campos)
+  const fi = t.search(/FATURA/i);
+  if (fi >= 0) {
+    let fim = t.slice(fi).search(/C[ÁA]LCULO DO IMPOSTO/i);
+    const bloco = t.slice(fi, fim > 0 ? fi + fim : fi + 1500).replace(/FATURA\s*\/?\s*DUPLICATAS?/ig, ' ')
+      .replace(/N[ÚU]MERO|VENCIMENTO|VALOR|VENC\.?|N[ºo°]\.?/ig, ' ');
+    const re = /([0-9A-Za-z\-\/]*?)\s*(\d{2}\/\d{2}\/\d{4})\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/g; let m;
+    while ((m = re.exec(bloco))) {
+      const nDup = m[1].replace(/^[-\/]+|[-\/]+$/g, '');
+      out.titulos.push({ numero: nDup ? (nNF ? nNF + '-' + nDup : nDup) : nNF, valor: parseNum(m[3]), venc: dmy2iso(m[2]) });
+    }
+  }
+  if (!out.titulos.length) { // à vista / sem quadro de fatura: um título com o total da nota
+    const vt = t.match(/VALOR TOTAL DA NOTA[\s\S]{0,200}?(\d{1,3}(?:\.\d{3})*,\d{2})\s*(?:\n|$)/i);
+    out.titulos.push({ numero: nNF, valor: vt ? parseNum(vt[1]) : 0, venc: '' });
+  }
+  return out;
+}
+
 function parseDuplicataText(raw) {
   const t = String(raw || '').replace(/\r/g, '');
   const cnpjs = allCnpjs(t);
   const out = { formato: 'generico', cedente_doc: null, sacado_doc: null, sacado_nome: '', titulos: [] };
+
+  // ---- DANFE (PDF de NF-e): emitente = cedente, destinatário = sacado, FATURA/DUPLICATA = títulos ----
+  const danfe = parseDanfe(t);
+  if (danfe) return danfe;
 
   // ---- Formato duplicata clássica (ex.: Maciez) ----
   if (/N[ºo]\s*DE\s*ORDEM/i.test(t) && /RECONHE[ÇC]/i.test(t)) {
