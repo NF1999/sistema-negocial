@@ -617,6 +617,17 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
     const cMap = {};
     contatos.forEach(c => { cMap[c.alvo_id] = { ultimo: c.ultimo, canais: c.canais }; });
 
+    // última cobrança de cada título (log de envios): data + canal
+    const tMap = {};
+    if (rows.length) {
+      const ult = (await query(
+        `select distinct on (tid) tid, dt_envio as ultimo, canal, criado_por
+           from (select unnest(titulo_ids) as tid, dt_envio, canal, criado_por
+                   from cobranca_envio where titulo_ids && $1::bigint[]) x
+          where tid = any($1::bigint[])
+          order by tid, dt_envio desc`, [rows.map(r => r.id)])).rows;
+      ult.forEach(u => { tMap[u.tid] = { ultimo: u.ultimo, canal: u.canal, por: u.criado_por }; });
+    }
     const grupos = {};
     for (const t of rows) {
       const k = (alvo === 'cedente' ? t.cedente_id : t.sacado_id) || 0;
@@ -635,7 +646,8 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
         id: t.id, numero_doc: t.numero_doc, tipo_doc: t.tipo_doc, tipo_doc_id: t.tipo_doc_id,
         dt_vencimento: t.dt_vencimento, dias_atraso: t.dias_atraso, valor_titulo: saldo,
         sit_cobranca: t.sit_cobranca, cedente: t.cedente, cedente_doc: t.cedente_doc, sacado: t.sacado,
-        bordero_numero: t.bordero_numero, empresa: t.empresa_nome
+        bordero_numero: t.bordero_numero, empresa: t.empresa_nome,
+        ultima_cobranca: tMap[t.id] || null
       });
     }
     const sacados = Object.values(grupos).sort((a, b) => b.total - a.total);
