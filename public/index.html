@@ -4040,16 +4040,21 @@ function borderoPDF(id){
     var empRef=function(e){return isNF?'NF':esc(e||'');};  // no PDF da NF, origem sempre aparece como NF
     // logo estilizado (monograma NF) antes do nome, na cor do nome
     var logo='<svg viewBox="0 0 32 32" width="30" height="30" style="vertical-align:middle;margin-right:12px"><g fill="none" stroke="'+corNome+'" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>';
-    var recTotal=0,recJ=0,recD=0,recT=0,recDet=false;rec.forEach(function(x){recTotal+=Number(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)||0;
-      if(x.rec_juros!=null){recDet=true;var j=Number(x.rec_juros)||0;if(j<0)recD+=-j;else recJ+=j;recT+=Number(x.rec_tarifa)||0;}});
+    // recompra por título: valor recomprado + juros (ou − deságio) + tarifa; borderô antigo sem detalhe reparte os encargos pelo valor
     var recJuros=Number(b.valor_recompra_juros)||0;
+    var recTotal=0,recJ=0,recD=0,recT=0,recDet=false,recSemDet=0;
+    rec.forEach(function(x){x._v=Number(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)||0;recTotal+=x._v;if(x.rec_juros==null)recSemDet+=x._v;});
+    rec.forEach(function(x){
+      if(x.rec_juros!=null){recDet=true;x._j=Number(x.rec_juros)||0;x._t=Number(x.rec_tarifa)||0;}
+      else{x._j=recSemDet>0?Math.round(recJuros*x._v/recSemDet*100)/100:0;x._t=0;}
+      if(x._j<0)recD+=-x._j;else recJ+=x._j;recT+=x._t;x._tot=Math.round((x._v+x._j+x._t)*100)/100;});
     var recComJuros=Number(b.valor_recompra)||(recTotal+recJuros);
     var pendNet=Number(b.valor_pendencias)||0;
     var liquidoOper=Number(b.valor_liquido)||0;
     var aPagar=Math.round((liquidoOper-recComJuros-pendNet)*100)/100;
     var pix=(!isNF && b.oficial)?('PIX (CNPJ): '+(b.cnpj||'')):'';  // NF não leva PIX/CNPJ da Negocial
     var titRows=ts.map(function(t){return '<tr><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="c">'+dt(t.dt_vencimento)+'</td><td class="r">'+(t.qtd_dias!=null?t.qtd_dias:'—')+'</td><td class="r">'+m(t.valor_titulo)+'</td><td class="r">'+m(t.valor_liquido)+'</td></tr>';}).join('');
-    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+((+x.dias_atraso||0)>0?(x.dias_atraso+'d atraso'):((+x.dias_atraso||0)===0?'no dia':('antecipado '+(-x.dias_atraso)+'d')))+'</td><td class="r">'+m(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)+'</td></tr>';}).join('');
+    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'<br><span style="font-size:10px;color:#666">'+((+x.dias_atraso||0)>0?(x.dias_atraso+'d atraso'):((+x.dias_atraso||0)===0?'no dia':('antecipado '+(-x.dias_atraso)+'d')))+'</span></td><td class="r">'+m(x._v)+'</td><td class="r">'+(x._j<0?'-':'')+m(Math.abs(x._j)+x._t)+'</td><td class="r"><b>'+m(x._tot)+'</b></td></tr>';}).join('');
     var penRows=pen.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
     var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
@@ -4098,10 +4103,9 @@ function borderoPDF(id){
         '<tbody>'+(titRows||'<tr><td colspan="7" style="text-align:center;color:#999">sem títulos</td></tr>')+'</tbody>'+
         '<tfoot><tr><td colspan="5">Totais</td><td class="r">'+m(b.valor_titulos)+'</td><td class="r">'+m(b.valor_liquido)+'</td></tr></tfoot></table>'+
       '<div class="cols"><div class="left">'+
-        (rec.length?('<h3>Recompra</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Prazo</th><th class="r">Valor</th></tr></thead><tbody>'+recRows+'</tbody>'+
-          '<tfoot><tr><td colspan="5">Subtotal recompra</td><td class="r">'+m(recTotal)+'</td></tr>'+
-          (recDet?((recJ?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJ)+'</td></tr>':'')+(recD?'<tr><td colspan="5">(−) Deságio por antecipação (devolvido ao cedente)</td><td class="r">-'+m(recD)+'</td></tr>':'')+(recT?'<tr><td colspan="5">Tarifas</td><td class="r">'+m(recT)+'</td></tr>':''))
-            :(recJuros?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJuros)+'</td></tr>':''))+'</tfoot></table>'):'')+
+        (rec.length?('<h3>Recompra</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Recomprado</th><th class="r">'+(recD?'Juros / deságio':'Juros')+'</th><th class="r">Total</th></tr></thead><tbody>'+recRows+'</tbody>'+
+          '<tfoot>'+(recJ?'<tr><td colspan="6">Juros de atualização</td><td class="r">'+m(recJ)+'</td></tr>':'')+(recD?'<tr><td colspan="6">(−) Deságio por antecipação (devolvido ao cedente)</td><td class="r">-'+m(recD)+'</td></tr>':'')+(recT?'<tr><td colspan="6">Tarifas</td><td class="r">'+m(recT)+'</td></tr>':'')+
+          '<tr><td colspan="6">Total da recompra</td><td class="r">'+m(recComJuros)+'</td></tr></tfoot></table>'):'')+
         (pen.length?('<h3>Pendências do cliente abatidas</h3><table><thead><tr><th>Empresa</th><th>Sentido</th><th>Motivo</th><th class="r">Valor</th></tr></thead><tbody>'+penRows+'</tbody></table>'):'')+
       '</div><div class="right"><div class="totbox">'+
         linhaTot('Valor dos títulos','R$ '+m(b.valor_titulos))+
