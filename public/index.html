@@ -4283,7 +4283,9 @@ function openBoletos(modo){
   if(ret){blRetHist();return;}
   if(rem){blRemPrevia();blRemHist();return;}
   var q=document.getElementById('blQual');if(q)q.value=(BL.modo==='segunda')?'0':'1';
-  if(!document.getElementById('blRows').children.length||document.getElementById('blRows').children[0].children.length===1)blBuscar();
+  // Sempre recarrega: ao alternar entre Emissão e 2ª via o filtro do modo muda,
+  // então a lista precisa ser refeita (senão a 2ª via repete a tela de Emissão).
+  blBuscar();
 }
 // ---- Remessa CNAB ----
 function blRemPrevia(){
