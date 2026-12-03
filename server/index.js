@@ -35,6 +35,13 @@ app.use('/api/credito', credito);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 
+// Bibliotecas de leitura de imagem (OCR) e de PDF servidas pelo próprio app (sem CDN externa)
+const modDir = (m) => path.dirname(require.resolve(m));
+app.use('/vendor/tesseract', express.static(modDir('tesseract.js/dist/tesseract.min.js'), { maxAge: '30d' }));
+app.use('/vendor/tesseract-core', express.static(modDir('tesseract.js-core/package.json'), { maxAge: '30d' }));
+app.use('/vendor/tessdata', express.static(path.join(modDir('@tesseract.js-data/por/package.json'), '4.0.0_best_int'), { maxAge: '30d' }));
+app.use('/vendor/pdfjs', express.static(modDir('pdfjs-dist/build/pdf.min.js'), { maxAge: '30d' }));
+
 // Front-end (protótipo aprovado → evoluindo para o sistema real)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 

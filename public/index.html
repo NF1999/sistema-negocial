@@ -659,11 +659,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </table>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center">
           <button class="mini" onclick="nbImpMsgLimpa();nbAddRow()">+ Adicionar título</button>
-          <button class="mini" onclick="document.getElementById('nbXmlFile').click()">⇪ Importar NF-e / duplicata (XML ou PDF)</button>
-          <input type="file" id="nbXmlFile" accept=".xml,.pdf,text/xml,application/xml,application/pdf" multiple style="display:none" onchange="nbImportFiles(this.files);this.value=''">
+          <button class="mini" onclick="document.getElementById('nbXmlFile').click()">⇪ Importar NF-e / duplicata (XML, PDF ou imagem)</button>
+          <input type="file" id="nbXmlFile" accept=".xml,.pdf,.jpg,.jpeg,.png,.webp,text/xml,application/xml,application/pdf,image/*" multiple style="display:none" onchange="nbImportFiles(this.files);this.value=''">
           <span class="muted" id="nbImpMsg" style="font-size:12px"></span>
         </div>
-        <div class="muted" style="font-size:11px;margin-top:4px">Importa as duplicatas da NF-e (XML) ou de PDFs de duplicata (um ou vários). Casa o cedente pelo emitente/CNPJ e cria o sacado se ainda não existir. Confira sempre os dados do PDF antes de gravar.</div>
+        <div class="muted" style="font-size:11px;margin-top:4px">Importa as duplicatas da NF-e (XML), de PDFs de duplicata/pedido e de fotos ou prints (um ou vários). Casa o cedente pelo emitente/CNPJ e cria o sacado se ainda não existir. Confira sempre os dados do PDF antes de gravar.</div>
 
         <div id="nbAviso" style="display:none;margin-top:14px;border:1px solid #e8a047;background:rgba(232,160,71,.08);border-radius:10px;padding:11px 14px;font-size:13px;color:#e8c07a"></div>
 
@@ -5446,12 +5446,55 @@ function nbParseXML(txt){
   else{out.titulos.push({numero:nNF,valor:parseFloat(nbXmlText(inf.getElementsByTagName('ICMSTot')[0]||inf,'vNF'))||0,venc:''});}
   return out;
 }
-// PDF: o servidor extrai o texto e devolve as duplicatas (POST /importar-duplicata)
+// PDF: o servidor extrai o texto e devolve as duplicatas (POST /importar-duplicata).
+// PDF sem texto (letras como imagem) e fotos/prints: lê pela imagem no navegador (OCR) e manda o texto.
 async function nbParsePDF(file){
   var r=await fetch('/api/operacoes/importar-duplicata',{method:'POST',headers:{'Content-Type':'application/pdf'},body:file});
   var d=await r.json();
+  if(!r.ok&&d.sem_texto){return nbOcrLer(file,true);}
   if(!r.ok)throw new Error(d.error||('erro '+r.status));
   return d;
+}
+async function nbParseTextoOCR(texto){
+  var r=await fetch('/api/operacoes/importar-duplicata-texto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:texto})});
+  var d=await r.json();if(!r.ok)throw new Error(d.error||('erro '+r.status));d.ocr=true;return d;
+}
+var NB_OCR=null; // worker do Tesseract (carregado na primeira imagem)
+function nbScript(src){return new Promise(function(ok,ko){if(document.querySelector('script[src="'+src+'"]'))return ok();var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=function(){ko(new Error('não carregou '+src));};document.head.appendChild(s);});}
+async function nbOcrWorker(){
+  if(NB_OCR)return NB_OCR;
+  await nbScript('/vendor/tesseract/tesseract.min.js');
+  NB_OCR=await Tesseract.createWorker('por',1,{workerPath:'/vendor/tesseract/worker.min.js',corePath:'/vendor/tesseract-core',langPath:'/vendor/tessdata',gzip:true});
+  return NB_OCR;
+}
+// desenha a imagem ampliada (~2000px de largura) e em tons de cinza: melhora muito a leitura de prints
+function nbCanvasDe(src,w,h,lim){var esc=Math.max(1,Math.min(4,2160/w));var c=document.createElement('canvas');c.width=Math.round(w*esc);c.height=Math.round(h*esc);
+  var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';
+  // amplia em etapas de 2x (interpolação melhor que um salto só)
+  var cur=src,cw=w,ch=h;while(cw*2<c.width){var t=document.createElement('canvas');t.width=cw*2;t.height=ch*2;var tg=t.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(cur,0,0,t.width,t.height);cur=t;cw=t.width;ch=t.height;}
+  g.drawImage(cur,0,0,c.width,c.height);
+  var im=g.getImageData(0,0,c.width,c.height),px=im.data;for(var i=0;i<px.length;i+=4){var y=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];if(lim)y=y<lim?0:255;px[i]=px[i+1]=px[i+2]=y;}g.putImageData(im,0,0);return c;}
+// lê o arquivo pela imagem: tenta algumas preparações (preto e branco, tons de cinza) e fica com a
+// primeira leitura em que o sistema reconhece título E sacado
+async function nbOcrLer(file,ehPdf){
+  var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo '+file.name+' pela imagem (reconhecimento de texto)… na primeira vez leva uns 20 segundos.';
+  var bases=[];
+  if(ehPdf){
+    await nbScript('/vendor/pdfjs/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.js';
+    var pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+    for(var pg=1;pg<=Math.min(pdf.numPages,3);pg++){var page=await pdf.getPage(pg);var vp0=page.getViewport({scale:1});var vp=page.getViewport({scale:Math.min(4,2160/vp0.width)});
+      var c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:g,viewport:vp}).promise;bases.push(c);}
+  }else{bases.push(await createImageBitmap(file));}
+  var w=await nbOcrWorker(),melhor=null,ultErro=null,lims=[190,0,160];
+  for(var v=0;v<lims.length;v++){
+    var txt='';
+    for(var i=0;i<bases.length;i++){var r=await w.recognize(nbCanvasDe(bases[i],bases[i].width,bases[i].height,lims[v]));txt+=r.data.text+'\n';}
+    try{var d=await nbParseTextoOCR(txt);if(d.titulos&&d.titulos.length&&(d.sacado_doc||d.sacado_nome)){if(d.sacado_doc)return d;if(!melhor)melhor=d;}}
+    catch(e){ultErro=e;}
+  }
+  if(melhor)return melhor;
+  throw ultErro||new Error('não consegui ler este arquivo pela imagem');
 }
 // aplica um resultado de parse: casa cedente, garante sacado, adiciona linhas
 async function nbApplyParsed(parsed,ctx){
@@ -5468,8 +5511,9 @@ async function nbApplyParsed(parsed,ctx){
 }
 async function nbImportFiles(files){
   if(!files||!files.length)return;
+  files=Array.prototype.slice.call(files); // o input é limpo logo depois; a FileList esvaziaria no meio da leitura
   var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
-  var ctx={totDup:0,novosSac:0,receitaSac:0,arqOk:0,cedDoc:null};var erros=[];
+  var ctx={totDup:0,novosSac:0,receitaSac:0,arqOk:0,ocr:0,cedDoc:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
   });
@@ -5477,8 +5521,11 @@ async function nbImportFiles(files){
     try{
       var parsed;
       if(ext==='pdf'||f.type==='application/pdf'){parsed=await nbParsePDF(f);}
+      else if(/^image\//.test(f.type)||/^(jpe?g|png|webp)$/.test(ext)){parsed=await nbOcrLer(f,false);}
       else{parsed=nbParseXML(await f.text());}
       await nbApplyParsed(parsed,ctx);
+      if(parsed.ocr)ctx.ocr++;
+      if(parsed.sem_vencimento)erros.push(f.name+': sem vencimento no documento — preencha o vencimento do título');
     }catch(e){erros.push((f?f.name:'arquivo')+': '+e.message);}
   }
   if(!nbCedId&&ctx.cedDoc){
@@ -5489,7 +5536,7 @@ async function nbImportFiles(files){
     }catch(e){}
   }
   nbRecalc();
-  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'');
+  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'')+(ctx.ocr?' · '+ctx.ocr+' lido(s) pela imagem: confira número, valor e vencimento':'');
   if(erros.length){msg.style.color='#e8a0a0';msg.textContent=resumo+' · '+erros.length+' aviso(s): '+erros.slice(0,2).join(' | ');}
   else{msg.style.color='';msg.textContent=resumo+'. Confira os títulos e grave.';}
   toast('Importação: '+resumo);

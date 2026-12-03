@@ -90,17 +90,12 @@ function parseDuplicataText(raw) {
     return out;
   }
 
-  // ---- Formato orçamento (ex.: Excelta/Universo) ----
-  if (/Condi[çc][ãa]o de pagamento/i.test(t) && /Tipo de pagamento/i.test(t)) {
+  // ---- Formato orçamento / pedido (ex.: Excelta/Universo) ----
+  // Funciona com o texto do PDF (pdf-parse: cabeçalho e valor em linhas separadas) e com o texto
+  // do reconhecimento de imagem (OCR: cabeçalhos numa linha, valores na linha de baixo).
+  if ((/Condi[çc][ãa]o de pagamento/i.test(t) && /Tipo de pagamento/i.test(t)) || /Peso (bruto|l[íi]quido)/i.test(t)) {
     out.formato = 'orcamento';
-    const nm = t.match(/Nome \/ Raz[ãa]o Social\s*\n?\s*(.+)/i); if (nm) out.sacado_nome = nm[1].trim();
-    const sd = t.match(/CNPJ \/ CPF\s*\n?\s*([\d.\/-]+)/i); if (sd) out.sacado_doc = onlyDigits(sd[1]);
-    const emi = t.match(/Emiss[ãa]o\s*\n?\s*\d{2}\/\d{2}\/(\d{4})/i); const emiYear = emi ? emi[1] : null;
-    const num = t.match(/N[úu]mero\s*\n?\s*(\d+)/i); const numero = num ? num[1] : '';
-    const vb = t.match(/Vencimento\s*Valor\s*Tipo de pagamento\s*\n?\s*(\d{2}\/\d{2}(?:\/\d{4})?)\s*([\d.]+,\d{2})/i);
-    if (vb) out.titulos.push({ numero, valor: parseNum(vb[2]), venc: dmInferIso(vb[1], emiYear) });
-    out.cedente_doc = cnpjs.filter(c => c !== out.sacado_doc)[0] || null;
-    return out;
+    return parseOrcamento(t, out);
   }
 
   // ---- Fallback genérico ----
@@ -110,6 +105,62 @@ function parseDuplicataText(raw) {
   const n = Math.min(datas.length, vals.length);
   for (let i = 0; i < n; i++) out.titulos.push({ numero: '', valor: parseNum(vals[i]), venc: dmy2iso(datas[i]) });
   return out;
+}
+
+function parseOrcamento(t, out) {
+  const lines = t.split('\n');
+  // nº do pedido e emissão: "8724 03/12/2026 ..." (OCR) ou "Número\n8724" / "Emissão\n03/12/2026" (PDF)
+  let numero = '', emissao = '';
+  const ln = t.match(/(?:^|\n)\s*(\d{3,})\s+(\d{2}\/\d{2}\/\d{4})/);
+  if (ln) { numero = ln[1]; emissao = dmy2iso(ln[2]); }
+  if (!numero) { const m = t.match(/N[úu]mero\s*\n\s*(\d+)/i); if (m) numero = m[1]; }
+  if (!emissao) { const m = t.match(/Emiss[ãa]o\s*\n?\s*(\d{2}\/\d{2}\/\d{4})/i); if (m) emissao = dmy2iso(m[1]); }
+  // documentos formatados (evita confundir código de barras com CNPJ)
+  const docs = []; const reDoc = new RegExp(DOC_RE.source, 'g'); let m;
+  while ((m = reDoc.exec(t))) { const d = onlyDigits(m[1]); if (!docs.some(x => x.d === d)) docs.push({ d, pos: m.index, txt: m[1] }); }
+  const razPos = t.search(/Raz[ãa]o Social/i);
+  let sac = razPos >= 0 ? docs.find(x => x.pos > razPos) : null;
+  if (!sac) sac = docs.length >= 2 ? docs[1] : docs[0];
+  if (sac) {
+    out.sacado_doc = sac.d;
+    // nome: o que vem antes do CNPJ na mesma linha (OCR); tira a repetição do nome fantasia
+    const line = lines.find(l => l.includes(sac.txt)) || '';
+    let nome = line.slice(0, line.indexOf(sac.txt)).replace(/[|]/g, ' ').trim();
+    const w = nome.split(/\s+/); const k = w.indexOf(w[0], 1); if (w.length > 2 && k > 1) nome = w.slice(0, k).join(' ');
+    if (nome.length > 2) out.sacado_nome = nome;
+  }
+  if (!out.sacado_nome) {
+    const nm = t.match(/Nome \/ Raz[ãa]o Social\s*\n?\s*(.+)/i);
+    if (nm && !/fantasia|cnpj|cpf/i.test(nm[1])) out.sacado_nome = nm[1].trim();
+  }
+  const ced = docs.find(x => x !== sac && x.d.length === 14);
+  out.cedente_doc = ced ? ced.d : ((t.match(/CNPJ[^\d\n]{0,6}(\d{14})/i) || [])[1] || null);
+  // parcelas: depois de "Tipo de pagamento", linhas "02/01 1.784,10 Boleto"
+  const tp = t.search(/Tipo de pagamento/i);
+  if (tp >= 0) {
+    const resto = t.slice(tp); let p;
+    const re2 = /(?:Tipo de pagamento|\n)\s*(\d{2}\/\d{2}(?:\/\d{4})?)\s*([\d.]+,\d{2})/gi;
+    while ((p = re2.exec(resto))) out.titulos.push({ numero, valor: parseNum(p[2]), venc: vencInfer(p[1], emissao) });
+  }
+  // pedido sem condição de pagamento (sem vencimento): um título pelo total, vencimento a preencher
+  if (!out.titulos.length) {
+    let total = 0;
+    const pb = lines.findIndex(l => /Peso (bruto|l[íi]quido)/i.test(l));
+    for (let i = (pb >= 0 ? pb : lines.length) - 1; i >= 0; i--) {
+      const v = lines[i].match(/^\s*([\d.]+,\d{2})\s*$/); if (v) { total = parseNum(v[1]); break; }
+    }
+    if (total > 0) { out.titulos.push({ numero, valor: total, venc: '' }); out.sem_vencimento = true; }
+  }
+  return out;
+}
+// "02/01" sem ano: usa o ano da emissão e, se cair antes da emissão, o ano seguinte
+function vencInfer(dm, emissaoIso) {
+  const full = String(dm).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); if (full) return dmy2iso(dm);
+  const m = String(dm).match(/^(\d{2})\/(\d{2})$/); if (!m) return '';
+  const ano = emissaoIso ? Number(emissaoIso.slice(0, 4)) : new Date().getFullYear();
+  let iso = ano + '-' + m[2] + '-' + m[1];
+  if (emissaoIso && iso < emissaoIso) iso = (ano + 1) + '-' + m[2] + '-' + m[1];
+  return iso;
 }
 
 module.exports = { parseDuplicataText };
