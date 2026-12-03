@@ -139,12 +139,13 @@ label{display:block;font-size:12px;color:var(--muted);margin:0 2px 6px}
 
 <div id="toast"></div>
 
+<script src="/moeda.js"></script>
 <script>
 var TK='neg_app_token';
 function tok(){try{return localStorage.getItem(TK)||'';}catch(e){return '';}}
 function setTok(t){try{t?localStorage.setItem(TK,t):localStorage.removeItem(TK);}catch(e){}}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2600);}
-function money(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function money(v){return 'R$ '+fmtM(v);}
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 function hoje(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function fmtD(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s;}
@@ -209,7 +210,7 @@ function addParcela(){
   var wrap=document.getElementById('parcelas');
   var div=document.createElement('div');div.className='par';
   div.innerHTML='<div><label>Tipo de documento</label><select class="tipo"></select></div>'+
-    '<div class="r2"><div><label>Valor (R$)</label><input class="val" type="number" inputmode="decimal" step="0.01" placeholder="0,00"></div>'+
+    '<div class="r2"><div><label>Valor (R$)</label><input class="val money" type="text" inputmode="decimal" placeholder="0,00"></div>'+
     '<div><label>Vencimento</label><input class="venc" type="date"></div>'+
     '<button class="rm" title="remover" onclick="this.closest(\'.par\').remove()">×</button></div>';
   wrap.appendChild(div);fillTipo(div.querySelector('select.tipo'));
@@ -277,7 +278,7 @@ function preencheFala(){
   document.querySelectorAll('#parcelas .par').forEach(function(p){if(!p.querySelector('.val').value&&!p.querySelector('.venc').value)p.remove();});
   var semData=0;
   lista.forEach(function(t){addParcela();var all=document.querySelectorAll('#parcelas .par'),p=all[all.length-1];
-    p.querySelector('.val').value=t.valor.toFixed(2);p.querySelector('.venc').value=t.vencimento||'';if(!t.vencimento)semData++;
+    p.querySelector('.val').value=t.valor;p.querySelector('.venc').value=t.vencimento||'';if(!t.vencimento)semData++;
     if(t.tipo){var sel=p.querySelector('select.tipo');for(var i=0;i<sel.options.length;i++){if(sel.options[i].text.toLowerCase().indexOf(t.tipo)>=0){sel.selectedIndex=i;break;}}}});
   toast(lista.length+' título(s) preenchido(s)'+(semData?' · falta vencimento':''));
 }

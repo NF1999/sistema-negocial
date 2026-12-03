@@ -2,13 +2,14 @@
 // com linha de recorte entre elas. Monta o OOXML e zipa com jszip.
 const JSZip = require('jszip');
 const { valorExtenso, dataExtenso } = require('./extenso');
+const { fmtM } = require('../moeda');
 
 function esc(s) {
   return (s == null ? '' : String(s)).replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function money(v) {
-  return (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return fmtM(v);
 }
 // um parágrafo; opts: {bold, size(meio-pt*2), align, after(twips), color}
 function P(runs, opts = {}) {

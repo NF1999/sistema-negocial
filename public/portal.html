@@ -117,12 +117,13 @@ input:focus{outline:none;border-color:var(--accent)}
 
 <div id="toast"></div>
 
+<script src="/moeda.js"></script>
 <script>
 var TK='neg_portal_token';
 function tok(){try{return localStorage.getItem(TK)||'';}catch(e){return '';}}
 function setTok(t){try{t?localStorage.setItem(TK,t):localStorage.removeItem(TK);}catch(e){}}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},2600);}
-function money(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function money(v){return 'R$ '+fmtM(v);}
 function fmtD(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s;}
 function api(path,opt){opt=opt||{};var h=new Headers(opt.headers||{});var t=tok();if(t)h.set('Authorization','Bearer '+t);opt.headers=h;
   return fetch(path,opt).then(function(r){if(r.status===401){sair();}return r.json().then(function(d){return {ok:r.ok,status:r.status,d:d};});});}
