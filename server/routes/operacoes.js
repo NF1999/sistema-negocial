@@ -17,11 +17,25 @@ router.post('/importar-duplicata', exigeLogin,
       if (!buf || !buf.length) return res.status(400).json({ error: 'Arquivo vazio' });
       const pdf = require('pdf-parse');
       const data = await pdf(buf);
+      // PDF sem texto (letras desenhadas como imagem): o navegador lê pela imagem (OCR) e manda o texto
+      if (String(data.text || '').replace(/\s+/g, '').length < 20)
+        return res.status(422).json({ error: 'PDF sem texto (é imagem)', sem_texto: true });
       const parsed = parseDuplicataText(data.text || '');
       if (!parsed.titulos.length) return res.status(422).json(Object.assign({ error: 'Não reconheci as duplicatas neste PDF (layout diferente) — lance os títulos à mão ou me mande este modelo.' }, parsed));
       res.json(parsed);
     } catch (err) { res.status(500).json({ error: 'Falha ao ler o PDF: ' + String(err.message || err) }); }
   });
+
+// POST /importar-duplicata-texto {texto} -> mesmo parser, com o texto lido da imagem no navegador (OCR)
+router.post('/importar-duplicata-texto', exigeLogin, async (req, res) => {
+  try {
+    const texto = String((req.body && req.body.texto) || '');
+    if (texto.replace(/\s+/g, '').length < 20) return res.status(422).json({ error: 'Não consegui ler texto nesta imagem' });
+    const parsed = parseDuplicataText(texto);
+    if (!parsed.titulos.length) return res.status(422).json(Object.assign({ error: 'Li a imagem, mas não reconheci o valor/vencimento — lance o título à mão ou me mande este modelo.' }, parsed));
+    res.json(parsed);
+  } catch (err) { res.status(500).json({ error: 'Falha ao interpretar o texto: ' + String(err.message || err) }); }
+});
 
 // Rótulos de situação (ver memória cuper-codigos-valores)
 const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrogado', I: 'Irrecuperável' };
@@ -1815,10 +1829,15 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
         return res.json({ id: ex.id, nome: ex.nome, novo: false });
       }
     }
+    // sem CNPJ (ex.: lido de imagem): reaproveita sacado com o mesmo nome antes de criar outro
+    if (!digits && nome) {
+      const exN = (await query(`select id, nome from pessoa where eh_sacado and upper(trim(nome))=upper($1) order by inativo, id limit 1`, [nome])).rows[0];
+      if (exN) return res.json({ id: exN.id, nome: exN.nome, novo: false });
+    }
     // sacado novo com CNPJ: completa com os dados públicos da Receita (endereço, CEP, cidade, e-mail, telefone)
     let rf = null;
     if (digits.length === 14) { const x = await consultaCnpj(digits, 10000); if (!x.error) rf = x; }
-    const nomeFinal = nome || (rf && rf.nome) || '';
+    const nomeFinal = (rf && rf.nome) || nome || ''; // Receita é a fonte oficial da razão social
     if (!nomeFinal) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
     const pf = digits.length === 11;
     const docFmt = rf ? rf.cnpj : (digits || null);

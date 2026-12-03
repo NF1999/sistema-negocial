@@ -17,7 +17,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const u = new URL(req.url);
-  if (u.pathname.indexOf('/api/') === 0 || req.method !== 'GET') return; // rede cuida das APIs
+  if (u.pathname.indexOf('/api/') === 0 || u.pathname.indexOf('/vendor/') === 0 || req.method !== 'GET') return; // rede cuida das APIs (e das bibliotecas grandes de OCR)
   e.respondWith(
     fetch(req).then((r) => {
       if (r && r.ok && r.type === 'basic') {
