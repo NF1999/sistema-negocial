@@ -1,6 +1,6 @@
 // Boleto Bradesco para impressão (cópia da 2ª via do sistema interno, usada pelo Portal do Cedente).
 (function(){
-function bolMoeda(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function bolMoeda(v){return fmtM(v);} // formatador único em /moeda.js
 function bolData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function bolEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 // --- código de barras Interleaved 2 of 5 (44 dígitos) -> SVG ---

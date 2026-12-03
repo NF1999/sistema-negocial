@@ -35,9 +35,10 @@ const MAX = { carater: 300, capacidade: 200, capital: 150, colateral: 100, condi
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function num(v) { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; }
-function brl(v) { return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+const { fmtM } = require('./moeda');
+function brl(v) { return fmtM(v); }
 function pct(v) { return (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
-function dec(v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function dec(v) { return fmtM(v); }
 function arred(v) { if (v >= 1000) return Math.floor(v / 500) * 500; return Math.floor(v / 100) * 100; }
 
 function anosDesde(dataIso, hoje) {
