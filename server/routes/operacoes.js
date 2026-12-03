@@ -886,6 +886,64 @@ router.patch('/titulos/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// POST /borderos/:id/titulos {sacado_id, numero_doc, valor_titulo, dt_vencimento, float_dias, tipo_doc_id}
+//   -> inclui um título novo num borderô já gravado (modo Alterar), calculado com as taxas do borderô
+router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    const b = (await client.query(
+      `select *, dt_movimentacao::text as base_mov from bordero where id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    if (b.situacao === 'C') return res.status(409).json({ error: 'Borderô excluído/cancelado não recebe títulos' });
+    if (b.dt_pagamento) return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de incluir títulos.' });
+    const valor = Number(req.body.valor_titulo);
+    if (!(valor > 0)) return res.status(400).json({ error: 'Informe o valor do título' });
+    const venc = String(req.body.dt_vencimento || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) return res.status(400).json({ error: 'Informe o vencimento' });
+    if (b.base_mov && venc < b.base_mov) return res.status(400).json({ error: 'O vencimento não pode ser anterior à data do borderô (' + b.base_mov.split('-').reverse().join('/') + ').' });
+    const sacadoId = Number(req.body.sacado_id);
+    if (!sacadoId) return res.status(400).json({ error: 'Escolha o sacado' });
+    const numeroDoc = req.body.numero_doc ? String(req.body.numero_doc).trim() : null;
+    const floatD = Number(req.body.float_dias) || 0;
+    // tipo e despesa por título seguem os títulos que o borderô já tem (não misturar tipos)
+    const ref = (await client.query(
+      `select tipo_doc_id, coalesce(valor_despesa,0) as desp from titulo where bordero_id=$1 and situacao<>'C' order by id limit 1`, [id])).rows[0];
+    const tipoBody = Number(req.body.tipo_doc_id) || null;
+    if (ref && ref.tipo_doc_id && tipoBody && Number(ref.tipo_doc_id) !== tipoBody)
+      return res.status(400).json({ error: 'Não misture tipos de documento no mesmo borderô.' });
+    const tipoDocId = (ref && ref.tipo_doc_id) || tipoBody;
+    if (!tipoDocId) return res.status(400).json({ error: 'Escolha o tipo de documento' });
+    const desp = ref ? Number(ref.desp) || 0 : 0;
+
+    await client.query('begin');
+    if (numeroDoc) {
+      const dup = (await client.query(
+        `select t.id from titulo t join bordero bb on bb.id=t.bordero_id
+          where bb.cedente_id=$1 and t.sacado_id=$2 and t.numero_doc=$3 and t.situacao<>'C' limit 1`,
+        [b.cedente_id, sacadoId, numeroDoc])).rows[0];
+      if (dup) { await client.query('rollback'); return res.status(409).json({ error: 'O título ' + numeroDoc + ' já existe para esse sacado e cedente (duplicidade).' }); }
+    }
+    const pIofAd = b.perc_iof_adicional != null ? Number(b.perc_iof_adicional) : 0.38;
+    const dias = diasEntre(b.base_mov, vencEfetivo(venc, floatD));
+    const c = calcTitulo(valor, dias, Number(b.perc_desagio) || 0, Number(b.perc_comissao) || 0, Number(b.perc_iof) || 1.88, pIofAd, desp);
+    const tId = Number((await client.query(`select coalesce(max(id),0)+1 as n from titulo`)).rows[0].n);
+    await client.query(
+      `insert into titulo (id, bordero_id, sacado_id, tipo_doc_id, numero_doc, valor_titulo,
+         valor_f_compra, valor_comissao, valor_iof, valor_despesa, valor_liquido, qtd_dias, float_dias,
+         situacao, situacao_cobranca_id, dt_vencimento, dt_digitacao)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'N',
+         (select id from situacao_cobranca where nome='Em carteira'),$14::date,current_date)`,
+      [tId, id, sacadoId, tipoDocId, numeroDoc, valor, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias, floatD, venc]);
+    await recalcBordero(id, client.query.bind(client));
+    await client.query('commit');
+    res.json({ ok: true, titulo_id: tId });
+  } catch (err) {
+    try { await client.query('rollback'); } catch (e) { /* já fora da transação */ }
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { client.release(); }
+});
+
 // PATCH /borderos/:id -> altera cedente e/ou taxas do borderô e RECALCULA todos os títulos
 router.patch('/borderos/:id', async (req, res) => {
   try {
