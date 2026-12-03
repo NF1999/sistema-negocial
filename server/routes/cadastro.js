@@ -73,7 +73,7 @@ router.get('/pessoas/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
     const p = (await query(
-      `select p.*, r.descricao as restricao, ${ATIVO_EXPR} as ativo,
+      `select p.*, p.dt_nascimento::text as dt_nascimento, r.descricao as restricao, ${ATIVO_EXPR} as ativo,
               rf.nome as resp_financeiro_link_nome, rf.cpf_cnpj as resp_financeiro_link_doc,
               fi.nome as fiador_link_nome, fi.cpf_cnpj as fiador_link_doc
          from pessoa p
@@ -149,7 +149,7 @@ const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', '
   'banco_nome', 'agencia', 'conta', 'pix_chave',
   'doc_contrato_social', 'doc_contrato_fomento', 'doc_id_socios', 'doc_cartao_cnpj',
   'doc_comprov_endereco', 'doc_mov_financeira', 'doc_id_representante',
-  'profissao', 'estado_civil', 'naturalidade', 'nacionalidade', 'rg',
+  'profissao', 'estado_civil', 'naturalidade', 'nacionalidade', 'rg', 'dt_nascimento',
   'capital_social', 'percentual_cotas'];
 
 // GET /api/cadastro/cnpj/:cnpj -> consulta dados públicos na Receita (via BrasilAPI)
@@ -189,6 +189,35 @@ router.get('/cnpj/:cnpj', exigeLogin, async (req, res) => {
     const msg = (err && err.name === 'AbortError') ? 'Tempo esgotado ao consultar a Receita' : String(err.message || err);
     res.status(502).json({ error: msg });
   } finally { clearTimeout(timer); }
+});
+
+// GET /api/cadastro/cep/:cep -> endereço pelo CEP (BrasilAPI, com ViaCEP de reserva).
+// Envia só o CEP ao serviço público; nenhum dado do usuário.
+async function cepFetchJson(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': 'sistema-negocial/1.0', 'Accept': 'application/json' } });
+    if (r.status === 404 || r.status === 400) return { naoAchou: true };
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+router.get('/cep/:cep', exigeLogin, async (req, res) => {
+  const cep = String(req.params.cep || '').replace(/\D/g, '');
+  if (cep.length !== 8) return res.status(400).json({ error: 'CEP deve ter 8 dígitos' });
+  let naoAchou = false;
+  const b = await cepFetchJson('https://brasilapi.com.br/api/cep/v2/' + cep);
+  if (b && !b.naoAchou && (b.city || b.street)) {
+    return res.json({ cep, logradouro: b.street || '', bairro: b.neighborhood || '', cidade: b.city || '', uf: b.state || '' });
+  }
+  if (b && b.naoAchou) naoAchou = true;
+  const v = await cepFetchJson('https://viacep.com.br/ws/' + cep + '/json/');
+  if (v && !v.naoAchou && !v.erro && (v.localidade || v.logradouro)) {
+    return res.json({ cep, logradouro: v.logradouro || '', bairro: v.bairro || '', cidade: v.localidade || '', uf: v.uf || '' });
+  }
+  if (naoAchou || (v && (v.erro || v.naoAchou))) return res.status(404).json({ error: 'CEP não encontrado' });
+  res.status(502).json({ error: 'Serviço de CEP indisponível no momento' });
 });
 
 // ===== Consulta em lote da situação cadastral na Receita e inativação de sacados =====

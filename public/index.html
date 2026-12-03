@@ -1498,7 +1498,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div class="pf"><label>CNPJ</label><input id="pCnpj" placeholder="(deixe vazio se não tiver)"></div>
           <div class="pf full"><label>Endereço</label><input id="pEndereco"></div>
           <div class="pf"><label>Bairro</label><input id="pBairro"></div>
-          <div class="pf"><label>CEP</label><input id="pCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value)"></div>
+          <div class="pf"><label>CEP</label><input id="pCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value);cepAuto('p')"><div id="pCepMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
           <div class="pf"><label>Cidade</label><input id="pCidade"></div>
           <div class="pf"><label>UF</label><input id="pUf" maxlength="2"></div>
           <div class="pf"><label>Telefone</label><input id="pTelefone" inputmode="numeric" placeholder="(00) 0000-0000" oninput="this.value=foneFmt(this.value)"></div>
@@ -2079,7 +2079,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Celular</label><input id="caCel" inputmode="numeric" placeholder="(00) 00000-0000" oninput="this.value=foneFmt(this.value)"></div>
       <div class="field"><label>Sócio / responsável</label><input id="caSocio" placeholder="nome do sócio ou responsável"></div>
       <div class="field" style="grid-column:span 2"><label>Endereço</label><input id="caEndereco"></div>
-      <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value)"></div>
+      <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value);cepAuto('ca')"><div id="caCepMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
       <div class="field"><label>Cidade</label><input id="caCidade"></div>
       <div class="field"><label>UF</label><input id="caUf" maxlength="2" style="text-transform:uppercase"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
@@ -2130,6 +2130,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div class="field"><label>Profissão</label><input id="caProfissao"></div>
           <div class="field"><label>Naturalidade</label><input id="caNaturalidade" placeholder="cidade / UF de nascimento"></div>
           <div class="field"><label>RG</label><input id="caRg" placeholder="nº e órgão emissor"></div>
+          <div class="field"><label>Data de nascimento</label><input id="caNascimento" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" oninput="this.value=dataBrFmt(this.value)"></div>
         </div>
       </div>
     </div>
@@ -3187,6 +3188,7 @@ function dcPDF(){
     var parts=[];
     [dcced[pre+'_nacionalidade'],dcced[pre+'_estado_civil'],dcced[pre+'_profissao']].forEach(function(v){v=String(v||'').trim();if(v)parts.push(esc(v));});
     var nat=String(dcced[pre+'_naturalidade']||'').trim();if(nat)parts.push('natural de '+esc(nat));
+    var nasc=String(dcced[pre+'_nascimento']||'').trim();if(nasc)parts.push('nascido(a) em '+esc(nasc));
     var rg=String(dcced[pre+'_rg']||'').trim();if(rg)parts.push('portador(a) do RG nº '+esc(rg));
     var cpf=String(dcced[pre+'_cpf']||'').trim();if(cpf)parts.push((rg?'e inscrito(a) no CPF sob o nº ':'inscrito(a) no CPF sob o nº ')+esc(cpf));
     if(!parts.length)return '';
@@ -4807,6 +4809,38 @@ function cepFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,8);if(!x)return
   if(x.length<=2)return x;
   if(x.length<=5)return x.slice(0,2)+'.'+x.slice(2);
   return x.slice(0,2)+'.'+x.slice(2,5)+'-'+x.slice(5);}
+// ---- data dd/mm/aaaa (tela) <-> aaaa-mm-dd (banco) ----
+function dataBrFmt(v){var x=String(v||'').replace(/\D/g,'').slice(0,8);if(x.length<=2)return x;if(x.length<=4)return x.slice(0,2)+'/'+x.slice(2);return x.slice(0,2)+'/'+x.slice(2,4)+'/'+x.slice(4);}
+function isoParaBr(v){var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?(m[3]+'/'+m[2]+'/'+m[1]):'';}
+// vazio -> null; inválida -> false; válida -> 'aaaa-mm-dd'
+function brParaIso(v){v=String(v||'').trim();if(!v)return null;var m=v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return false;
+  var d=+m[1],mo=+m[2],a=+m[3],dt=new Date(a,mo-1,d);if(a<1900||dt.getFullYear()!==a||dt.getMonth()!==mo-1||dt.getDate()!==d||dt>new Date())return false;
+  return m[3]+'-'+m[2]+'-'+m[1];}
+// ---- endereço automático pelo CEP (campos continuam editáveis) ----
+// ca = cadastro de pessoa (endereço num campo só, com bairro); p = dados da empresa (bairro separado)
+var CEP_CAMPOS={ca:{end:'caEndereco',cid:'caCidade',uf:'caUf',msg:'caCepMsg'},p:{end:'pEndereco',bairro:'pBairro',cid:'pCidade',uf:'pUf',msg:'pCepMsg'}};
+function endLimpa(v){return String(v||'').replace(/,\s*(?=,)/g,'').replace(/^\s*,\s*|\s*,\s*$/g,'').trim();}
+function cepAuto(k){var c=CEP_CAMPOS[k];if(!c)return;var cep=(document.getElementById(k+'Cep').value||'').replace(/\D/g,'');
+  var msg=document.getElementById(c.msg);if(msg)msg.textContent='';
+  if(cep.length!==8)return;
+  if(msg)msg.textContent='Buscando endereço do CEP...';
+  fetch('/api/cadastro/cep/'+cep).then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){
+    if((document.getElementById(k+'Cep').value||'').replace(/\D/g,'')!==cep)return; // CEP mudou enquanto buscava
+    if(!x.ok||x.d.error){if(msg)msg.textContent=(x.d&&x.d.error)||'CEP não encontrado';return;}
+    var d=x.d,eEnd=document.getElementById(c.end),atual=String(eEnd.value||'').trim();
+    var mesmaRua=d.logradouro&&atual.toLowerCase().indexOf(String(d.logradouro).toLowerCase())>=0;
+    if(d.cidade)document.getElementById(c.cid).value=d.cidade;
+    if(d.uf)document.getElementById(c.uf).value=String(d.uf).toUpperCase();
+    if(c.bairro&&d.bairro)document.getElementById(c.bairro).value=d.bairro;
+    if(!mesmaRua&&(d.logradouro||(!c.bairro&&d.bairro))){
+      var pos=null;
+      if(c.bairro){eEnd.value=d.logradouro?(d.logradouro+', '):'';pos=eEnd.value.length;}
+      else if(d.logradouro){eEnd.value=d.logradouro+', '+(d.bairro?', '+d.bairro:'');pos=d.logradouro.length+2;}
+      else{eEnd.value=d.bairro;}
+      if(pos!=null){try{eEnd.focus();eEnd.setSelectionRange(pos,pos);}catch(e){}}
+    }
+    if(msg)msg.textContent=d.logradouro?'Endereço preenchido: digite o número (e complemento) e confira.':'Cidade preenchida (CEP geral da cidade): complete o endereço.';
+  }).catch(function(){if(msg)msg.textContent='Não foi possível buscar o CEP agora; preencha à mão.';});}
 // ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
 function moneyToNum(s){if(s==null)return null;if(typeof s==='number')return isNaN(s)?null:s;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'');
   // Formato BR ("1.500,00"): ponto = milhar, vírgula = decimal. Sem vírgula (ex.: "50000.00" vindo do banco): ponto = decimal.
@@ -4858,12 +4892,12 @@ function cadEditar(id){
     document.getElementById('caOpInfo').innerHTML='Borderôs como cedente: <b>'+(o.borderos_cedente||0)+'</b> · Títulos como sacado: <b>'+(o.titulos_sacado||0)+'</b> · Último desconto: <b>'+(o.ultimo_desconto?fmtD(o.ultimo_desconto):'—')+'</b> · Em aberto (cedente): <b>R$ '+fmtM(o.em_aberto_cedente)+'</b> · '+(p.ativo?'ATIVO':'INATIVO');
     cadSet('caNome',p.nome);cadSet('caFant',p.nome_fantasia);cadSet('caDoc',p.cpf_cnpj);
     document.getElementById('caPF').value=p.pessoa_fisica?'true':'false';
-    cadSet('caNacionalidade',p.nacionalidade);cadSet('caEstadoCivil',p.estado_civil);cadSet('caProfissao',p.profissao);cadSet('caNaturalidade',p.naturalidade);cadSet('caRg',p.rg);caPFToggle();
+    cadSet('caNacionalidade',p.nacionalidade);cadSet('caEstadoCivil',p.estado_civil);cadSet('caProfissao',p.profissao);cadSet('caNaturalidade',p.naturalidade);cadSet('caRg',p.rg);cadSet('caNascimento',isoParaBr(p.dt_nascimento));caPFToggle();
     cadSet('caEmail',p.email);cadSet('caTel',p.telefone);cadSet('caCel',p.celular);cadSet('caSocio',p.socio_responsavel);cadSet('caEndereco',p.endereco);
     caPickLoad('resp',p.resp_financeiro_id,p.resp_financeiro_link_nome,p.resp_financeiro_link_doc);caPickLoad('fiador',p.fiador_id,p.fiador_link_nome,p.fiador_link_doc);
     ['caTel','caCel'].forEach(function(id){var e=document.getElementById(id);if(e)e.value=foneFmt(e.value);});
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
-    cadSet('caCep',cepFmt(p.cep));cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
+    cadSet('caCep',cepFmt(p.cep));document.getElementById('caCepMsg').textContent='';cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
     document.getElementById('caContratoBtn').style.display=p.eh_cedente?'':'none';
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
@@ -4966,7 +5000,7 @@ function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caCapital','caCotas'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caNascimento','caCapital','caCotas'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});document.getElementById('caCepMsg').textContent='';
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
@@ -4986,7 +5020,7 @@ function cadSalvar(){
     socio_responsavel:document.getElementById('caSocio').value,
     resp_financeiro_id:cadNum('caRespId'),fiador_id:cadNum('caFiadorId'),
     banco_nome:document.getElementById('caBanco').value,agencia:document.getElementById('caAgencia').value,conta:document.getElementById('caConta').value,pix_chave:document.getElementById('caPix').value,
-    endereco:document.getElementById('caEndereco').value,
+    endereco:endLimpa(document.getElementById('caEndereco').value),
     cep:(document.getElementById('caCep').value||'').replace(/\D/g,'').slice(0,8),
     cidade:document.getElementById('caCidade').value,uf:(document.getElementById('caUf').value||'').toUpperCase().slice(0,2),
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
@@ -4997,9 +5031,11 @@ function cadSalvar(){
     capital_social:cadMoney('caCapital'),percentual_cotas:cadNum('caCotas'),
     taxas_tipo:caTtCollect(),
     nacionalidade:document.getElementById('caNacionalidade').value,estado_civil:document.getElementById('caEstadoCivil').value,profissao:document.getElementById('caProfissao').value,naturalidade:document.getElementById('caNaturalidade').value,rg:document.getElementById('caRg').value,
+    dt_nascimento:brParaIso(document.getElementById('caNascimento').value),
     obs:document.getElementById('caObs').value};
   Object.assign(body,caDocsColeta());
   if(!body.nome.trim()){toast('Informe o nome');return;}
+  if(body.dt_nascimento===false){toast('Data de nascimento inválida (use dd/mm/aaaa)');return;}
   if(!caId&&CA_DUP&&(body.cpf_cnpj||'').replace(/\D/g,'')===String(CA_DUP.cpf_cnpj||'').replace(/\D/g,'')){
     toast('Já existe um cadastro com este CPF/CNPJ. Abra o cadastro existente.');return;}
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
@@ -5635,7 +5671,7 @@ function paramTab(i){PARAM.cur=i;var e=PARAM.emp[i];if(!e)return;
   var _pt=document.getElementById('pTelefone');if(_pt)_pt.value=foneFmt(_pt.value);}
 function salvarParametros(){var e=PARAM.emp[PARAM.cur];if(!e)return;
   var val=function(id){return document.getElementById(id).value.trim();};
-  var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:val('pEndereco'),bairro:val('pBairro'),cep:(val('pCep')||'').replace(/\D/g,'').slice(0,8),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
+  var body={razao_social:val('pRazao'),nome_fantasia:val('pFantasia'),cnpj:val('pCnpj'),endereco:endLimpa(val('pEndereco')),bairro:val('pBairro'),cep:(val('pCep')||'').replace(/\D/g,'').slice(0,8),cidade:val('pCidade'),uf:val('pUf'),telefone:val('pTelefone'),email:val('pEmail'),pix_chave:val('pPix')};
   toast('Salvando…');
   apiPatch('/api/config/empresas/'+e.id,body,'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Parâmetros salvos');Object.assign(e,body);}).catch(function(err){toast('Falha: '+err.message);});}
 // ===== UTILITÁRIOS: Taxas e coeficientes =====
