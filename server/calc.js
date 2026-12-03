@@ -2,14 +2,16 @@
 // Motor de cálculo do título — validado contra a Cuper (28/11): caso 10.000/30d/4%/1%/
 // IOF 1,88% a.a./IOF adic 0,38%/despesa 6,50 -> fator 407,83, ad valorem 100,48,
 // IOF 15,45, IOF adic 36,07, despesa 6,50, líquido 9.433,67. Cada parcela arredondada
-// a centavos antes de somar (como a Cuper). Ad valorem é composto diário, igual ao fator.
+// a centavos antes de somar (como a Cuper). Ad valorem = taxa mensal capitalizada em 30 dias (não depende dos dias).
 // IOF adicional = 0,38% x (valor - fator - ad valorem).
 function r2(x) { return Math.round((+x || 0) * 100) / 100; }
 
 function calcTitulo(valor, dias, percDes, percAdv, iofAA, iofAdPct, desp) {
   valor = +valor || 0; dias = +dias || 0;
   var fator = valor * (Math.pow(1 + (+percDes || 0) / 100 / 30, dias) - 1);
-  var adval = valor * (Math.pow(1 + (+percAdv || 0) / 100 / 30, dias) - 1);
+  // ad valorem: taxa do mês capitalizada em 30 dias, NÃO depende do prazo do título (conferido na Cuper,
+  // borderô 64956: 0,20% -> 26,78 sobre 13.373,00; no caso de 30 dias dá o mesmo 100,48 de antes)
+  var adval = valor * (Math.pow(1 + (+percAdv || 0) / 100 / 30, 30) - 1);
   var iof   = valor * (+iofAA || 0) / 100 / 365 * dias;
   var iofAd = (valor - fator - adval) * ((+iofAdPct || 0) / 100);
   desp = +desp || 0;

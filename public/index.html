@@ -5336,7 +5336,7 @@ function vencEfetivoCalc(venc,fl){
 function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   valor=+valor||0;dias=+dias||0;
   var fator=valor*(Math.pow(1+(+tDes||0)/100/30,dias)-1);          // deságio: composto diário
-  var adval=valor*(Math.pow(1+(+tAdv||0)/100/30,dias)-1);          // ad valorem: composto diário (igual ao fator)
+  var adval=valor*(Math.pow(1+(+tAdv||0)/100/30,30)-1);            // ad valorem: taxa mensal capitalizada em 30 dias, não depende do prazo (igual à Cuper)
   var iof=valor*(+iofAA||0)/100/365*dias;                          // IOF diário
   var iofAd=(valor-fator-adval)*((+iofAdPct||0)/100);              // IOF adicional: 0,38% sobre (valor - fator - ad valorem)
   desp=+desp||0;
