@@ -4,6 +4,7 @@ const { query } = require('../db');
 const { exigeLogin } = require('../auth');
 const auth = require('../auth');
 const drive = require('../drive');
+const google = require('./google');
 const router = express.Router();
 
 // status da integração com o Drive (para a tela mostrar o botão de upload)
@@ -117,6 +118,12 @@ router.get('/', async (req, res) => {
       (await query(`select item_id, dt_ocorrencia from agenda_concluido where item_id = any($1::int[])`, [ids]))
         .rows.forEach(r => feitos.add(r.item_id + '|' + ymd(parse(r.dt_ocorrencia))));
     }
+    const nAnexos = new Map();
+    if (ids.length) {
+      (await query(`select item_id, dt_ocorrencia, count(*)::int n from agenda_anexo
+                     where excluido_em is null and item_id = any($1::int[]) group by 1,2`, [ids]))
+        .rows.forEach(r => nAnexos.set(r.item_id + '|' + ymd(parse(r.dt_ocorrencia)), r.n));
+    }
     const ocs = [];
     for (const it of itens) {
       for (const nominal of ocorrencias(it, de, ate)) {
@@ -129,7 +136,8 @@ router.get('/', async (req, res) => {
           tag_id: it.tag_id, tag_nome: it.tag_nome, tag_cor: it.tag_cor || '#F5C518', tag_escopo: it.tag_escopo,
           anexo: it.anexo || null, empresa_id: it.empresa_id, criado_por: it.criado_por,
           valor: (it.valor != null ? Number(it.valor) : null), conta_id: it.conta_id || null,
-          concluido: it.tipo === 'P' ? feitos.has(it.id + '|' + dt) : null
+          concluido: it.tipo === 'P' ? feitos.has(it.id + '|' + dt) : null,
+          n_anexos: nAnexos.get(it.id + '|' + dt) || 0
         });
       }
     }
@@ -233,6 +241,89 @@ router.post('/:id/ticar', exigeLogin, async (req, res) => {
       await query(`insert into agenda_concluido (item_id,dt_ocorrencia) values ($1,$2) on conflict do nothing`, [id, dt]);
     }
     res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// ===== Anexos do lançamento (Google Drive: "Negocial — Sistema/Agenda/AAAA-MM/DD") =====
+function dtValida(s) { s = String(s || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; }
+function anexoOut(a) {
+  return { id: a.id, item_id: a.item_id, dt: ymd(parse(a.dt_ocorrencia)), nome: a.nome, mime: a.mime,
+    tamanho: a.tamanho != null ? Number(a.tamanho) : null, link: a.link, criado_por: a.criado_por, criado_em: a.criado_em };
+}
+async function pastaAgendaDia(dt) {
+  const { root } = await google.ensureTree();
+  const ag = await google.ensureFolder('Agenda', root.id);
+  const mes = await google.ensureFolder(dt.slice(0, 7), ag.id);
+  return google.ensureFolder(dt.slice(8, 10), mes.id);
+}
+
+// GET /api/agenda/:id/anexos?dt=YYYY-MM-DD -> anexos daquele dia do lançamento
+router.get('/:id/anexos', exigeLogin, async (req, res) => {
+  try {
+    const dt = dtValida(req.query.dt);
+    if (!dt) return res.status(400).json({ error: 'Data inválida' });
+    const rows = (await query(`select * from agenda_anexo where item_id=$1 and dt_ocorrencia=$2 and excluido_em is null order by criado_em`,
+      [Number(req.params.id), dt])).rows;
+    let conectado = true;
+    try { await google.accessToken(); } catch (e) { conectado = false; }
+    res.json({ conectado, anexos: rows.map(anexoOut) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /api/agenda/:id/anexos?dt=&nome=  (corpo = bytes do arquivo) -> sobe ao Drive e vincula ao lançamento
+router.post('/:id/anexos', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const dt = dtValida(req.query.dt);
+    if (!dt) return res.status(400).json({ error: 'Data inválida' });
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio' });
+    const it = (await query(`select id from agenda_item where id=$1 and ativo=true`, [id])).rows[0];
+    if (!it) return res.status(404).json({ error: 'Lançamento não encontrado' });
+    const nome = String(req.query.nome || 'anexo').replace(/[\\/]/g, '-').slice(0, 200) || 'anexo';
+    const mime = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 120);
+    let pasta;
+    try { pasta = await pastaAgendaDia(dt); }
+    catch (e) { return res.status(503).json({ error: 'O Google Drive não está conectado. Conecte em UTILITÁRIOS e tente de novo.', detalhe: String(e.message || e) }); }
+    const f = await google.uploadNaPasta(pasta.id, req.body, nome, mime);
+    const a = (await query(`insert into agenda_anexo (item_id,dt_ocorrencia,drive_id,nome,mime,tamanho,link,criado_por)
+                            values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+      [id, dt, f.id, f.name || nome, mime, req.body.length, f.link, (req.user && req.user.nome) || null])).rows[0];
+    res.json({ ok: true, anexo: anexoOut(a) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /api/agenda/anexos/:anexoId/arquivo -> devolve o arquivo (para ver no navegador, sem depender da conta do Drive)
+router.get('/anexos/:anexoId/arquivo', exigeLogin, async (req, res) => {
+  try {
+    const a = (await query(`select * from agenda_anexo where id=$1 and excluido_em is null`, [Number(req.params.anexoId)])).rows[0];
+    if (!a) return res.status(404).json({ error: 'Anexo não encontrado' });
+    const tok = await google.accessToken();
+    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(a.drive_id) + '?alt=media',
+      { headers: { Authorization: 'Bearer ' + tok } });
+    if (!r.ok) return res.status(r.status === 404 ? 404 : 502).json({ error: r.status === 404 ? 'O arquivo não está mais no Drive (foi apagado lá?)' : 'Falha ao buscar no Drive (' + r.status + ')' });
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.setHeader('Content-Type', a.mime || r.headers.get('content-type') || 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'inline; filename*=UTF-8\'\'' + encodeURIComponent(a.nome));
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(buf);
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// DELETE /api/agenda/anexos/:anexoId -> tira do lançamento e manda o arquivo para a lixeira do Drive (recuperável por 30 dias)
+router.delete('/anexos/:anexoId', exigeLogin, async (req, res) => {
+  try {
+    const a = (await query(`update agenda_anexo set excluido_em=now(), excluido_por=$2 where id=$1 and excluido_em is null returning *`,
+      [Number(req.params.anexoId), (req.user && req.user.nome) || null])).rows[0];
+    if (!a) return res.status(404).json({ error: 'Anexo não encontrado' });
+    let lixeira = false;
+    try {
+      const tok = await google.accessToken();
+      const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(a.drive_id), {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true })
+      });
+      lixeira = r.ok;
+    } catch (e) { /* fica só desvinculado */ }
+    res.json({ ok: true, lixeira });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
