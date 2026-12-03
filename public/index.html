@@ -5311,8 +5311,7 @@ function caBuscarCnpj(){
 }
 
 // ===== Vencimento efetivo (igual à Cuper e ao servidor, server/calc.js) =====
-// 1) vencimento em fim de semana/feriado vai para o próximo dia útil; 2) soma o float (dias corridos);
-// 3) se cair em fim de semana/feriado, prorroga de novo. Feriados: nacionais fixos + UTILITÁRIOS > Feriados.
+// 1) vencimento em fim de semana/feriado vai para o próximo dia útil; 2) soma o float em dias úteis. Feriados: nacionais fixos + UTILITÁRIOS > Feriados.
 var FERIADOS_FIXOS=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'];
 var FERIADOS_SET={},FERIADOS_OK=false;
 function carregaFeriadosCalc(cb){
@@ -5328,8 +5327,8 @@ function diaUtilCalc(d){
 function vencEfetivoCalc(venc,fl){
   var d=new Date(String(venc).slice(0,10)+'T00:00:00');
   while(!diaUtilCalc(d))d.setDate(d.getDate()+1);
-  d.setDate(d.getDate()+(+fl||0));
-  while(!diaUtilCalc(d))d.setDate(d.getDate()+1);
+  var n=Math.max(0,Math.round(+fl||0));
+  while(n>0){d.setDate(d.getDate()+1);if(diaUtilCalc(d))n--;}   // float em dias úteis (igual à Cuper)
   return d;
 }
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
