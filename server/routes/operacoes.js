@@ -2037,6 +2037,10 @@ router.get('/cedentes/by-doc', async (req, res) => {
     const r = (await query(
       `select id, nome, cpf_cnpj, coalesce(taxa_fator,0) as taxa_desagio, coalesce(taxa_comissao,0) as taxa_advalorem,
               coalesce(taxa_despesa,0) as taxa_despesa, coalesce(taxa_juros,0) as taxa_juros, coalesce(float_padrao,0) as float_padrao,
+              coalesce(doc_contrato_social,false) as doc_contrato_social,
+              coalesce(doc_contrato_fomento,false) as doc_contrato_fomento,
+              coalesce(doc_id_socios,false) as doc_id_socios,
+              coalesce(doc_cartao_cnpj,false) as doc_cartao_cnpj,
               (select coalesce(json_agg(json_build_object(
                  'tipo_doc_id', tt.tipo_doc_id, 'taxa_fator', tt.taxa_fator, 'taxa_comissao', tt.taxa_comissao,
                  'taxa_juros', tt.taxa_juros, 'taxa_prorroga', tt.taxa_prorroga, 'taxa_despesa', tt.taxa_despesa,
