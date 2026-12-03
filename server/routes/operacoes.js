@@ -989,6 +989,119 @@ router.post('/borderos/:id/vinculos', exigeLogin, exigeDiretoria, async (req, re
   } finally { client.release(); }
 });
 
+// PUT /borderos/:id/completo -> grava o borderô/simulação alterado na MESMA tela do lançamento:
+//   cabeçalho (cedente, data, tipo, taxas, despesa), títulos (id = existente; sem id = novo; ausente = sai),
+//   recompra e pendências (desfaz o que havia e aplica a nova escolha). Tudo ou nada.
+router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    const cedenteId = Number(req.body.cedente_id);
+    if (!cedenteId) return res.status(400).json({ error: 'Escolha o cedente' });
+    const dtMov = String(req.body.dt_movimentacao || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dtMov)) return res.status(400).json({ error: 'Data do borderô inválida' });
+    const tipoDocId = Number(req.body.tipo_doc_id) || null;
+    if (!tipoDocId) return res.status(400).json({ error: 'Escolha o tipo de documento (não misture tipos no mesmo borderô)' });
+    const pDes = Number(req.body.perc_desagio) || 0, pAdv = Number(req.body.perc_comissao) || 0;
+    const pIof = req.body.perc_iof != null ? Number(req.body.perc_iof) : 1.88;
+    const pIofAd = req.body.perc_iof_adicional != null ? Number(req.body.perc_iof_adicional) : 0.38;
+    const despPad = Number(req.body.valor_despesa) || 0;
+    const titulos = Array.isArray(req.body.titulos) ? req.body.titulos : [];
+    if (!titulos.length) return res.status(400).json({ error: 'O borderô precisa de ao menos um título' });
+    for (const t of titulos) {
+      if (!(Number(t.valor_titulo) > 0)) return res.status(400).json({ error: 'Há título com valor inválido' });
+      const venc = String(t.dt_vencimento || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(venc)) return res.status(400).json({ error: 'Há título sem vencimento válido' });
+      if (venc < dtMov) return res.status(400).json({ error: 'Há título com vencimento anterior à data do borderô' });
+      if (!Number(t.sacado_id)) return res.status(400).json({ error: 'Há título sem sacado' });
+    }
+
+    await client.query('begin');
+    const b = (await client.query(`select * from bordero where id=$1 for update`, [id])).rows[0];
+    if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
+    if (b.situacao === 'C') { await client.query('rollback'); return res.status(409).json({ error: 'Borderô excluído/cancelado' }); }
+    if (b.dt_pagamento && !String(b.forma_pagamento || '').startsWith('Baixa automática')) {
+      await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de alterar.' });
+    }
+    const atuais = (await client.query(
+      `select t.id, t.numero_doc, coalesce(t.valor_baixa,0) as valor_baixa, t.situacao,
+              (select count(*)::int from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as n_baixas
+         from titulo t where t.bordero_id=$1 and t.situacao<>'C'`, [id])).rows;
+    const porId = new Map(atuais.map(t => [String(t.id), t]));
+    const ficam = new Set(titulos.filter(t => t.id && porId.has(String(t.id))).map(t => String(t.id)));
+    // desfaz recompra e pendências antes de mexer nos títulos
+    await estornarVinculos(id, client.query.bind(client));
+
+    // títulos que saíram da tela
+    for (const t of atuais) {
+      if (ficam.has(String(t.id))) continue;
+      if (t.n_baixas > 0 || t.situacao === 'B') {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'O título ' + (t.numero_doc || t.id) + ' já tem baixa/pagamento. Estorne a baixa antes de tirá-lo do borderô.' });
+      }
+      if (b.simulacao) await client.query(`delete from titulo where id=$1`, [t.id]);
+      else await client.query(`update titulo set situacao='C' where id=$1`, [t.id]);
+    }
+
+    await client.query(`update bordero set cedente_id=$2, dt_movimentacao=$3::date, perc_desagio=$4, perc_comissao=$5,
+                          perc_iof=$6, perc_iof_adicional=$7 where id=$1`, [id, cedenteId, dtMov, pDes, pAdv, pIof, pIofAd]);
+    const dupCheck = async (sacadoId, numero, exceto) => (await client.query(
+      `select t.id from titulo t join bordero bb on bb.id=t.bordero_id
+        where bb.cedente_id=$1 and t.sacado_id=$2 and t.numero_doc=$3 and t.situacao<>'C' and t.id<>$4 limit 1`,
+      [cedenteId, sacadoId, numero, exceto || 0])).rows[0];
+    let tId = null;
+    for (const t of titulos) {
+      const valor = Number(t.valor_titulo), floatD = Number(t.float_dias) || 0, sacadoId = Number(t.sacado_id);
+      const venc = String(t.dt_vencimento).slice(0, 10);
+      const numero = t.numero_doc ? String(t.numero_doc).trim() : null;
+      const existe = t.id && porId.has(String(t.id));
+      if (numero && await dupCheck(sacadoId, numero, existe ? Number(t.id) : 0)) {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'O título ' + numero + ' já existe para esse sacado e cedente (duplicidade).' });
+      }
+      const dias = diasEntre(dtMov, vencEfetivo(venc, floatD));
+      const c = calcTitulo(valor, dias, pDes, pAdv, pIof, pIofAd, despPad);
+      if (existe) {
+        await client.query(
+          `update titulo set sacado_id=$2, tipo_doc_id=$3, numero_doc=$4, valor_titulo=$5, valor_f_compra=$6, valor_comissao=$7,
+             valor_iof=$8, valor_despesa=$9, valor_liquido=$10, qtd_dias=$11, float_dias=$12, dt_vencimento=$13::date,
+             saldo_devedor=case when coalesce(valor_baixa,0)>0 then saldo_devedor else $5 end
+            where id=$1`,
+          [Number(t.id), sacadoId, tipoDocId, numero, valor, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias, floatD, venc]);
+      } else {
+        if (tId == null) tId = Number((await client.query(`select coalesce(max(id),0)+1 as n from titulo`)).rows[0].n);
+        await client.query(
+          `insert into titulo (id, bordero_id, sacado_id, tipo_doc_id, numero_doc, valor_titulo,
+             valor_f_compra, valor_comissao, valor_iof, valor_despesa, valor_liquido, qtd_dias, float_dias,
+             situacao, situacao_cobranca_id, dt_vencimento, dt_digitacao)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'N',
+             (select id from situacao_cobranca where nome='Em carteira'),$14::date,current_date)`,
+          [tId, id, sacadoId, tipoDocId, numero, valor, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias, floatD, venc]);
+        tId++;
+      }
+    }
+    // títulos com baixa parcial: recompõe o saldo a partir das baixas (o valor pode ter mudado)
+    for (const t of atuais) if (ficam.has(String(t.id)) && t.n_baixas > 0) await recalcTituloBaixas(client, t.id);
+
+    const vinc = await aplicarVinculos(client, {
+      bId: id, cedenteId, dtMov, simulacao: !!b.simulacao, numero: b.numero,
+      recompraIds: req.body.recompra_ids, recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe,
+      recompraJuros: req.body.recompra_juros, recompraTaxas: req.body.recompra_taxas,
+      pendenciaIds: req.body.pendencia_ids, user: req.user });
+    await recalcBordero(id, client.query.bind(client));
+    const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
+    if (!b.simulacao) {
+      if (net <= 0.005) await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, id]);
+      else if (b.dt_pagamento) await client.query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1`, [id]);
+    }
+    await client.query('commit');
+    res.json({ ok: true, bordero_id: id, numero: b.numero, simulacao: !!b.simulacao, recompra: vinc.recompraComJuros, liquido_a_pagar: Math.round(net * 100) / 100 });
+  } catch (err) {
+    try { await client.query('rollback'); } catch (e) { /* fora da transação */ }
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { client.release(); }
+});
+
 // POST /borderos/:id/titulos {sacado_id, numero_doc, valor_titulo, dt_vencimento, float_dias, tipo_doc_id}
 //   -> inclui um título novo num borderô já gravado (modo Alterar), calculado com as taxas do borderô
 router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res) => {

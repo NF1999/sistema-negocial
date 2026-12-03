@@ -525,7 +525,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="toggleEditBordero()">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="if(curBordero)nbAbrirAlteracao(curBordero.id)">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
           <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
@@ -644,7 +644,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div class="ced-list" id="nbCedList"></div>
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px">
-          <div class="fld"><label>Data do borderô</label><input type="date" id="nbData"></div>
+          <div class="fld"><label>Data do borderô</label><input type="date" id="nbData" onchange="nbRecalc()"></div>
           <div class="fld"><label>Tipo de documento</label><select id="nbTipo" onchange="nbAplicaTaxaTipo();nbRecalc()"></select></div>
           <div class="fld"><label>Deságio (% a.m.)</label><input id="nbDes" type="number" step="0.01" value="0" style="width:110px" oninput="nbRecalc()"></div>
           <div class="fld"><label>Ad valorem (%)</label><input id="nbAdv" type="number" step="0.01" value="0" style="width:110px" oninput="nbRecalc()"></div>
@@ -692,8 +692,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </div>
 
         <div class="tot" id="nbTot"></div>
+        <div id="nbEditExtra" style="display:none;margin-top:12px;gap:10px;align-items:center;flex-wrap:wrap;border:1px dashed var(--line);border-radius:10px;padding:10px 14px"></div>
         <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end">
-          <button class="mini" onclick="nbLimparConfirma()">Limpar</button>
+          <button class="mini" id="nbLimparBtn" onclick="nbEditId?nbCancelarEdicao():nbLimparConfirma()">Limpar</button>
           <button class="mini on" id="nbGravarBtn" onclick="nbGravar()">Gravar borderô</button>
         </div>
       </div>
@@ -2468,7 +2469,7 @@ function openBorderoDetail(id){
 var bCedId=null;
 function renderDetBar(b){
   var bar=document.getElementById('opDetBar');var btn=document.getElementById('btnAlterar');
-  if(!bordEdit){bar.innerHTML='';bar.style.display='none';btn.classList.remove('on');btn.textContent='✎ Alterar borderô';return;}
+  if(!bordEdit){bar.innerHTML='';bar.style.display='none';btn.classList.remove('on');btn.textContent=b.simulacao?'✎ Alterar simulação':'✎ Alterar borderô';return;}
   btn.classList.add('on');btn.textContent='✓ Concluir alterações';bCedId=b.cedente_id;
   var outra=b.empresa_id==2?'Negocial':'NF';var outraId=b.empresa_id==2?1:2;
   bar.style.display='';bar.className='opdetbar';
@@ -5462,17 +5463,22 @@ function nbAvisoUpd(){
   el.innerHTML=txt.join('<br>');
 }
 var nbModo='bordero';
-function openNovoBordero(modo){
+function openNovoBordero(modo,edicao){
+  if(!edicao&&nbEditId)nbSairEdicao(); // abrir pelo menu sai do modo alterar
   nbModo=(modo==='simulacao')?'simulacao':'bordero';
   var sim=nbModo==='simulacao';
-  document.getElementById('nbTitulo').textContent=sim?'Simulador de borderô':'Novo borderô';
-  document.getElementById('nbSub').textContent=sim
+  var eb=edicao?nbEditB:null;
+  document.getElementById('nbTitulo').textContent=eb?(sim?'Alterar simulação #'+eb.id:'Alterar borderô '+eb.numero):(sim?'Simulador de borderô':'Novo borderô');
+  document.getElementById('nbSub').textContent=eb
+    ?'Mude o que precisar: cedente, data, taxas, títulos (incluir, alterar, tirar), recompra e pendências. Nada muda até clicar em Salvar alterações.'
+    :(sim
     ?'Monte igual a um borderô (recompra, pendências, importação). Salve a simulação para alterar, excluir ou transformar em borderô depois.'
-    :'A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.';
-  document.getElementById('nbGravarBtn').textContent=sim?'Salvar simulação':'Gravar borderô';
+    :'A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.');
+  document.getElementById('nbGravarBtn').textContent=eb?'Salvar alterações':(sim?'Salvar simulação':'Gravar borderô');
+  var lb=document.getElementById('nbLimparBtn');if(lb){lb.textContent=eb?'Cancelar alteração':'Limpar';}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('novobord').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
-  var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
+  var _empB=eb?eb.empresa_id:currentEmp;var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(_empB);lbl.className='emp e'+_empB;}
   var dt=document.getElementById('nbData');if(!dt.value)dt.value=new Date().toISOString().slice(0,10);
   ensureTipos(function(){var sel=document.getElementById('nbTipo');if(sel&&!sel.children.length){sel.innerHTML=tipoOptions(null);}});
   if(!document.getElementById('nbRows').children.length){nbAddRow();}
@@ -5678,11 +5684,19 @@ function nbRecalc(){
    '<div><div class="lb">Líquido a pagar ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL-nbRecTotal-nbRecJuros-nbRecTaxas-nbPendNet)+'</div></div>';
 }
 function nbToggle(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==='none'||!el.style.display)?'':'none';}
-function nbCarregaRecompra(cedenteId){
+function nbCarregaRecompra(cedenteId,atuais){
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};var rows=document.getElementById('nbRecRows'),btn=document.getElementById('nbRecCnt');
   if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbRecompra').style.display='none';nbRecDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
   fetch('/api/operacoes/cedentes/'+cedenteId+'/recompra').then(function(r){return r.json();}).then(function(d){
-    var arr=d.titulos||[];var jt=document.getElementById('nbRecJurosTaxa');if(jt&&(!jt.value||jt.value==='0'))jt.value=(+d.taxa_juros||nbRecTaxaJuros||0);
+    var arr=d.titulos||[];
+    // modo alterar: a recompra que o borderô já fez volta como se estivesse em aberto (saldo + o que foi recomprado) e já marcada
+    var hoje=new Date();hoje.setHours(0,0,0,0);
+    (atuais||[]).forEach(function(v){var base=Math.round(((+v.saldo_atual||0)+(+v.valor||0))*100)/100;
+      var e={id:v.id,numero_doc:v.numero_doc,valor_titulo:v.valor_titulo,dt_vencimento:v.dt_vencimento,dias_atraso:Math.max(0,Math.round((hoje-new Date(String(v.dt_vencimento).slice(0,10)+'T00:00:00'))/86400000)),
+        situacao:'N',tipo_doc_id:v.tipo_doc_id,tipo_doc:v.tipo_doc,bordero_numero:v.bordero_numero,empresa_id:v.empresa_id,empresa:v.empresa,sacado:v.sacado,
+        saldo_devedor:base,valor_baixa:(+v.valor_titulo||0)-base,parcial:base<(+v.valor_titulo||0)-0.005,ult_baixa:v.ult_baixa_outra,_atual:v};
+      var ix=-1;arr.forEach(function(t,i){if(String(t.id)===String(v.id))ix=i;});if(ix>=0)arr[ix]=e;else arr.push(e);});
+    var jt=document.getElementById('nbRecJurosTaxa');if(jt&&(!jt.value||jt.value==='0'))jt.value=(+d.taxa_juros||nbRecTaxaJuros||0);
     nbRecData={tarifa_por_tipo:d.tarifa_por_tipo||{},juros_por_tipo:d.juros_por_tipo||{},taxa_despesa:+d.taxa_despesa||0,lista:arr};
     btn.textContent='('+arr.length+')';
     nbRecDisp={count:arr.length,total:arr.reduce(function(a,t){return a+(+t.valor_titulo||0);},0)};nbAvisoUpd();
@@ -5694,6 +5708,12 @@ function nbCarregaRecompra(cedenteId){
       '<td class="atraso">'+fmtD(t.dt_vencimento)+' ⚠'+(t.parcial?' <span class="tag" style="font-size:10px;color:#e8c07a;border:1px solid #6a5a3a;border-radius:999px;padding:0 6px">parcial</span>':'')+'</td><td class="num nbRecVc" data-face="'+(+t.valor_titulo)+'" data-saldo="'+(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo)+'">'+fmtM(t.valor_titulo)+'</td>'+
       '<td class="num">'+(+t.dias_atraso||0)+'d</td><td class="num nbRecJc muted">—</td><td class="num nbRecTc muted">—</td>'+
       '<td class="num"><button class="mini nbRecEdit" style="padding:2px 8px;display:none" onclick="nbRecAbrir('+t.id+')">editar</button></td></tr>';}).join('');
+    arr.forEach(function(t){if(!t._atual)return;var v=t._atual,base=+t.saldo_devedor||0;
+      var desde=(t.parcial&&t.ult_baixa&&t.ult_baixa>t.dt_vencimento)?t.ult_baixa:t.dt_vencimento;var dias=nbDiasDesde(desde);
+      var j=Math.round((+v.juros||0)*100)/100;
+      nbRecCfg[t.id]={recompra:Math.round((+v.valor||0)*100)/100,face:+t.valor_titulo||0,jurosTaxa:(base>0&&dias>0)?Math.round(j*3000/(base*dias)*10000)/10000:0,jurosVal:j,taxaVal:Math.round((+v.taxa||0)*100)/100};
+      var chk=document.querySelector('.nbRecChk[data-id="'+t.id+'"]');if(chk)chk.checked=true;nbRecLinhaUpd(t.id,nbRecCfg[t.id]);});
+    if((atuais||[]).length)document.getElementById('nbRecompra').style.display='';
     nbRecSum();
   }).catch(function(){document.getElementById('nbRecompra').style.display='none';});
 }
@@ -5780,15 +5800,18 @@ function nbRecSum(){var rec=0,juros=0,taxas=0,marc=0;
   var tot=document.querySelectorAll('.nbRecChk').length;
   var extra=(nbRecJuros+nbRecTaxas)>0?(' · encargos '+fmtM(nbRecJuros+nbRecTaxas)+' (juros '+fmtM(nbRecJuros)+' + taxas '+fmtM(nbRecTaxas)+')'):'';
   document.getElementById('nbRecMsg').textContent=marc+' de '+tot+' marcados · recompra '+fmtM(nbRecTotal+nbRecJuros+nbRecTaxas)+extra;nbRecalc();}
-function nbCarregaPendencias(cedenteId){
+function nbCarregaPendencias(cedenteId,atuais){
   nbPendNet=0;var rows=document.getElementById('nbPendRows'),btn=document.getElementById('nbPendCnt');
   if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbPendencias').style.display='none';nbPendDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
   fetch('/api/operacoes/pendencias?status=A&cedente_id='+cedenteId).then(function(r){return r.json();}).then(function(d){
-    var arr=d.pendencias||[];btn.textContent='('+arr.length+')';
+    var arr=d.pendencias||[];
+    var ja={};(atuais||[]).forEach(function(p){ja[p.id]=1;});arr=(atuais||[]).map(function(p){var q=Object.assign({},p);q._on=true;return q;}).concat(arr.filter(function(p){return !ja[p.id];}));
+    if((atuais||[]).length)document.getElementById('nbPendencias').style.display='';
+    btn.textContent='('+arr.length+')';
     nbPendDisp={count:arr.length,total:arr.reduce(function(a,p){return a+(+p.valor||0);},0)};nbAvisoUpd();
     if(!arr.length){rows.innerHTML='<tr><td colspan="5" class="muted">Sem pendências abertas.</td></tr>';nbPendSum();return;}
     rows.innerHTML=arr.map(function(p){var senL=p.sentido==='F'?'Factoring deve':'Cedente deve';
-      return '<tr><td style="width:28px"><input type="checkbox" class="nbPendChk" data-v="'+(+p.valor)+'" data-s="'+esc(p.sentido)+'" onchange="nbPendSum()"></td>'+
+      return '<tr><td style="width:28px"><input type="checkbox" class="nbPendChk" data-v="'+(+p.valor)+'" data-s="'+esc(p.sentido)+'"'+(p._on?' checked':'')+' onchange="nbPendSum()"></td>'+
       '<td><span class="emp e'+p.empresa_id+'" style="font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid var(--line)">'+esc(p.empresa)+'</span></td>'+
       '<td>'+senL+'</td><td>'+esc(p.motivo||'—')+'</td><td class="num">'+fmtM(p.valor)+'</td></tr>';}).join('');
     // guarda os ids na ordem para o gravar
@@ -5812,6 +5835,66 @@ function nbLimpar(){nbImpMsgLimpa();document.getElementById('nbRows').innerHTML=
   nbRecDisp={count:0,total:0};nbPendDisp={count:0,total:0};nbDocsPend=null;nbAvisoUpd();
   var jt=document.getElementById('nbRecJurosTaxa');if(jt)jt.value='0';
   nbAddRow();nbRecalc();}
+// ===== ALTERAR borderô/simulação na mesma tela do lançamento =====
+var nbEditId=null, nbEditB=null;
+async function nbAbrirAlteracao(id){
+  var gj=function(u){return fetch(u).then(function(r){return r.json();});};
+  try{
+    var r=await Promise.all([gj('/api/operacoes/borderos/'+id),gj('/api/operacoes/borderos/'+id+'/vinculos')]);
+    var d=r[0],v=r[1];if(d.error||v.error){toast('Erro: '+(d.error||v.error));return;}
+    var b=d.bordero;
+    if(b.situacao==='C'){toast('Borderô excluído/cancelado não pode ser alterado');return;}
+    if(b.dt_pagamento&&String(b.forma_pagamento||'').indexOf('Baixa automática')!==0){toast('Este borderô já foi pago ao cedente. Estorne o pagamento antes de alterar.');return;}
+    var ced=b.cedente_cpfcnpj?await gj('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(b.cedente_cpfcnpj)):{};
+    nbEditId=null;nbLimpar();nbEditId=b.id;nbEditB=b;
+    document.getElementById('nbData').value=String(b.dt_movimentacao||'').slice(0,10);
+    openNovoBordero(b.simulacao?'simulacao':'bordero',true);
+    var tits=(d.titulos||[]).filter(function(t){return t.situacao!=='C';});
+    nbCedId=b.cedente_id;nbCedData=(ced&&ced.id)?ced:{id:b.cedente_id,nome:b.cedente};
+    document.getElementById('nbCedInput').value=b.cedente||'';
+    nbCedFloat=+nbCedData.float_padrao||0;nbRecTaxaJuros=+nbCedData.taxa_juros||0;
+    var tipo=tits.length?tits[0].tipo_doc_id:null;
+    ensureTipos(function(){var sel=document.getElementById('nbTipo');sel.innerHTML=tipoOptions(tipo);if(tipo)sel.value=String(tipo);});
+    document.getElementById('nbDes').value=+b.perc_desagio||0;document.getElementById('nbAdv').value=+b.perc_comissao||0;
+    document.getElementById('nbIof').value=(b.perc_iof!=null?+b.perc_iof:1.88);document.getElementById('nbIofAd').value=(b.perc_iof_adicional!=null?+b.perc_iof_adicional:0.38);
+    document.getElementById('nbDesp').value=tits.length?(+tits[0].valor_despesa||0):0;
+    document.getElementById('nbRows').innerHTML='';
+    tits.forEach(function(t){var tr=nbAddRowData({sacado_id:t.sacado_id,sacado_nome:t.sacado||'',numero:t.numero_doc||'',valor:+t.valor_titulo,venc:String(t.dt_vencimento||'').slice(0,10),float:+t.float_dias||0});
+      tr.dataset.tituloId=t.id;
+      if(t.situacao==='B'||(+t.valor_baixa||0)>0){var c=tr.querySelector('.nbNum');c.title='título com baixa';tr.querySelector('.nbSac').insertAdjacentHTML('afterend','<div class="muted" style="font-size:10px;margin-top:2px">'+(t.situacao==='B'?'baixado':'baixa parcial')+' · não pode sair do borderô</div>');}
+    });
+    if(!tits.length)nbAddRow();
+    nbCarregaRecompra(b.cedente_id,v.recompra||[]);nbCarregaPendencias(b.cedente_id,v.pendencias||[]);
+    nbEditExtraRender();nbRecalc();
+  }catch(e){toast('Falha: '+e.message);}
+}
+// NF e transferência de empresa continuam disponíveis no modo alterar
+function nbEditExtraRender(){
+  var el=document.getElementById('nbEditExtra');if(!el)return;var b=nbEditB;
+  if(!nbEditId||!b){el.style.display='none';el.innerHTML='';return;}
+  var outra=b.empresa_id==2?'Negocial':'NF',outraId=b.empresa_id==2?1:2;
+  el.style.display='flex';
+  el.innerHTML='<span class="muted" style="font-size:12px">Nota fiscal</span><input id="nbEdNf" placeholder="nº da nota fiscal emitida" value="'+esc(b.nota_fiscal||'')+'" style="width:190px;background:#15151b;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:6px 8px;font:inherit">'+
+    '<button class="mini" onclick="nbEdFaturar()">Registrar NF</button>'+(b.dt_faturamento?'<span class="muted" style="font-size:12px">NF em '+fmtD(b.dt_faturamento)+'</span>':'')+
+    '<span style="flex:1"></span><button class="mini" onclick="nbEdTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button>';
+}
+function nbEdFaturar(){var nf=document.getElementById('nbEdNf').value.trim();
+  apiPatch('/api/operacoes/borderos/'+nbEditId+'/faturar',{nota_fiscal:nf}).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}nbEditB.nota_fiscal=nf;toast('NF registrada'+(nf?' ('+nf+')':''));});}
+function nbEdTransferir(empId,nome){
+  pwdAsk('Transferir o borderô para '+nome+'? As alterações ainda não gravadas nesta tela serão descartadas.',function(pw){
+    apiPatch('/api/operacoes/borderos/'+nbEditId+'/empresa',{empresa_id:empId,senha:pw}).then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}var id=nbEditId;toast('Borderô transferido para '+nome);nbSairEdicao();openBorderoDetail(id);});
+  });}
+function nbSairEdicao(){nbEditId=null;nbEditB=null;nbLimpar();
+  document.getElementById('nbData').value='';
+  [['nbDes','0'],['nbAdv','0'],['nbIof','1.88'],['nbIofAd','0.38'],['nbDesp','0']].forEach(function(p){document.getElementById(p[0]).value=p[1];});
+  nbEditExtraRender();}
+function nbCancelarEdicao(){
+  confirmaAcao({titulo:'Cancelar alteração',rotulo:'Descartar alterações',
+    msg:'Sair sem gravar? O '+(nbEditB&&nbEditB.simulacao?'simulação':'borderô')+' continua exatamente como estava.',
+    onOk:function(){var id=nbEditId;nbSairEdicao();openBorderoDetail(id);}});
+}
 function nbGravar(){
   if(!nbCedId){toast('Escolha o cedente');return;}
   var tipo=document.getElementById('nbTipo').value;if(!tipo){toast('Escolha o tipo de documento');return;}
@@ -5834,6 +5917,17 @@ function nbGravar(){
     valor_despesa:+document.getElementById('nbDesp').value||0,titulos:titulos,recompra_ids:recompra,recompra_valores:recValores,recompra_detalhe:recDet,
     recompra_juros:nbRecJuros||0,recompra_taxas:nbRecTaxas||0,pendencia_ids:pendIds,simulacao:nbModo==='simulacao'};
   var sim=nbModo==='simulacao';
+  if(nbEditId){
+    var k=0;document.querySelectorAll('#nbRows tr').forEach(function(tr){var v=+tr.querySelector('.nbVal').value||0,venc=tr.querySelector('.nbVenc').value,sac=tr.dataset.sacadoId;
+      if(!v&&!venc&&!sac)return;if(tr.dataset.tituloId)titulos[k].id=+tr.dataset.tituloId;k++;});
+    var eid=nbEditId;toast('Salvando alterações…');
+    apiPatch('/api/operacoes/borderos/'+eid+'/completo',body,'PUT').then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}
+      toast((sim?'Simulação #'+eid:'Borderô '+r.numero)+' alterado · líquido a pagar R$ '+fmtM(r.liquido_a_pagar));
+      nbSairEdicao();openBorderoDetail(eid);
+    }).catch(function(e){toast('Falha: '+e.message);});
+    return;
+  }
   toast(sim?'Salvando simulação…':'Gravando borderô…');
   apiPatch('/api/operacoes/borderos',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
