@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const { consultaCnpj } = require('../receita');
 const { query, pool } = require('../db');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
@@ -159,40 +160,9 @@ const CAMPOS = ['nome', 'nome_fantasia', 'cpf_cnpj', 'pessoa_fisica', 'email', '
 // GET /api/cadastro/cnpj/:cnpj -> consulta dados públicos na Receita (via BrasilAPI)
 // Envia só o CNPJ (identificador público da empresa) ao serviço — nenhum dado do usuário.
 router.get('/cnpj/:cnpj', exigeLogin, async (req, res) => {
-  const digits = String(req.params.cnpj || '').replace(/\D/g, '');
-  if (digits.length !== 14) return res.status(400).json({ error: 'CNPJ deve ter 14 dígitos' });
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
-  try {
-    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + digits, {
-      signal: ctrl.signal, headers: { 'User-Agent': 'sistema-negocial/1.0', 'Accept': 'application/json' }
-    });
-    if (r.status === 404) return res.status(404).json({ error: 'CNPJ não encontrado na Receita' });
-    if (!r.ok) return res.status(502).json({ error: 'Receita indisponível (' + r.status + ')' });
-    const d = await r.json();
-    const end = [
-      [d.descricao_tipo_de_logradouro, d.logradouro].filter(Boolean).join(' '),
-      d.numero, d.complemento, d.bairro,
-      [d.municipio, d.uf].filter(Boolean).join(' - '),
-      d.cep ? ('CEP ' + String(d.cep).replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2')) : ''
-    ].filter(function (x) { return x && String(x).trim(); }).join(', ');
-    const tel = (d.ddd_telefone_1 || '').toString().trim();
-    res.json({
-      cnpj: digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'),
-      nome: d.razao_social || '',
-      nome_fantasia: d.nome_fantasia || '',
-      email: (d.email || '').toLowerCase(),
-      telefone: tel,
-      endereco: end,
-      cep: String(d.cep || '').replace(/\D/g, '').slice(0, 8),
-      cidade: d.municipio || '',
-      uf: d.uf || '',
-      situacao: d.descricao_situacao_cadastral || d.situacao_cadastral || ''
-    });
-  } catch (err) {
-    const msg = (err && err.name === 'AbortError') ? 'Tempo esgotado ao consultar a Receita' : String(err.message || err);
-    res.status(502).json({ error: msg });
-  } finally { clearTimeout(timer); }
+  const r = await consultaCnpj(req.params.cnpj);
+  if (r.error) return res.status(r.status || 502).json({ error: r.error });
+  res.json(r);
 });
 
 // GET /api/cadastro/cep/:cep -> endereço pelo CEP (BrasilAPI, com ViaCEP de reserva).

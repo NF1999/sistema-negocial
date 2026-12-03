@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const { consultaCnpj } = require('../receita');
 const { query, pool } = require('../db');
 const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
@@ -1756,14 +1757,22 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
         return res.json({ id: ex.id, nome: ex.nome, novo: false });
       }
     }
-    if (!nome) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
+    // sacado novo com CNPJ: completa com os dados públicos da Receita (endereço, CEP, cidade, e-mail, telefone)
+    let rf = null;
+    if (digits.length === 14) { const x = await consultaCnpj(digits, 10000); if (!x.error) rf = x; }
+    const nomeFinal = nome || (rf && rf.nome) || '';
+    if (!nomeFinal) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
     const pf = digits.length === 11;
+    const docFmt = rf ? rf.cnpj : (digits || null);
     const nid = Number((await query(`select coalesce(max(id),0)+1 as n from pessoa`)).rows[0].n);
     const r = (await query(
-      `insert into pessoa (id, nome, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro)
-       values ($1,$2,$3,$4,true,false,'N',current_date) returning id, nome`,
-      [nid, nome, digits || null, pf])).rows[0];
-    res.json({ id: r.id, nome: r.nome, novo: true });
+      `insert into pessoa (id, nome, nome_fantasia, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro,
+                           endereco, cep, cidade, uf, email, telefone)
+       values ($1,$2,$3,$4,$5,true,false,'N',current_date,$6,$7,$8,$9,$10,$11) returning id, nome`,
+      [nid, nomeFinal, rf ? (rf.nome_fantasia || null) : null, docFmt, pf,
+        rf ? (rf.endereco || null) : null, rf ? (rf.cep || null) : null, rf ? (rf.cidade || null) : null,
+        rf ? (rf.uf || null) : null, rf ? (rf.email || null) : null, rf ? (rf.telefone || null) : null])).rows[0];
+    res.json({ id: r.id, nome: r.nome, novo: true, receita: !!rf });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

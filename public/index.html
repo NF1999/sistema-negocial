@@ -658,7 +658,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <tbody id="nbRows"></tbody>
         </table>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center">
-          <button class="mini" onclick="nbAddRow()">+ Adicionar título</button>
+          <button class="mini" onclick="nbImpMsgLimpa();nbAddRow()">+ Adicionar título</button>
           <button class="mini" onclick="document.getElementById('nbXmlFile').click()">⇪ Importar NF-e / duplicata (XML ou PDF)</button>
           <input type="file" id="nbXmlFile" accept=".xml,.pdf,text/xml,application/xml,application/pdf" multiple style="display:none" onchange="nbImportFiles(this.files);this.value=''">
           <span class="muted" id="nbImpMsg" style="font-size:12px"></span>
@@ -713,12 +713,15 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
               <input id="nbRecMValor" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
             <div id="nbRecMValorHint" class="muted" style="font-size:11px;margin-top:-6px"></div>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Juros de atualização (% a.m.)</span>
-              <input id="nbRecMJuros" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
-            <div style="display:flex;justify-content:space-between;font-size:13px"><span class="muted">Juros pelo atraso (<span id="nbRecMDias">0</span> dias)</span><b id="nbRecMJurosVal">R$ 0,00</b></div>
+              <input id="nbRecMJuros" type="number" step="0.0001" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Valor dos juros (R$) <span class="muted" style="font-size:11px">· <span id="nbRecMDias">0</span> dias sobre <span id="nbRecMBase">0,00</span></span></span>
+              <input id="nbRecMJurosVal" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc('juros')"></label>
+            <div class="muted" style="font-size:11px;margin-top:-6px">Juros sobre o saldo total do título, mesmo recomprando menos. Mudar o valor ajusta a taxa ao lado.</div>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Taxa do título (R$)</span>
               <input id="nbRecMTaxa" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
             <div id="nbRecMTaxaHint" class="muted" style="font-size:11px;margin-top:-6px"></div>
             <div style="border-top:1px solid var(--line);margin-top:4px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px"><span>Total de encargos</span><b id="nbRecMTotal" style="color:var(--accent)">R$ 0,00</b></div>
+            <div style="display:flex;justify-content:space-between;font-size:13px"><span class="muted">Recompra + encargos (desconta do líquido)</span><b id="nbRecMGeral">R$ 0,00</b></div>
           </div>
           <div style="margin-top:18px;display:flex;gap:10px;justify-content:flex-end">
             <button class="mini" onclick="nbRecCancelar()">Cancelar</button>
@@ -5397,6 +5400,7 @@ function nbAddRowData(d){
   if(d.float!=null)tr.querySelector('.nbFl').value=d.float;
   return tr;
 }
+function nbImpMsgLimpa(){var m=document.getElementById('nbImpMsg');if(m){m.textContent='';m.style.color='';}}
 function nbXmlText(node,tag){var e=node.getElementsByTagName(tag)[0];return e?(e.textContent||'').trim():'';}
 // ---- parsers (retornam {cedente_doc, sacado_doc, sacado_nome, titulos:[{numero,valor,venc}]}) ----
 function nbParseXML(txt){
@@ -5428,7 +5432,7 @@ async function nbApplyParsed(parsed,ctx){
   var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome})}).then(function(r){return r.json();});
   if(sac.error)throw new Error(sac.error);
-  if(sac.novo)ctx.novosSac++;
+  if(sac.novo){ctx.novosSac++;if(sac.receita)ctx.receitaSac++;}
   (parsed.titulos||[]).forEach(function(tt){
     nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:tt.numero,valor:tt.valor||'',venc:tt.venc||'',float:+nbCedFloat||0});
     ctx.totDup++;
@@ -5438,7 +5442,7 @@ async function nbApplyParsed(parsed,ctx){
 async function nbImportFiles(files){
   if(!files||!files.length)return;
   var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
-  var ctx={totDup:0,novosSac:0,arqOk:0,cedDoc:null};var erros=[];
+  var ctx={totDup:0,novosSac:0,receitaSac:0,arqOk:0,cedDoc:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
   });
@@ -5458,7 +5462,7 @@ async function nbImportFiles(files){
     }catch(e){}
   }
   nbRecalc();
-  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s)':'');
+  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'');
   if(erros.length){msg.style.color='#e8a0a0';msg.textContent=resumo+' · '+erros.length+' aviso(s): '+erros.slice(0,2).join(' | ');}
   else{msg.style.color='';msg.textContent=resumo+'. Confira os títulos e grave.';}
   toast('Importação: '+resumo);
@@ -5553,7 +5557,9 @@ function nbRecAbrir(id){
   var cfg=nbRecCfg[id];
   var parcial=!!t.parcial;
   var base=parcial?(+t.saldo_devedor||+t.valor_titulo):(+t.valor_titulo);
-  var dias=(parcial&&t.ult_baixa)?nbDiasDesde(t.ult_baixa):(+t.dias_atraso||0);
+  // baixado parcialmente: juros contam da última baixa (os anteriores já foram cobrados), nunca antes do vencimento
+  var desdeJ=(parcial&&t.ult_baixa&&String(t.ult_baixa).slice(0,10)>String(t.dt_vencimento).slice(0,10))?t.ult_baixa:null;
+  var dias=desdeJ?nbDiasDesde(desdeJ):(+t.dias_atraso||0);
   t._base=base;t._dias=dias;
   var taxaJ=cfg?cfg.jurosTaxa:nbRecJurosSugerido(t);
   var tar=cfg?cfg.taxaVal:nbRecTarifaSugerida(t);
@@ -5561,22 +5567,35 @@ function nbRecAbrir(id){
   document.getElementById('nbRecMValor').value=val||0;
   document.getElementById('nbRecMJuros').value=taxaJ||0;
   document.getElementById('nbRecMTaxa').value=tar||0;
-  document.getElementById('nbRecMDias').textContent=dias;
+  document.getElementById('nbRecMDias').textContent=dias;document.getElementById('nbRecMBase').textContent='R$ '+fmtM(base);
+  document.getElementById('nbRecMJurosVal').value=cfg?(+cfg.jurosVal||0).toFixed(2):'';
   document.getElementById('nbRecModalInfo').innerHTML='<b>'+esc(t.tipo_doc||'Título')+' nº '+esc(t.numero_doc||'—')+'</b><br>'+esc(t.sacado||'—')+' · venc. '+fmtD(t.dt_vencimento)+(parcial?(' · baixado parcialmente · saldo <b>R$ '+fmtM(base)+'</b>'):(' · atraso '+dias+' dias'))+'<br>Valor de face: <b>R$ '+fmtM(t.valor_titulo)+'</b>'+((parcial&&t.ult_baixa)?('<br>Juros contados a partir da última baixa ('+fmtD(t.ult_baixa)+'), '+dias+' dias'):'');
   var tipoLbl=t.tipo_doc||'tipo';var temTar=nbRecData.tarifa_por_tipo&&nbRecData.tarifa_por_tipo[t.tipo_doc_id]!=null;
   document.getElementById('nbRecMTaxaHint').textContent=temTar?('Taxa padrão de '+tipoLbl+' deste cedente.'):'Taxa padrão do cedente (sem tarifa específica para '+tipoLbl+').';
   document.getElementById('nbRecMValorHint').textContent=parcial?('Padrão: o saldo R$ '+fmtM(base)+'. Pode recomprar menos.'):('Padrão: o valor de face. Pode recomprar menos.');
-  nbRecModalCalc();
+  nbRecModalCalc('abrir');
   document.getElementById('nbRecModal').style.display='flex';
 }
-function nbRecModalCalc(){
+// juros SEMPRE sobre o saldo total do título (t._base), mesmo quando recompra só parte.
+// origem 'juros': o usuário digitou o valor dos juros -> a taxa (% a.m.) é recalculada a partir dele.
+function nbRecModalCalc(origem){
   var t=nbRecTituloById(nbRecModalId);if(!t)return;
   var val=+document.getElementById('nbRecMValor').value||0;
-  var taxaJ=+document.getElementById('nbRecMJuros').value||0;var tar=+document.getElementById('nbRecMTaxa').value||0;
+  var tj=document.getElementById('nbRecMJuros'),jv=document.getElementById('nbRecMJurosVal');
+  var tar=+document.getElementById('nbRecMTaxa').value||0;
   var dias=(t._dias!=null)?t._dias:(+t.dias_atraso||0);
-  var j=nbRecCalcJuros(val,dias,taxaJ);
-  document.getElementById('nbRecMJurosVal').textContent='R$ '+fmtM(j);
+  var base=(t._base!=null)?t._base:(+t.valor_titulo||0);
+  var j;
+  if(origem==='juros'){
+    j=Math.max(0,+jv.value||0);
+    if(base>0&&dias>0)tj.value=Math.round(j*3000/(base*dias)*10000)/10000;
+  }else if(origem==='abrir'&&jv.value!==''){
+    j=+jv.value||0;
+  }else{
+    j=nbRecCalcJuros(base,dias,+tj.value||0);jv.value=j.toFixed(2);
+  }
   document.getElementById('nbRecMTotal').textContent='R$ '+fmtM(j+tar);
+  document.getElementById('nbRecMGeral').textContent='R$ '+fmtM(val+j+tar);
 }
 function nbRecCancelar(){document.getElementById('nbRecModal').style.display='none';nbRecModalId=null;}
 function nbRecConfirmar(){
@@ -5586,8 +5605,8 @@ function nbRecConfirmar(){
   if(val<=0){toast('Informe o valor a recomprar');return;}
   if(val>base+0.005){toast('O valor não pode passar de R$ '+fmtM(base));return;}
   var taxaJ=+document.getElementById('nbRecMJuros').value||0;var tar=+document.getElementById('nbRecMTaxa').value||0;
-  var dias=(t._dias!=null)?t._dias:(+t.dias_atraso||0);
-  var j=nbRecCalcJuros(val,dias,taxaJ);
+  var j=Math.round((+document.getElementById('nbRecMJurosVal').value||0)*100)/100;
+  if(j<0){toast('Juros inválido');return;}
   nbRecCfg[t.id]={recompra:Math.round(val*100)/100,face:+t.valor_titulo||0,jurosTaxa:taxaJ,jurosVal:j,taxaVal:tar};
   var chk=document.querySelector('.nbRecChk[data-id="'+t.id+'"]');if(chk)chk.checked=true;
   nbRecLinhaUpd(t.id,nbRecCfg[t.id]);
@@ -5631,7 +5650,7 @@ function nbLimparConfirma(){
     msg:'Apagar todos os dados digitados ('+(nbModo==='simulacao'?'simulação':'borderô')+', cedente, títulos, recompra e pendências marcadas)?\n\nNada foi gravado ainda; esta ação não pode ser desfeita.',
     onOk:nbLimpar});
 }
-function nbLimpar(){document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
+function nbLimpar(){nbImpMsgLimpa();document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};nbPendNet=0;nbCedFloat=0;nbRecTaxaJuros=0;
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
