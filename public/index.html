@@ -2417,6 +2417,7 @@ function loadBorderos(reset){
 }
 var curBordero=null, curTitulos=[], bordEdit=false, TIPOS=null;
 function openBorderoDetail(id){
+  if(!FERIADOS_OK)carregaFeriadosCalc();
   fetch('/api/operacoes/borderos/'+id).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var b=d.bordero;curBordero=b;curTitulos=d.titulos||[];
@@ -2569,7 +2570,7 @@ function bvSalvar(){
     closeModal();toast('Recompra e pendências refeitas · líquido a pagar R$ '+fmtM(r.liquido_a_pagar));openBorderoDetail(curBordero.id);
   }).catch(function(e){btn.disabled=false;toast('Falha: '+e.message);});
 }
-function bordVencEfetivo(venc,fl){var d=new Date(venc+'T00:00:00');d.setDate(d.getDate()+(+fl||0));while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);return d;}
+function bordVencEfetivo(venc,fl){return vencEfetivoCalc(venc,fl);}
 function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
 function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
 function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
@@ -5302,6 +5303,28 @@ function caBuscarCnpj(){
   }).catch(function(e){msg.style.color='#e8a0a0';msg.textContent='Falha ao consultar: '+e.message;});
 }
 
+// ===== Vencimento efetivo (igual à Cuper e ao servidor, server/calc.js) =====
+// 1) vencimento em fim de semana/feriado vai para o próximo dia útil; 2) soma o float (dias corridos);
+// 3) se cair em fim de semana/feriado, prorroga de novo. Feriados: nacionais fixos + UTILITÁRIOS > Feriados.
+var FERIADOS_FIXOS=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'];
+var FERIADOS_SET={},FERIADOS_OK=false;
+function carregaFeriadosCalc(cb){
+  fetch('/api/config/feriados').then(function(r){return r.json();}).then(function(d){
+    FERIADOS_SET={};(d.feriados||[]).forEach(function(f){FERIADOS_SET[f.data]=1;});FERIADOS_OK=true;if(cb)cb();
+  }).catch(function(){});
+}
+function diaUtilCalc(d){
+  if(d.getDay()===0||d.getDay()===6)return false;
+  var s=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return FERIADOS_FIXOS.indexOf(s.slice(5))<0&&!FERIADOS_SET[s];
+}
+function vencEfetivoCalc(venc,fl){
+  var d=new Date(String(venc).slice(0,10)+'T00:00:00');
+  while(!diaUtilCalc(d))d.setDate(d.getDate()+1);
+  d.setDate(d.getDate()+(+fl||0));
+  while(!diaUtilCalc(d))d.setDate(d.getDate()+1);
+  return d;
+}
 // ===== SIMULADOR / CÁLCULO AO VIVO (motor compartilhado com o borderô e o app dos sócios) =====
 function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
   valor=+valor||0;dias=+dias||0;
@@ -5316,13 +5339,7 @@ function calcTitulo(valor,dias,tDes,tAdv,iofAA,desp,iofAdPct){
 }
 // Simulador = Novo borderô em modo simulação (idêntico, com recompra/pendências/importação e opção de salvar)
 function openSimulador(){ openNovoBordero('simulacao'); }
-// data efetiva = vencimento + float; se cair em sábado/domingo prorroga p/ próximo dia útil (feriados: pendente tabela FERIADOS)
-function simVencEfetivo(venc,floatD){
-  if(!venc)return null;
-  var d=new Date(venc+'T00:00:00');d.setDate(d.getDate()+(+floatD||0));
-  while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);
-  return d;
-}
+function simVencEfetivo(venc,floatD){if(!venc)return null;return vencEfetivoCalc(venc,floatD);}
 function simDias(venc,floatD){
   var base=document.getElementById('simBase').value;if(!venc||!base)return 0;
   var ef=simVencEfetivo(venc,floatD);
@@ -5464,6 +5481,7 @@ function nbAvisoUpd(){
 }
 var nbModo='bordero';
 function openNovoBordero(modo,edicao){
+  if(!FERIADOS_OK)carregaFeriadosCalc(function(){if(typeof nbRecalc==='function')nbRecalc();});
   if(!edicao&&nbEditId)nbSairEdicao(); // abrir pelo menu sai do modo alterar
   nbModo=(modo==='simulacao')?'simulacao':'bordero';
   var sim=nbModo==='simulacao';
@@ -5485,7 +5503,7 @@ function openNovoBordero(modo,edicao){
   nbRecalc();
 }
 function nbDiasRow(venc,floatD){var base=document.getElementById('nbData').value;if(!venc||!base)return null;
-  var d=new Date(venc+'T00:00:00');d.setDate(d.getDate()+(+floatD||0));while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);
+  var d=vencEfetivoCalc(venc,floatD);
   return Math.round((d-new Date(base+'T00:00:00'))/86400000);}
 function nbAddRow(){
   var tb=document.getElementById('nbRows');var tr=document.createElement('tr');

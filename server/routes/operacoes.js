@@ -2,11 +2,19 @@
 const express = require('express');
 const { consultaCnpj } = require('../receita');
 const { query, pool } = require('../db');
-const { calcTitulo, vencEfetivo, diasEntre } = require('../calc');
+const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
 const router = express.Router();
+
+// feriados (tabela feriado) em cache de 1 min, usados no vencimento efetivo de todo cálculo de dias
+let FER = new Set(), FER_EM = 0;
+router.use(async (req, res, next) => {
+  if (Date.now() - FER_EM > 60000) { FER = await carregaFeriados(query); FER_EM = Date.now(); }
+  next();
+});
+function vencEfetivo(venc, floatD) { return vencEfetivoBase(venc, floatD, FER); }
 
 // POST /importar-duplicata  (corpo = bytes do PDF) -> extrai texto e devolve as duplicatas
 router.post('/importar-duplicata', exigeLogin,

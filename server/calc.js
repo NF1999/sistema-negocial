@@ -21,15 +21,32 @@ function calcTitulo(valor, dias, percDes, percAdv, iofAA, iofAdPct, desp) {
   };
 }
 
-// vencimento efetivo = vencimento + float, prorrogado p/ próximo dia útil (sáb/dom).
-// (feriados dependem da tabela FERIADOS, ainda não migrada)
-function vencEfetivo(venc, floatDias) {
-  var d = new Date(venc + 'T00:00:00'); d.setDate(d.getDate() + (+floatDias || 0));
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
-  return d;
+// Feriados nacionais fixos (sempre valem, mesmo sem cadastro). Os demais (Carnaval,
+// Sexta-feira Santa, Corpus Christi, municipais) vêm da tabela feriado (UTILITÁRIOS > Feriados).
+const FERIADOS_FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function diaUtil(d, feriados) {
+  if (d.getDay() === 0 || d.getDay() === 6) return false;
+  const s = iso(d);
+  if (FERIADOS_FIXOS.indexOf(s.slice(5)) >= 0) return false;
+  return !(feriados && feriados.has(s));
+}
+function proxUtil(d, feriados) { while (!diaUtil(d, feriados)) d.setDate(d.getDate() + 1); return d; }
+// Vencimento efetivo, como na Cuper (conferido no borderô 64956 de 03/12/2026):
+// 1) o vencimento que cai em fim de semana/feriado é prorrogado para o próximo dia útil;
+// 2) soma o float (dias corridos); 3) se cair em fim de semana/feriado, prorroga de novo.
+function vencEfetivo(venc, floatDias, feriados) {
+  const d = proxUtil(new Date(String(venc).slice(0, 10) + 'T00:00:00'), feriados);
+  d.setDate(d.getDate() + (+floatDias || 0));
+  return proxUtil(d, feriados);
+}
+// carrega a tabela feriado como Set de 'AAAA-MM-DD' (q = função query do db)
+async function carregaFeriados(q) {
+  try { return new Set((await q(`select to_char(data,'YYYY-MM-DD') as d from feriado`)).rows.map(r => r.d)); }
+  catch (e) { return new Set(); }
 }
 function diasEntre(base, dataFim) {
   return Math.round((dataFim - new Date(base + 'T00:00:00')) / 86400000);
 }
 
-module.exports = { r2, calcTitulo, vencEfetivo, diasEntre };
+module.exports = { r2, calcTitulo, vencEfetivo, diasEntre, diaUtil, carregaFeriados, FERIADOS_FIXOS };
