@@ -1798,6 +1798,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="chatin"><input id="chatinput" placeholder="Escreva uma mensagem..."><button id="chatsend">Enviar</button></div>
 </div></div>
 
+<!-- MODAL: confirmação de ação (reutilizável) -->
+<div class="modal" id="confirmModal"><div class="sheet" style="max-width:460px">
+  <div class="mh"><div><div class="nm2" id="cfTitle">Confirmar</div></div><button class="x" id="cfNo">×</button></div>
+  <div class="mbody"><div id="cfMsg" style="font-size:14px;line-height:1.55;white-space:pre-line;padding:4px 2px"></div></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 16px 4px">
+    <button id="cfCancel" style="background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:9px 16px;font-weight:600;cursor:pointer">Cancelar</button>
+    <button id="cfYes" style="background:var(--accent);color:#0f0f0f;border:0;border-radius:9px;padding:9px 18px;font-weight:700;cursor:pointer">Confirmar</button>
+  </div>
+</div></div>
+
 <!-- MODAL: rascunho pronto para o Leo confirmar (e-mail / WhatsApp) -->
 <div class="modal" id="draftModal"><div class="sheet" style="max-width:640px">
   <div class="mh"><div><div class="nm2" id="dfTitle">Mensagem pronta</div><div class="rl" id="dfWho">revise e confirme o envio</div></div><button class="x" data-close>×</button></div>
@@ -4618,12 +4628,28 @@ function blSegundaVia(id){
     boletoAbrir([d.boleto],d.conta);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
+// Modal de confirmação reutilizável (mais confiável que o confirm() nativo, que
+// alguns navegadores suprimem). opts: {titulo, msg, rotulo, onOk}
+function confirmaAcao(opts){
+  opts=opts||{};
+  document.getElementById('cfTitle').textContent=opts.titulo||'Confirmar';
+  document.getElementById('cfMsg').textContent=opts.msg||'';
+  var yes=document.getElementById('cfYes');
+  yes.textContent=opts.rotulo||'Confirmar';
+  yes.onclick=function(){closeModal();if(opts.onOk)opts.onOk();};
+  document.getElementById('cfNo').onclick=closeModal;
+  document.getElementById('cfCancel').onclick=closeModal;
+  openModal('confirmModal');
+}
 function blAnular(id){
-  if(!confirm('Anular o boleto emitido deste título?\n\nO nosso número é cancelado e o título volta para a lista de emissão. Só é possível enquanto o boleto não foi enviado ao banco em remessa.'))return;
-  apiPatch('/api/cobranca/boletos/anular',{titulo_ids:[id]},'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}
-    toast('Boleto anulado — o título voltou para a lista de emissão.');blBuscar();
-  }).catch(function(e){toast('Falha: '+e.message);});
+  confirmaAcao({titulo:'Anular boleto',rotulo:'Anular boleto',
+    msg:'Anular o boleto emitido deste título?\n\nO nosso número é cancelado e o título volta para a lista de emissão. Só é possível enquanto o boleto não foi enviado ao banco em remessa.',
+    onOk:function(){
+      apiPatch('/api/cobranca/boletos/anular',{titulo_ids:[id]},'POST').then(function(r){
+        if(r.error){toast('Erro: '+r.error);return;}
+        toast('Boleto anulado — o título voltou para a lista de emissão.');blBuscar();
+      }).catch(function(e){toast('Falha: '+e.message);});
+    }});
 }
 // --- código de barras Interleaved 2 of 5 (44 dígitos) -> SVG ---
 function i2of5svg(num){
