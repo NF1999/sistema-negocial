@@ -36,11 +36,12 @@ function diaUtil(d, feriados) {
 function proxUtil(d, feriados) { while (!diaUtil(d, feriados)) d.setDate(d.getDate() + 1); return d; }
 // Vencimento efetivo, como na Cuper (conferido no borderô 64956 de 03/12/2026):
 // 1) o vencimento que cai em fim de semana/feriado é prorrogado para o próximo dia útil;
-// 2) soma o float (dias corridos); 3) se cair em fim de semana/feriado, prorroga de novo.
+// 2) soma o float em DIAS ÚTEIS (conferido também no borderô 39574: venc 30/12 + float 3 = 05/01, 33 dias).
 function vencEfetivo(venc, floatDias, feriados) {
   const d = proxUtil(new Date(String(venc).slice(0, 10) + 'T00:00:00'), feriados);
-  d.setDate(d.getDate() + (+floatDias || 0));
-  return proxUtil(d, feriados);
+  let n = Math.max(0, Math.round(+floatDias || 0));
+  while (n > 0) { d.setDate(d.getDate() + 1); if (diaUtil(d, feriados)) n--; }
+  return d;
 }
 // carrega a tabela feriado como Set de 'AAAA-MM-DD' (q = função query do db)
 async function carregaFeriados(q) {
