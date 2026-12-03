@@ -668,18 +668,18 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div id="nbAviso" style="display:none;margin-top:14px;border:1px solid #e8a047;background:rgba(232,160,71,.08);border-radius:10px;padding:11px 14px;font-size:13px;color:#e8c07a"></div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-          <button class="mini" id="nbRecBtn" onclick="nbToggle('nbRecompra')">↻ Recompra de vencidos <span id="nbRecCnt" class="muted"></span></button>
+          <button class="mini" id="nbRecBtn" onclick="nbToggle('nbRecompra')">↻ Recompra <span id="nbRecCnt" class="muted"></span></button>
           <button class="mini" id="nbPendBtn" onclick="nbToggle('nbPendencias')">⚖ Pendências do cliente <span id="nbPendCnt" class="muted"></span></button>
         </div>
 
         <div id="nbRecompra" style="display:none;margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-            <b style="color:var(--accent)">Recompra de vencidos (Negocial + NF)</b>
+            <b style="color:var(--accent)">Recompra (Negocial + NF)</b>
             <div style="display:flex;align-items:center;gap:6px"><label class="muted" style="font-size:11px">Juros padrão (% a.m.)</label><input id="nbRecJurosTaxa" type="number" step="0.01" value="0" style="width:80px;background:#15151b;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:5px 7px;font:inherit;text-align:right"></div>
             <span class="muted" id="nbRecMsg" style="font-size:12px"></span>
           </div>
-          <div class="muted" style="font-size:12px;margin-bottom:8px">Títulos vencidos em aberto deste cedente, das duas empresas. Ao marcar um título abre a janela de recompra: confira o juros de atualização e a taxa do título (já preenchidos, pode alterar) e confirme. Os marcados são baixados e descontados do líquido.</div>
-          <div style="max-height:220px;overflow:auto"><table><thead><tr><th></th><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Atraso</th><th class="num">Juros</th><th class="num">Taxa</th><th></th></tr></thead><tbody id="nbRecRows"></tbody></table></div>
+          <div class="muted" style="font-size:12px;margin-bottom:8px">Todos os títulos em aberto deste cedente, das duas empresas: vencidos, vencendo hoje e a vencer. Ao marcar um título abre a janela de recompra. Vencido: juros de atualização. A vencer: deságio por antecipação, que devolve valor ao cedente (2,5% a.m. já preenchido). Valor, taxa e tarifa são editáveis. Os marcados são baixados e descontados do líquido.</div>
+          <div style="max-height:220px;overflow:auto"><table><thead><tr><th></th><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Prazo</th><th class="num">Juros / deságio</th><th class="num">Taxa</th><th></th></tr></thead><tbody id="nbRecRows"></tbody></table></div>
         </div>
 
         <div id="nbPendencias" style="display:none;margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px">
@@ -713,16 +713,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Valor a recomprar (R$)</span>
               <input id="nbRecMValor" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
             <div id="nbRecMValorHint" class="muted" style="font-size:11px;margin-top:-6px"></div>
-            <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Juros de atualização (% a.m.)</span>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span id="nbRecMJurosLbl">Juros de atualização (% a.m.)</span>
               <input id="nbRecMJuros" type="number" step="0.0001" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
-            <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Valor dos juros (R$) <span class="muted" style="font-size:11px">· <span id="nbRecMDias">0</span> dias sobre <span id="nbRecMBase">0,00</span></span></span>
+            <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span><span id="nbRecMJurosValLbl">Valor dos juros (R$)</span> <span class="muted" style="font-size:11px">· <span id="nbRecMDias">0</span> <span id="nbRecMDiasLbl">dias</span> sobre <span id="nbRecMBase">0,00</span></span></span>
               <input id="nbRecMJurosVal" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc('juros')"></label>
-            <div class="muted" style="font-size:11px;margin-top:-6px">Juros sobre o saldo total do título, mesmo recomprando menos. Mudar o valor ajusta a taxa ao lado.</div>
+            <div id="nbRecMJurosHint" class="muted" style="font-size:11px;margin-top:-6px">Juros sobre o saldo total do título, mesmo recomprando menos. Mudar o valor ajusta a taxa ao lado.</div>
             <label style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Taxa do título (R$)</span>
               <input id="nbRecMTaxa" type="number" step="0.01" min="0" style="width:110px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right" oninput="nbRecModalCalc()"></label>
             <div id="nbRecMTaxaHint" class="muted" style="font-size:11px;margin-top:-6px"></div>
-            <div style="border-top:1px solid var(--line);margin-top:4px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px"><span>Total de encargos</span><b id="nbRecMTotal" style="color:var(--accent)">R$ 0,00</b></div>
-            <div style="display:flex;justify-content:space-between;font-size:13px"><span class="muted">Recompra + encargos (desconta do líquido)</span><b id="nbRecMGeral">R$ 0,00</b></div>
+            <div style="border-top:1px solid var(--line);margin-top:4px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px"><span id="nbRecMTotalLbl">Total de encargos</span><b id="nbRecMTotal" style="color:var(--accent)">R$ 0,00</b></div>
+            <div style="display:flex;justify-content:space-between;font-size:13px"><span class="muted" id="nbRecMGeralLbl">Recompra + encargos (desconta do líquido)</span><b id="nbRecMGeral">R$ 0,00</b></div>
           </div>
           <div style="margin-top:18px;display:flex;gap:10px;justify-content:flex-end">
             <button class="mini" onclick="nbRecCancelar()">Cancelar</button>
@@ -4040,7 +4040,8 @@ function borderoPDF(id){
     var empRef=function(e){return isNF?'NF':esc(e||'');};  // no PDF da NF, origem sempre aparece como NF
     // logo estilizado (monograma NF) antes do nome, na cor do nome
     var logo='<svg viewBox="0 0 32 32" width="30" height="30" style="vertical-align:middle;margin-right:12px"><g fill="none" stroke="'+corNome+'" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg>';
-    var recTotal=0;rec.forEach(function(x){recTotal+=Number(x.valor_titulo)||0;});
+    var recTotal=0,recJ=0,recD=0,recT=0,recDet=false;rec.forEach(function(x){recTotal+=Number(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)||0;
+      if(x.rec_juros!=null){recDet=true;var j=Number(x.rec_juros)||0;if(j<0)recD+=-j;else recJ+=j;recT+=Number(x.rec_tarifa)||0;}});
     var recJuros=Number(b.valor_recompra_juros)||0;
     var recComJuros=Number(b.valor_recompra)||(recTotal+recJuros);
     var pendNet=Number(b.valor_pendencias)||0;
@@ -4048,7 +4049,7 @@ function borderoPDF(id){
     var aPagar=Math.round((liquidoOper-recComJuros-pendNet)*100)/100;
     var pix=(!isNF && b.oficial)?('PIX (CNPJ): '+(b.cnpj||'')):'';  // NF não leva PIX/CNPJ da Negocial
     var titRows=ts.map(function(t){return '<tr><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="c">'+dt(t.dt_vencimento)+'</td><td class="r">'+(t.qtd_dias!=null?t.qtd_dias:'—')+'</td><td class="r">'+m(t.valor_titulo)+'</td><td class="r">'+m(t.valor_liquido)+'</td></tr>';}).join('');
-    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+(x.dias_atraso||0)+'d</td><td class="r">'+m(x.valor_titulo)+'</td></tr>';}).join('');
+    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td><td class="r">'+((+x.dias_atraso||0)>0?(x.dias_atraso+'d atraso'):((+x.dias_atraso||0)===0?'no dia':('antecipado '+(-x.dias_atraso)+'d')))+'</td><td class="r">'+m(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)+'</td></tr>';}).join('');
     var penRows=pen.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
     var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
@@ -4097,8 +4098,10 @@ function borderoPDF(id){
         '<tbody>'+(titRows||'<tr><td colspan="7" style="text-align:center;color:#999">sem títulos</td></tr>')+'</tbody>'+
         '<tfoot><tr><td colspan="5">Totais</td><td class="r">'+m(b.valor_titulos)+'</td><td class="r">'+m(b.valor_liquido)+'</td></tr></tfoot></table>'+
       '<div class="cols"><div class="left">'+
-        (rec.length?('<h3>Recompra de vencidos</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Atraso</th><th class="r">Valor</th></tr></thead><tbody>'+recRows+'</tbody>'+
-          '<tfoot><tr><td colspan="5">Subtotal recompra</td><td class="r">'+m(recTotal)+'</td></tr>'+(recJuros?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJuros)+'</td></tr>':'')+'</tfoot></table>'):'')+
+        (rec.length?('<h3>Recompra</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Prazo</th><th class="r">Valor</th></tr></thead><tbody>'+recRows+'</tbody>'+
+          '<tfoot><tr><td colspan="5">Subtotal recompra</td><td class="r">'+m(recTotal)+'</td></tr>'+
+          (recDet?((recJ?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJ)+'</td></tr>':'')+(recD?'<tr><td colspan="5">(−) Deságio por antecipação (devolvido ao cedente)</td><td class="r">-'+m(recD)+'</td></tr>':'')+(recT?'<tr><td colspan="5">Tarifas</td><td class="r">'+m(recT)+'</td></tr>':''))
+            :(recJuros?'<tr><td colspan="5">Juros de atualização</td><td class="r">'+m(recJuros)+'</td></tr>':''))+'</tfoot></table>'):'')+
         (pen.length?('<h3>Pendências do cliente abatidas</h3><table><thead><tr><th>Empresa</th><th>Sentido</th><th>Motivo</th><th class="r">Valor</th></tr></thead><tbody>'+penRows+'</tbody></table>'):'')+
       '</div><div class="right"><div class="totbox">'+
         linhaTot('Valor dos títulos','R$ '+m(b.valor_titulos))+
@@ -5679,7 +5682,7 @@ function nbRecalc(){
    '<div><div class="lb">IOF</div><div class="vl">R$ '+fmtM(tI)+'</div></div>'+
    '<div><div class="lb">IOF adicional</div><div class="vl">R$ '+fmtM(tIA)+'</div></div>'+
    '<div><div class="lb">Despesas</div><div class="vl">R$ '+fmtM(tD)+'</div></div>'+
-   ((nbRecTotal+nbRecJuros+nbRecTaxas)>0?'<div><div class="lb">(−) Recompra'+((nbRecJuros+nbRecTaxas)>0?' (c/ encargos)':'')+'</div><div class="vl" style="color:#e8a0a0">R$ '+fmtM(nbRecTotal+nbRecJuros+nbRecTaxas)+'</div></div>':'')+
+   ((nbRecTotal+nbRecJuros+nbRecTaxas)>0?'<div><div class="lb">(−) Recompra'+((nbRecJuros||nbRecTaxas)?(nbRecJuros<0?' (c/ deságio e tarifas)':' (c/ encargos)'):'')+'</div><div class="vl" style="color:#e8a0a0">R$ '+fmtM(nbRecTotal+nbRecJuros+nbRecTaxas)+'</div></div>':'')+
    (nbPendNet!==0?'<div><div class="lb">('+(nbPendNet>0?'−':'+')+') Pendências</div><div class="vl" style="color:#e8a0a0">R$ '+fmtM(Math.abs(nbPendNet))+'</div></div>':'')+
    '<div><div class="lb">Líquido a pagar ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL-nbRecTotal-nbRecJuros-nbRecTaxas-nbPendNet)+'</div></div>';
 }
@@ -5687,36 +5690,41 @@ function nbToggle(id){var el=document.getElementById(id);if(el)el.style.display=
 function nbCarregaRecompra(cedenteId,atuais){
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};var rows=document.getElementById('nbRecRows'),btn=document.getElementById('nbRecCnt');
   if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbRecompra').style.display='none';nbRecDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
-  fetch('/api/operacoes/cedentes/'+cedenteId+'/recompra').then(function(r){return r.json();}).then(function(d){
+  fetch('/api/operacoes/cedentes/'+cedenteId+'/recompra'+(nbEditId?'?exceto='+nbEditId:'')).then(function(r){return r.json();}).then(function(d){
     var arr=d.titulos||[];
     // modo alterar: a recompra que o borderô já fez volta como se estivesse em aberto (saldo + o que foi recomprado) e já marcada
     var hoje=new Date();hoje.setHours(0,0,0,0);
     (atuais||[]).forEach(function(v){var base=Math.round(((+v.saldo_atual||0)+(+v.valor||0))*100)/100;
-      var e={id:v.id,numero_doc:v.numero_doc,valor_titulo:v.valor_titulo,dt_vencimento:v.dt_vencimento,dias_atraso:Math.max(0,Math.round((hoje-new Date(String(v.dt_vencimento).slice(0,10)+'T00:00:00'))/86400000)),
+      var e={id:v.id,numero_doc:v.numero_doc,valor_titulo:v.valor_titulo,dt_vencimento:v.dt_vencimento,dias_atraso:Math.round((hoje-new Date(String(v.dt_vencimento).slice(0,10)+'T00:00:00'))/86400000),
         situacao:'N',tipo_doc_id:v.tipo_doc_id,tipo_doc:v.tipo_doc,bordero_numero:v.bordero_numero,empresa_id:v.empresa_id,empresa:v.empresa,sacado:v.sacado,
         saldo_devedor:base,valor_baixa:(+v.valor_titulo||0)-base,parcial:base<(+v.valor_titulo||0)-0.005,ult_baixa:v.ult_baixa_outra,_atual:v};
       var ix=-1;arr.forEach(function(t,i){if(String(t.id)===String(v.id))ix=i;});if(ix>=0)arr[ix]=e;else arr.push(e);});
     var jt=document.getElementById('nbRecJurosTaxa');if(jt&&(!jt.value||jt.value==='0'))jt.value=(+d.taxa_juros||nbRecTaxaJuros||0);
     nbRecData={tarifa_por_tipo:d.tarifa_por_tipo||{},juros_por_tipo:d.juros_por_tipo||{},taxa_despesa:+d.taxa_despesa||0,lista:arr};
     btn.textContent='('+arr.length+')';
-    nbRecDisp={count:arr.length,total:arr.reduce(function(a,t){return a+(+t.valor_titulo||0);},0)};nbAvisoUpd();
-    if(!arr.length){rows.innerHTML='<tr><td colspan="11" class="muted">Sem vencidos em aberto.</td></tr>';nbRecSum();return;}
+    var venc=arr.filter(function(t){return (+t.dias_atraso||0)>0;});
+    nbRecDisp={count:venc.length,total:venc.reduce(function(a,t){return a+(+t.valor_titulo||0);},0)};nbAvisoUpd();
+    if(!arr.length){rows.innerHTML='<tr><td colspan="11" class="muted">Sem títulos em aberto deste cedente.</td></tr>';nbRecSum();return;}
     rows.innerHTML=arr.map(function(t){return '<tr data-id="'+t.id+'"><td style="width:28px"><input type="checkbox" class="nbRecChk" data-id="'+t.id+'" onchange="nbRecChkMuda(this,'+t.id+')"></td>'+
       '<td><span class="emp e'+t.empresa_id+'" style="font-size:10px;padding:1px 7px;border-radius:999px;border:1px solid var(--line)">'+esc(t.empresa)+'</span></td>'+
       '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
       '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
-      '<td class="atraso">'+fmtD(t.dt_vencimento)+' ⚠'+(t.parcial?' <span class="tag" style="font-size:10px;color:#e8c07a;border:1px solid #6a5a3a;border-radius:999px;padding:0 6px">parcial</span>':'')+'</td><td class="num nbRecVc" data-face="'+(+t.valor_titulo)+'" data-saldo="'+(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo)+'">'+fmtM(t.valor_titulo)+'</td>'+
-      '<td class="num">'+(+t.dias_atraso||0)+'d</td><td class="num nbRecJc muted">—</td><td class="num nbRecTc muted">—</td>'+
+      '<td'+((+t.dias_atraso||0)>0?' class="atraso"':'')+'>'+fmtD(t.dt_vencimento)+((+t.dias_atraso||0)>0?' ⚠':'')+(t.parcial?' <span class="tag" style="font-size:10px;color:#e8c07a;border:1px solid #6a5a3a;border-radius:999px;padding:0 6px">parcial</span>':'')+'</td><td class="num nbRecVc" data-face="'+(+t.valor_titulo)+'" data-saldo="'+(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo)+'">'+fmtM(t.valor_titulo)+'</td>'+
+      '<td class="num">'+nbRecPrazo(t)+'</td><td class="num nbRecJc muted">—</td><td class="num nbRecTc muted">—</td>'+
       '<td class="num"><button class="mini nbRecEdit" style="padding:2px 8px;display:none" onclick="nbRecAbrir('+t.id+')">editar</button></td></tr>';}).join('');
     arr.forEach(function(t){if(!t._atual)return;var v=t._atual,base=+t.saldo_devedor||0;
       var desde=(t.parcial&&t.ult_baixa&&t.ult_baixa>t.dt_vencimento)?t.ult_baixa:t.dt_vencimento;var dias=nbDiasDesde(desde);
-      var j=Math.round((+v.juros||0)*100)/100;
-      nbRecCfg[t.id]={recompra:Math.round((+v.valor||0)*100)/100,face:+t.valor_titulo||0,jurosTaxa:(base>0&&dias>0)?Math.round(j*3000/(base*dias)*10000)/10000:0,jurosVal:j,taxaVal:Math.round((+v.taxa||0)*100)/100};
+      var j=Math.round((+v.juros||0)*100)/100,vr=Math.round((+v.valor||0)*100)/100;
+      var aV=(+t.dias_atraso||0)<0,dA=-(+t.dias_atraso||0);
+      var tx=aV?((vr>0&&dA>0)?Math.round(Math.abs(j)*3000/(vr*dA)*10000)/10000:NB_DESAGIO_ANTEC):((base>0&&dias>0)?Math.round(j*3000/(base*dias)*10000)/10000:0);
+      nbRecCfg[t.id]={recompra:vr,face:+t.valor_titulo||0,jurosTaxa:tx,jurosVal:j,taxaVal:Math.round((+v.taxa||0)*100)/100,antecipa:aV};
       var chk=document.querySelector('.nbRecChk[data-id="'+t.id+'"]');if(chk)chk.checked=true;nbRecLinhaUpd(t.id,nbRecCfg[t.id]);});
     if((atuais||[]).length)document.getElementById('nbRecompra').style.display='';
     nbRecSum();
   }).catch(function(){document.getElementById('nbRecompra').style.display='none';});
 }
+var NB_DESAGIO_ANTEC=2.5; // % a.m. padrão do deságio por antecipação (recompra de título a vencer)
+function nbRecPrazo(t){var d=+t.dias_atraso||0;return d>0?(d+'d atraso'):(d===0?'vence hoje':('<span style="color:#7fd18b">faltam '+(-d)+'d</span>'));}
 function nbRecTituloById(id){return (nbRecData.lista||[]).filter(function(t){return String(t.id)===String(id);})[0];}
 function nbRecJurosSugerido(t){var byTipo=nbRecData.juros_por_tipo&&nbRecData.juros_por_tipo[t.tipo_doc_id];return byTipo?+byTipo:(+document.getElementById('nbRecJurosTaxa').value||nbRecTaxaJuros||0);}
 function nbRecTarifaSugerida(t){var byTipo=nbRecData.tarifa_por_tipo&&nbRecData.tarifa_por_tipo[t.tipo_doc_id];return byTipo!=null?+byTipo:(+nbRecData.taxa_despesa||0);}
@@ -5733,17 +5741,25 @@ function nbRecAbrir(id){
   var base=parcial?(+t.saldo_devedor||+t.valor_titulo):(+t.valor_titulo);
   // baixado parcialmente: juros contam da última baixa (os anteriores já foram cobrados), nunca antes do vencimento
   var desdeJ=(parcial&&t.ult_baixa&&String(t.ult_baixa).slice(0,10)>String(t.dt_vencimento).slice(0,10))?t.ult_baixa:null;
-  var dias=desdeJ?nbDiasDesde(desdeJ):(+t.dias_atraso||0);
-  t._base=base;t._dias=dias;
-  var taxaJ=cfg?cfg.jurosTaxa:nbRecJurosSugerido(t);
+  var dias=desdeJ?nbDiasDesde(desdeJ):Math.max(0,+t.dias_atraso||0);
+  var aV=(+t.dias_atraso||0)<0; // a vencer: deságio por antecipação (devolve ao cedente)
+  if(aV)dias=-(+t.dias_atraso);
+  t._base=base;t._dias=dias;t._aV=aV;
+  var taxaJ=cfg?cfg.jurosTaxa:(aV?NB_DESAGIO_ANTEC:nbRecJurosSugerido(t));
   var tar=cfg?cfg.taxaVal:nbRecTarifaSugerida(t);
   var val=cfg?cfg.recompra:base;
   document.getElementById('nbRecMValor').value=val||0;
   document.getElementById('nbRecMJuros').value=taxaJ||0;
   document.getElementById('nbRecMTaxa').value=tar||0;
   document.getElementById('nbRecMDias').textContent=dias;document.getElementById('nbRecMBase').textContent='R$ '+fmtM(base);
-  document.getElementById('nbRecMJurosVal').value=cfg?(+cfg.jurosVal||0).toFixed(2):'';
-  document.getElementById('nbRecModalInfo').innerHTML='<b>'+esc(t.tipo_doc||'Título')+' nº '+esc(t.numero_doc||'—')+'</b><br>'+esc(t.sacado||'—')+' · venc. '+fmtD(t.dt_vencimento)+(parcial?(' · baixado parcialmente · saldo <b>R$ '+fmtM(base)+'</b>'):(' · atraso '+dias+' dias'))+'<br>Valor de face: <b>R$ '+fmtM(t.valor_titulo)+'</b>'+((parcial&&t.ult_baixa)?('<br>Juros contados a partir da última baixa ('+fmtD(t.ult_baixa)+'), '+dias+' dias'):'');
+  document.getElementById('nbRecMJurosVal').value=cfg?Math.abs(+cfg.jurosVal||0).toFixed(2):'';
+  document.getElementById('nbRecMJurosLbl').textContent=aV?'Deságio por antecipação (% a.m.)':'Juros de atualização (% a.m.)';
+  document.getElementById('nbRecMJurosValLbl').textContent=aV?'Valor do deságio (R$)':'Valor dos juros (R$)';
+  document.getElementById('nbRecMDiasLbl').textContent=aV?'dias antes do vencimento':'dias';
+  document.getElementById('nbRecMJurosHint').textContent=aV?'Título a vencer: o deságio é devolvido ao cedente por pagar antes da data, calculado sobre o valor recomprado. Mudar o valor ajusta a taxa ao lado.':'Juros sobre o saldo total do título, mesmo recomprando menos. Mudar o valor ajusta a taxa ao lado.';
+  document.getElementById('nbRecMTotalLbl').textContent=aV?'Tarifa − deságio':'Total de encargos';
+  document.getElementById('nbRecMGeralLbl').textContent=aV?'Recompra − deságio + tarifa (desconta do líquido)':'Recompra + encargos (desconta do líquido)';
+  document.getElementById('nbRecModalInfo').innerHTML='<b>'+esc(t.tipo_doc||'Título')+' nº '+esc(t.numero_doc||'—')+'</b><br>'+esc(t.sacado||'—')+' · venc. '+fmtD(t.dt_vencimento)+(parcial?(' · baixado parcialmente · saldo <b>R$ '+fmtM(base)+'</b>'):(aV?(' · a vencer em '+dias+' dias'):((+t.dias_atraso||0)===0?' · vence hoje':(' · atraso '+dias+' dias'))))+'<br>Valor de face: <b>R$ '+fmtM(t.valor_titulo)+'</b>'+((parcial&&t.ult_baixa)?('<br>Juros contados a partir da última baixa ('+fmtD(t.ult_baixa)+'), '+dias+' dias'):'');
   var tipoLbl=t.tipo_doc||'tipo';var temTar=nbRecData.tarifa_por_tipo&&nbRecData.tarifa_por_tipo[t.tipo_doc_id]!=null;
   document.getElementById('nbRecMTaxaHint').textContent=temTar?('Taxa padrão de '+tipoLbl+' deste cedente.'):'Taxa padrão do cedente (sem tarifa específica para '+tipoLbl+').';
   document.getElementById('nbRecMValorHint').textContent=parcial?('Padrão: o saldo R$ '+fmtM(base)+'. Pode recomprar menos.'):('Padrão: o valor de face. Pode recomprar menos.');
@@ -5760,7 +5776,14 @@ function nbRecModalCalc(origem){
   var dias=(t._dias!=null)?t._dias:(+t.dias_atraso||0);
   var base=(t._base!=null)?t._base:(+t.valor_titulo||0);
   var j;
-  if(origem==='juros'){
+  if(t._aV){ // deságio sobre o valor recomprado; entra negativo (devolve ao cedente)
+    var d;
+    if(origem==='juros'){d=Math.max(0,+jv.value||0);if(val>0&&dias>0)tj.value=Math.round(d*3000/(val*dias)*10000)/10000;}
+    else if(origem==='abrir'&&jv.value!==''){d=+jv.value||0;}
+    else{d=nbRecCalcJuros(val,dias,+tj.value||0);jv.value=d.toFixed(2);}
+    if(d>val)d=val;j=-d;
+    document.getElementById('nbRecMBase').textContent='R$ '+fmtM(val);
+  }else if(origem==='juros'){
     j=Math.max(0,+jv.value||0);
     if(base>0&&dias>0)tj.value=Math.round(j*3000/(base*dias)*10000)/10000;
   }else if(origem==='abrir'&&jv.value!==''){
@@ -5768,7 +5791,7 @@ function nbRecModalCalc(origem){
   }else{
     j=nbRecCalcJuros(base,dias,+tj.value||0);jv.value=j.toFixed(2);
   }
-  document.getElementById('nbRecMTotal').textContent='R$ '+fmtM(j+tar);
+  document.getElementById('nbRecMTotal').textContent=((j+tar)<0?'− ':'')+'R$ '+fmtM(Math.abs(j+tar));
   document.getElementById('nbRecMGeral').textContent='R$ '+fmtM(val+j+tar);
 }
 function nbRecCancelar(){document.getElementById('nbRecModal').style.display='none';nbRecModalId=null;}
@@ -5780,8 +5803,9 @@ function nbRecConfirmar(){
   if(val>base+0.005){toast('O valor não pode passar de R$ '+fmtM(base));return;}
   var taxaJ=+document.getElementById('nbRecMJuros').value||0;var tar=+document.getElementById('nbRecMTaxa').value||0;
   var j=Math.round((+document.getElementById('nbRecMJurosVal').value||0)*100)/100;
-  if(j<0){toast('Juros inválido');return;}
-  nbRecCfg[t.id]={recompra:Math.round(val*100)/100,face:+t.valor_titulo||0,jurosTaxa:taxaJ,jurosVal:j,taxaVal:tar};
+  if(j<0){toast(t._aV?'Deságio inválido':'Juros inválido');return;}
+  if(t._aV){if(j>val){toast('O deságio não pode passar do valor recomprado');return;}j=-j;}
+  nbRecCfg[t.id]={recompra:Math.round(val*100)/100,face:+t.valor_titulo||0,jurosTaxa:taxaJ,jurosVal:j,taxaVal:tar,antecipa:!!t._aV};
   var chk=document.querySelector('.nbRecChk[data-id="'+t.id+'"]');if(chk)chk.checked=true;
   nbRecLinhaUpd(t.id,nbRecCfg[t.id]);
   nbRecCancelar();nbRecSum();
@@ -5789,16 +5813,16 @@ function nbRecConfirmar(){
 function nbRecLinhaUpd(id,cfg){
   var tr=document.querySelector('#nbRecRows tr[data-id="'+id+'"]');if(!tr)return;
   var jc=tr.querySelector('.nbRecJc'),tc=tr.querySelector('.nbRecTc'),ed=tr.querySelector('.nbRecEdit'),vc=tr.querySelector('.nbRecVc');
-  if(cfg){jc.textContent=fmtM(cfg.jurosVal);jc.classList.remove('muted');tc.textContent=fmtM(cfg.taxaVal);tc.classList.remove('muted');if(ed)ed.style.display='';
+  if(cfg){jc.textContent=(cfg.jurosVal<0?'−':'')+fmtM(Math.abs(cfg.jurosVal));jc.style.color=cfg.jurosVal<0?'#7fd18b':'';jc.classList.remove('muted');tc.textContent=fmtM(cfg.taxaVal);tc.classList.remove('muted');if(ed)ed.style.display='';
     if(vc){var face=+vc.dataset.face||0;vc.innerHTML=fmtM(cfg.recompra)+(cfg.recompra<face-0.005?'<br><span class="muted" style="font-size:10px">de '+fmtM(face)+'</span>':'');}}
   else{jc.textContent='—';jc.classList.add('muted');tc.textContent='—';tc.classList.add('muted');if(ed)ed.style.display='none';
     if(vc){vc.innerHTML=fmtM(+vc.dataset.face||0);}}
 }
-function nbRecSum(){var rec=0,juros=0,taxas=0,marc=0;
-  Object.keys(nbRecCfg).forEach(function(id){var c=nbRecCfg[id];rec+=c.recompra||0;juros+=c.jurosVal||0;taxas+=c.taxaVal||0;marc++;});
-  nbRecTotal=Math.round(rec*100)/100;nbRecJuros=Math.round(juros*100)/100;nbRecTaxas=Math.round(taxas*100)/100;
+function nbRecSum(){var rec=0,juros=0,desag=0,taxas=0,marc=0;
+  Object.keys(nbRecCfg).forEach(function(id){var c=nbRecCfg[id];rec+=c.recompra||0;var jv=c.jurosVal||0;if(jv<0)desag+=-jv;else juros+=jv;taxas+=c.taxaVal||0;marc++;});
+  nbRecTotal=Math.round(rec*100)/100;nbRecJuros=Math.round((juros-desag)*100)/100;nbRecTaxas=Math.round(taxas*100)/100;
   var tot=document.querySelectorAll('.nbRecChk').length;
-  var extra=(nbRecJuros+nbRecTaxas)>0?(' · encargos '+fmtM(nbRecJuros+nbRecTaxas)+' (juros '+fmtM(nbRecJuros)+' + taxas '+fmtM(nbRecTaxas)+')'):'';
+  var extra=(juros||desag||taxas)?(' · juros '+fmtM(juros)+(desag?' · deságio −'+fmtM(desag):'')+' · taxas '+fmtM(taxas)):'';
   document.getElementById('nbRecMsg').textContent=marc+' de '+tot+' marcados · recompra '+fmtM(nbRecTotal+nbRecJuros+nbRecTaxas)+extra;nbRecalc();}
 function nbCarregaPendencias(cedenteId,atuais){
   nbPendNet=0;var rows=document.getElementById('nbPendRows'),btn=document.getElementById('nbPendCnt');
