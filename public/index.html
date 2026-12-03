@@ -1935,7 +1935,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
 <!-- MODAL: alterar título -->
 <div class="modal" id="titModal"><div class="sheet" style="max-width:540px">
-  <div class="mh"><div><div class="nm2">Alterar título</div><div class="rl">recalcula com as taxas do borderô</div></div><button class="x" data-close>×</button></div>
+  <div class="mh"><div><div class="nm2" id="tfTitulo">Alterar título</div><div class="rl">recalcula com as taxas do borderô</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
     <div class="field"><label>Nº do documento</label><input id="tfNum" autocomplete="off"></div>
     <div class="field ced-wrap" style="position:relative"><label>Sacado</label><input id="tfSacInput" autocomplete="off" placeholder="buscar por nome ou CNPJ/CPF…"><div class="ced-list" id="tfSacList"></div></div>
@@ -2462,6 +2462,7 @@ function renderDetBar(b){
      '<button class="mini on" onclick="bordSalvarTaxas()">Salvar</button></div>'+
    '<div class="opbar-grp"><b>Nota fiscal (NF)</b><input id="bNf" placeholder="nº da nota fiscal emitida" value="'+esc(b.nota_fiscal||'')+'" style="width:190px" title="Número da nota fiscal que você emitiu para este borderô (não é o número do borderô)">'+
      '<button class="mini" onclick="bordFaturar()">Registrar NF</button>'+(b.dt_faturamento?'<span class="muted">NF em '+fmtD(b.dt_faturamento)+'</span>':'')+'</div>'+
+   '<div class="opbar-grp"><b>Títulos</b><button class="mini on" onclick="titIncluir()">+ Incluir título</button></div>'+
    '<div class="opbar-grp"><b>Empresa</b><span>'+esc(b.empresa)+'</span>'+
      '<button class="mini" onclick="bordTransferir('+outraId+',\''+outra+'\')">Transferir p/ '+outra+'</button></div>';
   // busca de cedente na barra
@@ -2509,9 +2510,26 @@ function titCancelar(id,num){if(!confirm('Cancelar o título '+num+'? Os totais 
 // ---- edição de título por modal (todos os campos) ----
 var tfTitId=null, tfSacId=null;
 function ensureTipos(cb){if(TIPOS){cb();return;}fetch('/api/operacoes/tipos-documento').then(function(r){return r.json();}).then(function(d){TIPOS=d.tipos||[];cb();}).catch(function(){TIPOS=[];cb();});}
+// inclui um título novo no borderô já gravado (mesmo modal, sem id)
+function titIncluir(){
+  if(!curBordero)return;
+  ensureTipos(function(){
+    var ref=null;curTitulos.forEach(function(x){if(!ref&&x.situacao!=='C')ref=x;});
+    tfTitId=null;tfSacId=null;
+    document.getElementById('tfTitulo').textContent='Incluir título no '+(curBordero.simulacao?'simulação #'+curBordero.id:'borderô '+curBordero.numero);
+    document.getElementById('tfNum').value='';document.getElementById('tfSacInput').value='';
+    var sel=document.getElementById('tfTipo');sel.innerHTML=tipoOptions(ref?ref.tipo_doc_id:null);sel.disabled=!!(ref&&ref.tipo_doc_id);
+    document.getElementById('tfValor').value='';
+    var tfv=document.getElementById('tfVenc');tfv.value='';
+    tfv.min=curBordero.dt_movimentacao?String(curBordero.dt_movimentacao).slice(0,10):'';
+    document.getElementById('tfFloat').value=ref?(ref.float_dias||0):0;
+    openModal('titModal');
+  });
+}
 function titEditar(id){
   ensureTipos(function(){
     var t=null;curTitulos.forEach(function(x){if(x.id==id)t=x;});if(!t)return;
+    document.getElementById('tfTitulo').textContent='Alterar título';document.getElementById('tfTipo').disabled=false;
     tfTitId=id;tfSacId=t.sacado_id;
     document.getElementById('tfNum').value=t.numero_doc||'';
     document.getElementById('tfSacInput').value=t.sacado||'';
@@ -2526,6 +2544,15 @@ function titEditar(id){
 function titSalvarModal(){
   var body={numero_doc:document.getElementById('tfNum').value,sacado_id:tfSacId,tipo_doc_id:+document.getElementById('tfTipo').value,
     valor_titulo:+document.getElementById('tfValor').value,dt_vencimento:document.getElementById('tfVenc').value,float_dias:+document.getElementById('tfFloat').value};
+  if(!tfTitId){
+    if(!tfSacId){toast('Escolha o sacado');return;}
+    if(!(body.valor_titulo>0)){toast('Informe o valor');return;}
+    if(!body.dt_vencimento){toast('Informe o vencimento');return;}
+    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/titulos',body,'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título incluído e borderô recalculado');openBorderoDetail(curBordero.id);
+    }).catch(function(e){toast('Falha: '+e.message);});
+    return;
+  }
   apiPatch('/api/operacoes/titulos/'+tfTitId,body).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
 // busca genérica de pessoa (cedente ou sacado) ligada a um input + lista
