@@ -646,9 +646,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big"><span id="nbTitulo">Novo borderô</span> <span id="nbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="muted" id="nbSub" style="margin:4px 0 14px">A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.</div>
-        <div class="ced-wrap" style="position:relative;max-width:460px;margin-bottom:14px">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
+        <div class="ced-wrap" style="position:relative;flex:1 1 320px;max-width:460px">
           <div class="fld"><label>Cedente</label><input id="nbCedInput" placeholder="buscar por nome ou CNPJ/CPF…" autocomplete="off"></div>
           <div class="ced-list" id="nbCedList"></div>
+        </div>
+        <div id="nbCedDocs" style="display:none;flex:1 1 260px;max-width:520px;border:1px solid #e8a047;background:rgba(232,160,71,.08);border-radius:10px;padding:8px 12px;font-size:12.5px;color:#e8c07a;line-height:1.35"></div>
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px">
           <div class="fld"><label>Data do borderô</label><input type="date" id="nbData" onchange="nbRecalc()"></div>
@@ -5553,16 +5556,15 @@ function nbAvisoUpd(){
   var partes=[];
   if(nbRecDisp.count>0)partes.push('<b>'+nbRecDisp.count+'</b> título(s) vencido(s) para recompra (R$ '+fmtM(nbRecDisp.total)+')');
   if(nbPendDisp.count>0)partes.push('<b>'+nbPendDisp.count+'</b> pendência(s) a descontar (R$ '+fmtM(nbPendDisp.total)+')');
-  var docHtml='';
-  if(nbDocsPend&&nbDocsPend.length){
-    docHtml='📄 <b>Pendências de cadastro:</b> faltam documentos obrigatórios deste cedente — '+nbDocsPend.join(', ')+'. Regularize no cadastro do cedente (botão Documentos de cedente).';
+  // Pendência de cadastro fica ao lado do nome do cedente (não no aviso de recompra)
+  var dv=document.getElementById('nbCedDocs');
+  if(dv){
+    if(nbDocsPend&&nbDocsPend.length){dv.innerHTML='📄 <b>Pendência de cadastro:</b> faltam '+esc(nbDocsPend.join(', '))+'.';dv.style.display='';}
+    else{dv.style.display='none';dv.innerHTML='';}
   }
-  if(!partes.length&&!docHtml){el.style.display='none';el.innerHTML='';return;}
+  if(!partes.length){el.style.display='none';el.innerHTML='';return;}
   el.style.display='';
-  var txt=[];
-  if(partes.length)txt.push('⚠ Atenção: este cedente tem '+partes.join(' e ')+'. Revise nos botões abaixo antes de gravar o borderô.');
-  if(docHtml)txt.push(docHtml);
-  el.innerHTML=txt.join('<br>');
+  el.innerHTML='⚠ Atenção: este cedente tem '+partes.join(' e ')+'. Revise nos botões abaixo antes de gravar o borderô.';
 }
 var nbModo='bordero';
 function openNovoBordero(modo,edicao){
@@ -5720,7 +5722,7 @@ async function nbImportFiles(files){
   if(!nbCedId&&ctx.cedDoc){
     try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
       if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
-        nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);
+        nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);nbAvisaDocsCedente(ced);
       }else erros.push('Cedente do arquivo (CNPJ '+ctx.cedDoc+') não está cadastrado — selecione ou cadastre.');
     }catch(e){}
   }
@@ -5976,7 +5978,7 @@ async function nbAbrirAlteracao(id){
     var tits=(d.titulos||[]).filter(function(t){return t.situacao!=='C';});
     nbCedId=b.cedente_id;nbCedData=(ced&&ced.id)?ced:{id:b.cedente_id,nome:b.cedente};
     document.getElementById('nbCedInput').value=b.cedente||'';
-    nbCedFloat=+nbCedData.float_padrao||0;nbRecTaxaJuros=+nbCedData.taxa_juros||0;
+    nbCedFloat=+nbCedData.float_padrao||0;nbRecTaxaJuros=+nbCedData.taxa_juros||0;nbAvisaDocsCedente(nbCedData);
     var tipo=tits.length?tits[0].tipo_doc_id:null;
     ensureTipos(function(){var sel=document.getElementById('nbTipo');sel.innerHTML=tipoOptions(tipo);if(tipo)sel.value=String(tipo);});
     document.getElementById('nbDes').value=+b.perc_desagio||0;document.getElementById('nbAdv').value=+b.perc_comissao||0;
@@ -6060,7 +6062,7 @@ function nbGravar(){
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 (function(){var inp=document.getElementById('nbCedInput');if(!inp)return;var t=null;
-  inp.addEventListener('input',function(){nbCedId=null;var q=this.value.trim(),list=document.getElementById('nbCedList');clearTimeout(t);
+  inp.addEventListener('input',function(){nbCedId=null;if(nbDocsPend){nbDocsPend=null;nbAvisoUpd();}var q=this.value.trim(),list=document.getElementById('nbCedList');clearTimeout(t);
     if(q.length<2){list.classList.remove('open');return;}
     t=setTimeout(function(){fetch('/api/operacoes/cedentes?ativos=1&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
       list.innerHTML='';var arr=d.cedentes||[];
@@ -6190,17 +6192,21 @@ function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.len
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
-// Clique normal: abre o programa de e-mail padrão do computador (Thunderbird no
-// Windows do Leo) pelo mailto:, sem nada a configurar no PC. Se nenhum programa
-// de e-mail responder, cai no cliente embutido do sistema. Shift+clique vai
-// direto ao cliente embutido.
+// Ícone de e-mail: abre SOMENTE o Thunderbird (pedido do Leo, 03/12). Tenta o
+// atalho negocial-thunderbird: (registrado no PC pelo .bat) e, se não responder,
+// o mailto: (Thunderbird como programa de e-mail padrão). Se nada abrir, só avisa:
+// nunca abre o e-mail embutido do sistema.
 function tbMail(ev){
-  if(ev&&ev.shiftKey){mlOpen();return;}
   var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
-  try{window.location.href='mailto:';}catch(e){}
-  setTimeout(function(){window.removeEventListener('blur',marcou);
-    if(!(abriu||document.hidden)){mlOpen();toast('Nenhum programa de e-mail respondeu neste PC — abri o e-mail aqui no sistema.');}
-  },1200);
+  function ok(){return abriu||document.hidden;}
+  try{window.location.href='negocial-thunderbird:open';}catch(e){}
+  setTimeout(function(){
+    if(ok()){window.removeEventListener('blur',marcou);return;}
+    try{window.location.href='mailto:';}catch(e){}
+    setTimeout(function(){window.removeEventListener('blur',marcou);
+      if(!ok())toast('O Thunderbird não abriu neste computador.');
+    },1500);
+  },1500);
 }
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
 function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
