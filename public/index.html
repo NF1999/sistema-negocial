@@ -4055,7 +4055,15 @@ function borderoPDF(id){
     var aPagar=Math.round((liquidoOper-recComJuros-pendNet)*100)/100;
     var pix=(!isNF && b.oficial)?('PIX (CNPJ): '+(b.cnpj||'')):'';  // NF não leva PIX/CNPJ da Negocial
     var titRows=ts.map(function(t){return '<tr><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="c">'+dt(t.dt_vencimento)+'</td><td class="r">'+(t.qtd_dias!=null?t.qtd_dias:'—')+'</td><td class="r">'+m(t.valor_titulo)+'</td><td class="r">'+m(t.valor_liquido)+'</td></tr>';}).join('');
-    var recRows=rec.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'<br><span style="font-size:10px;color:#666">'+((+x.dias_atraso||0)>0?(x.dias_atraso+'d atraso'):((+x.dias_atraso||0)===0?'no dia':('antecipado '+(-x.dias_atraso)+'d')))+'</span></td><td class="r">'+m(x._v)+'</td><td class="r">'+(x._j<0?'-':'')+m(Math.abs(x._j)+x._t)+'</td><td class="r"><b>'+m(x._tot)+'</b></td></tr>';}).join('');
+    // recompra no modelo da Cuper: valor do título, baixado, juros/deságio, total abatido e saldo devedor (baixa parcial)
+    var recVT=0,recSaldo=0;
+    var recRows=rec.map(function(x){
+      var enc=Math.round((x._j+x._t)*100)/100;
+      var saldo=x.saldo_apos!=null?Math.max(0,Number(x.saldo_apos)):null;
+      recVT+=Number(x.valor_titulo)||0;if(saldo)recSaldo+=saldo;
+      return '<tr><td>'+esc(x.numero_doc||'—')+'</td><td>'+esc(x.sacado||'—')+'</td><td class="c">'+dt(x.dt_vencimento)+'</td>'+
+        '<td class="r">'+m(x.valor_titulo)+'</td><td class="r">'+m(x._v)+'</td><td class="r">'+(enc<0?'-':'')+m(Math.abs(enc))+'</td>'+
+        '<td class="r"><b>'+m(x._tot)+'</b></td><td class="r">'+(saldo!=null&&saldo>0.005?m(saldo):'—')+'</td></tr>';}).join('');
     var penRows=pen.map(function(x){return '<tr><td>'+empRef(x.empresa)+'</td><td>'+(x.sentido==='F'?'Factoring deve':'Cedente deve')+'</td><td>'+esc(x.motivo||'')+'</td><td class="r">'+(x.sentido==='F'?'-':'')+m(x.valor)+'</td></tr>';}).join('');
     var linhaTot=function(k,v,cls){return '<div class="tl'+(cls?' '+cls:'')+'"><span>'+k+'</span><span>'+v+'</span></div>';};
     var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Borderô '+esc(sim?('Simulação '+b.id):b.numero)+'</title><style>'+
@@ -4103,10 +4111,9 @@ function borderoPDF(id){
       '<table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="c">Vencimento</th><th class="r">Dias</th><th class="r">Valor</th><th class="r">Líquido</th></tr></thead>'+
         '<tbody>'+(titRows||'<tr><td colspan="7" style="text-align:center;color:#999">sem títulos</td></tr>')+'</tbody>'+
         '<tfoot><tr><td colspan="5">Totais</td><td class="r">'+m(b.valor_titulos)+'</td><td class="r">'+m(b.valor_liquido)+'</td></tr></tfoot></table>'+
+        (rec.length?('<h3>Recompra</h3><table><thead><tr><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Valor título</th><th class="r">Baixado</th><th class="r">'+(recD?'Juros / deságio':'Juros')+'</th><th class="r">Total abatido</th><th class="r">Saldo devedor</th></tr></thead><tbody>'+recRows+'</tbody>'+
+          '<tfoot><tr><td colspan="3">Total ('+rec.length+')</td><td class="r">'+m(recVT)+'</td><td class="r">'+m(recTotal)+'</td><td class="r">'+((recJ+recT-recD)<0?'-':'')+m(Math.abs(recJ+recT-recD))+'</td><td class="r">'+m(recComJuros)+'</td><td class="r">'+(recSaldo>0.005?m(recSaldo):'—')+'</td></tr></tfoot></table>'):'')+
       '<div class="cols"><div class="left">'+
-        (rec.length?('<h3>Recompra</h3><table><thead><tr><th>Empresa</th><th>Nº doc</th><th>Sacado</th><th class="c">Venc.</th><th class="r">Recomprado</th><th class="r">'+(recD?'Juros / deságio':'Juros')+'</th><th class="r">Total</th></tr></thead><tbody>'+recRows+'</tbody>'+
-          '<tfoot>'+(recJ?'<tr><td colspan="6">Juros de atualização</td><td class="r">'+m(recJ)+'</td></tr>':'')+(recD?'<tr><td colspan="6">(−) Deságio por antecipação (devolvido ao cedente)</td><td class="r">-'+m(recD)+'</td></tr>':'')+(recT?'<tr><td colspan="6">Tarifas</td><td class="r">'+m(recT)+'</td></tr>':'')+
-          '<tr><td colspan="6">Total da recompra</td><td class="r">'+m(recComJuros)+'</td></tr></tfoot></table>'):'')+
         (pen.length?('<h3>Pendências do cliente abatidas</h3><table><thead><tr><th>Empresa</th><th>Sentido</th><th>Motivo</th><th class="r">Valor</th></tr></thead><tbody>'+penRows+'</tbody></table>'):'')+
       '</div><div class="right"><div class="totbox">'+
         linhaTot('Valor dos títulos','R$ '+m(b.valor_titulos))+

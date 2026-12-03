@@ -159,7 +159,13 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
               ((select dt_movimentacao from bordero where id=$1) - t.dt_vencimento) as dias_atraso,
               (select sum(bt.valor) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as valor_recompra,
               (select sum(bt.rec_juros) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as rec_juros,
-              (select sum(bt.rec_tarifa) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as rec_tarifa
+              (select sum(bt.rec_tarifa) from baixa_titulo bt where bt.titulo_id=t.id and bt.origem='recompra' and bt.estornado=false and (bt.bordero_id=$1 or bt.bordero_id is null)) as rec_tarifa,
+              -- saldo devedor logo após esta recompra (baixas anteriores + esta; ignora baixas posteriores)
+              (select t.valor_titulo - coalesce(sum(case when bt2.principal <> 0 then bt2.principal else bt2.valor end),0)
+                 from baixa_titulo bt2
+                where bt2.titulo_id=t.id and bt2.estornado=false
+                  and bt2.id <= (select max(bt3.id) from baixa_titulo bt3 where bt3.titulo_id=t.id and bt3.origem='recompra'
+                                    and bt3.estornado=false and bt3.bordero_id=$1)) as saldo_apos
          from titulo t join bordero bo on bo.id=t.bordero_id
          join empresa e on e.id=bo.empresa_id
          left join pessoa s on s.id=t.sacado_id
