@@ -2111,7 +2111,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <tbody id="caTtRows"></tbody>
       </table></div>
       <div class="cadsep">Limites e prazos</div>
-      <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="text" inputmode="decimal"></div>
+      <div class="field"><label>Limite como cedente (R$)</label><input id="caLimite" type="text" inputmode="decimal" oninput="caLimiteRef()"><div id="caLimiteRef" style="font-size:11px;margin-top:3px;color:#8a8a94"></div></div>
       <div class="field"><label>Limite como sacado (R$)</label><input id="caLimiteSac" type="text" inputmode="decimal"></div>
       <div class="field"><label>Prazo mínimo (dias)</label><input id="caPrazoMin" type="number" step="1"></div>
       <div class="field"><label>Prazo máximo (dias)</label><input id="caPrazoMax" type="number" step="1"></div>
@@ -4855,6 +4855,15 @@ function cepAuto(k){var c=CEP_CAMPOS[k];if(!c)return;var cep=(document.getElemen
     }
     if(msg)msg.textContent=d.logradouro?'Endereço preenchido: digite o número (e complemento) e confira.':'Cidade preenchida (CEP geral da cidade): complete o endereço.';
   }).catch(function(){if(msg)msg.textContent='Não foi possível buscar o CEP agora; preencha à mão.';});}
+// ---- referência do limite: total em aberto do cedente (títulos em carteira + prorrogados) ----
+var CA_ABERTO=null;
+function caLimiteRef(){var el=document.getElementById('caLimiteRef');if(!el)return;var o=CA_ABERTO;
+  if(!o){el.textContent='';return;}
+  var tot=+o.em_aberto_cedente||0,neg=+o.em_aberto_negocial||0,nf=+o.em_aberto_nf||0,lim=moneyToNum(document.getElementById('caLimite').value)||0;
+  var t='Em aberto hoje: R$ '+fmtM(tot);
+  if(neg&&nf)t+=' (Negocial R$ '+fmtM(neg)+' · NF R$ '+fmtM(nf)+')';else if(nf&&!neg)t+=' (NF)';
+  if(lim>0)t+=' · '+fmtM(tot/lim*100)+'% do limite';
+  el.textContent=t;}
 // ---- máscara de dinheiro (1.500,00) nos campos em R$ ----
 function moneyToNum(s){if(s==null)return null;if(typeof s==='number')return isNaN(s)?null:s;s=String(s).trim();if(s==='')return null;s=s.replace(/\s/g,'').replace(/R\$/gi,'');
   // Formato BR ("1.500,00"): ponto = milhar, vírgula = decimal. Sem vírgula (ex.: "50000.00" vindo do banco): ponto = decimal.
@@ -4919,7 +4928,7 @@ function cadEditar(id){
     cadSet('caFator',p.taxa_fator);cadSet('caComissao',p.taxa_comissao);cadSet('caJuros',p.taxa_juros);cadSet('caProrroga',p.taxa_prorroga);
     cadSet('caFloat',p.float_padrao);
     document.getElementById('caTaxasPdf').checked=!!p.mostra_taxas_pdf;
-    document.getElementById('caLimite').value=moneyFmt(p.limite);document.getElementById('caLimiteSac').value=moneyFmt(p.limite_sacado);
+    document.getElementById('caLimite').value=moneyFmt(p.limite);CA_ABERTO=p.eh_cedente?o:null;caLimiteRef();document.getElementById('caLimiteSac').value=moneyFmt(p.limite_sacado);
     document.getElementById('caCapital').value=p.capital_social!=null?moneyFmt(p.capital_social):'';cadSet('caCotas',p.percentual_cotas);
     cadSet('caPrazoMin',p.prazo_minimo);cadSet('caPrazoMax',p.prazo_maximo);
     cadSet('caObs',p.obs);
@@ -5014,7 +5023,7 @@ function cadNovo(){
   caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caNascimento','caCapital','caCotas'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});document.getElementById('caCepMsg').textContent='';
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caNascimento','caCapital','caCotas'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});document.getElementById('caCepMsg').textContent='';CA_ABERTO=null;caLimiteRef();
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
