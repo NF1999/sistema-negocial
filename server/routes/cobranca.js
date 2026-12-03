@@ -160,6 +160,29 @@ router.post('/boletos/estornar-dispensa', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// POST /boletos/anular { titulo_ids } -> cancela o boleto JÁ EMITIDO: zera o nosso número e devolve
+// o título à lista de emissão. Só quando ainda NÃO foi enviado ao banco em remessa; se já foi, orienta
+// a enviar uma baixa pelo CNAB (o cancelamento precisa chegar ao banco).
+router.post('/boletos/anular', exigeLogin, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um título' });
+    const emRemessa = (await query(
+      `select numero_doc, id from titulo
+         where id = any($1::bigint[]) and nosso_numero is not null and nosso_numero <> ''
+           and coalesce(cobranca_remessa, false) = true`, [ids])).rows;
+    if (emRemessa.length) return res.status(400).json({
+      error: 'Boleto já enviado ao banco em remessa (título ' + emRemessa.map(t => t.numero_doc || t.id).join(', ') +
+             '). Para cancelar, envie uma instrução de baixa pelo CNAB em Remessa/Retorno.' });
+    const r = await query(
+      `update titulo set nosso_numero = null, banco_id = null, agencia_id = null, boleto_emitido_em = null
+         where id = any($1::bigint[]) and nosso_numero is not null and nosso_numero <> ''
+           and coalesce(cobranca_remessa, false) = false
+         returning id`, [ids]);
+    res.json({ ok: true, anulados: r.rows.length });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
 // dados do boleto de um título (usado pela 2ª via interna e pelo Portal do Cedente)
 async function boletoDoTitulo(tituloId) {
     const t = (await query(
@@ -611,7 +634,7 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
       grupos[k].titulos.push({
         id: t.id, numero_doc: t.numero_doc, tipo_doc: t.tipo_doc, tipo_doc_id: t.tipo_doc_id,
         dt_vencimento: t.dt_vencimento, dias_atraso: t.dias_atraso, valor_titulo: saldo,
-        sit_cobranca: t.sit_cobranca, cedente: t.cedente, sacado: t.sacado,
+        sit_cobranca: t.sit_cobranca, cedente: t.cedente, cedente_doc: t.cedente_doc, sacado: t.sacado,
         bordero_numero: t.bordero_numero, empresa: t.empresa_nome
       });
     }

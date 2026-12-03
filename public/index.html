@@ -1788,7 +1788,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <span><b>Negocial Factoring LTDA</b></span><span>Av. Tancredo Neves, 274 · Condomínio Centro Empresarial Iguatemi · Sala 428 · Salvador/BA</span>
     <span>(71) 3382-8114</span><span>nf@negocialfactoring.com.br</span>
   </div></div>
-  <div class="proto">Protótipo de layout · dados fictícios · sem sistema por trás</div>
 </div>
 
 <!-- MODAL: chat colaborador -->
@@ -4177,13 +4176,21 @@ function cvMensagem(sac){
   var sel=cvSelTit(sac);
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
   var lista=sel.map(function(t){return (isCed&&t.sacado?t.sacado+'   —   ':'')+(t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
+  // cedente: quando o alvo é o cedente ele é o próprio destinatário; quando é o sacado,
+  // o(s) cedente(s) vêm dos títulos marcados (geralmente um só).
+  function uniq(a){var o=[],v={};a.forEach(function(x){x=(x||'').toString().trim();if(x&&!v[x]){v[x]=1;o.push(x);}});return o;}
+  var cedNome,cedDoc;
+  if(isCed){cedNome=sac.nome||'';cedDoc=sac.doc||'';}
+  else{cedNome=uniq(sel.map(function(t){return t.cedente;})).join(', ');cedDoc=uniq(sel.map(function(t){return t.cedente_doc;})).join(', ');}
   return modelo
     .replace(/{data}/g,cvDataExtenso())
     .replace(/{sacado}/g,isCed?'':(sac.nome||''))
-    .replace(/{cedente}/g,isCed?(sac.nome||''):'')
+    .replace(/{cedente_cnpj}/g,cedDoc)
+    .replace(/{cedente}/g,cedNome)
     .replace(/{titulos}/g,lista)
     .replace(/{total}/g,cvMoeda(total))
     .replace(/{empresa}/g,COB.empresa.nome||'')
+    .replace(/{empresa_cnpj}/g,COB.empresa.pix||'')
     .replace(/{pix}/g,COB.empresa.pix?('PIX (CNPJ): '+COB.empresa.pix):'');
 }
 function cvRender(){
@@ -4197,7 +4204,7 @@ function cvRender(){
   res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> '+termo+'(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande — refine o período</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> '+termo+'(s) receberá(ão) '+(COB.alvo==='cedente'?'a relação':'cobrança')+' · R$ '+cvMoeda(valSel);
   if(!sacs.length){el.innerHTML='<div class="empty" style="padding:24px;text-align:center;color:var(--muted)">Nenhum título vencido em aberto com esses filtros.</div>';return;}
   var isCed=(COB.alvo==='cedente');
-  var head='<div class="avfield"><label>Mensagem da '+(isCed?'relação ao cedente':'cobrança')+' <span class="muted">(campos automáticos: '+(isCed?'{cedente}':'{sacado}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
+  var head='<div class="avfield"><label>Mensagem da '+(isCed?'relação ao cedente':'cobrança')+' <span class="muted">(campos automáticos: '+(isCed?'{cedente} {cedente_cnpj}':'{sacado} {cedente} {cedente_cnpj}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
     '<textarea id="cvModelo" rows="7" oninput="COB.modelo=this.value;cvPrev()">'+esc(COB.modelo||'')+'</textarea>'+
     (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="cvSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
   var corpo=sacs.map(function(sac,i){
@@ -4549,7 +4556,7 @@ function blRender(){
         acao='<button class="mini" onclick="blEstornarDispensa('+t.id+')">Estornar</button>';
       }else{
         bol=tem?'<span class="bltag ok">emitido</span>':'<span class="bltag">—</span>';
-        acao=tem?'<button class="mini" onclick="blSegundaVia('+t.id+')">2ª via</button>':'<button class="mini" onclick="blDispensar('+t.id+')" title="Não emitir boleto pelo sistema (ex.: emitido direto no banco)">Não emitir</button>';
+        acao=tem?'<button class="mini" onclick="blSegundaVia('+t.id+')">2ª via</button> <button class="mini" style="color:#e8a0a0;border-color:#a44" onclick="blAnular('+t.id+')" title="Cancelar o boleto emitido e devolver o título à lista de emissão">Anular</button>':'<button class="mini" onclick="blDispensar('+t.id+')" title="Não emitir boleto pelo sistema (ex.: emitido direto no banco)">Não emitir</button>';
       }
       return '<tr class="'+(tem?'has':'')+'">'+
         '<td style="padding-left:24px"><input type="checkbox" class="blck" data-bord="'+t.bordero_id+'" value="'+t.id+'" onchange="blSync('+t.bordero_id+')"></td>'+
@@ -4609,6 +4616,13 @@ function blSegundaVia(id){
   fetch('/api/cobranca/boletos/'+id+'/dados').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     boletoAbrir([d.boleto],d.conta);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function blAnular(id){
+  if(!confirm('Anular o boleto emitido deste título?\n\nO nosso número é cancelado e o título volta para a lista de emissão. Só é possível enquanto o boleto não foi enviado ao banco em remessa.'))return;
+  apiPatch('/api/cobranca/boletos/anular',{titulo_ids:[id]},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    toast('Boleto anulado — o título voltou para a lista de emissão.');blBuscar();
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 // --- código de barras Interleaved 2 of 5 (44 dígitos) -> SVG ---
