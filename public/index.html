@@ -312,6 +312,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .agtag{font-size:10px;border:1px solid;border-radius:999px;padding:1px 7px;vertical-align:middle}
 .agrec{font-size:10px;color:var(--muted)}
 .aglink{font-size:10px;color:var(--accent)}
+.agclip{position:relative;width:auto;min-width:24px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;gap:1px}.agclip b{font-size:9px;margin-left:1px;color:var(--accent)}.agclip.tem{color:var(--accent);opacity:1}
+.anxdrop{border:1px dashed rgba(255,255,255,.25);border-radius:14px;padding:14px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px;color:#bdbdbd;margin-bottom:10px}
+.anxdrop.over{border-color:var(--accent);background:rgba(245,197,24,.06)}
+.anxlist{display:flex;flex-direction:column;gap:6px}
+.anxrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(255,255,255,.1);border-radius:12px}
+.anxic{font-size:18px}.anxtx{flex:1;min-width:0}.anxnm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.anxmt{font-size:11px;color:#9a9aa5}
+.anxb{padding:5px 10px;font-size:12px;text-decoration:none}
 .agact{display:flex;gap:4px;margin-left:auto}
 .agx{background:var(--panel-2);border:1px solid var(--line);color:var(--soft);width:24px;height:24px;border-radius:7px;font-size:12px;cursor:pointer}
 .agx:active{background:var(--accent);color:var(--ink)}
@@ -3394,6 +3401,7 @@ var MAN_DATA=[
    ['Dashboard inicial','Visão geral do dia: carteira em aberto, vencidos, gráficos e atalhos. Mostra só valores ativos e separa sempre Negocial e NF (nunca somadas).'],
    ['Vencidos (card)','Os 4 botões de cima filtram os vencidos por faixa de atraso; o gráfico guarda a última faixa escolhida.'],
    ['Calendário / agenda','Clique no dia para abrir a agenda daquele dia (avisos e compromissos).'],
+   ['📎 Anexos do lançamento','Em cada lançamento da agenda, o clipe abre os arquivos daquele dia (ex.: guia de imposto). Anexar sobe ao Google Drive (Negocial — Sistema › Agenda › mês › dia); Ver abre o arquivo; ✕ exclui (pede confirmação e vai para a lixeira do Drive).'],
    ['Colaboradores (rail direito)','Betina (secretária), Geraldo (crédito) e Ubaldo (contábil): cada um com ações prontas e um campo de conversa.'],
    ['Análise de crédito (Geraldo)','Nota de 0 a 1000 pelos 6 Cs do crédito, alertas e limite sugerido, com regras das apostilas de crédito para factoring (sacado até 2% da carteira, cedente até 10%, compra até 1/3 do faturamento). Pesquisa na internet com IA opcional: precisa da chave ANTHROPIC_API_KEY no Render.'],
    ['Atalhos (menu esquerdo)','Atalhos trocáveis para as funções mais usadas, além de Google Drive e Thunderbird.']
@@ -6946,14 +6954,15 @@ function renderDayBody(){
     var rec=o.recorrencia&&o.recorrencia!=='N'?'<span class="agrec">↻ '+RECLBL[o.recorrencia]+'</span>':'';
     var val=(o.valor!=null?'<span class="mt" style="color:var(--accent);font-weight:700">R$ '+fmtM(o.valor)+'</span>':'');
     var meta=val+(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+rec+(o.anexo?' <a class="aglink" href="'+esc(o.anexo)+'" target="_blank" rel="noopener">anexo</a>':'');
+    var clip='<button class="agx agclip'+(o.n_anexos?' tem':'')+'" data-anx="'+i+'" title="Anexos deste lançamento">📎'+(o.n_anexos?'<b>'+o.n_anexos+'</b>':'')+'</button>';
     if(o.tipo==='P'){
       var done=o.concluido===true;
       return '<div class="item'+(done?' done':'')+'" data-i="'+i+'"><span class="chk pay'+(done?' done':'')+'" style="border-color:'+cor+(done?';background:'+cor:'')+'" data-tic="'+i+'"></span>'+
         '<div class="tx"><div class="tt">'+esc(o.assunto)+' '+tag+'</div><div class="metarow">'+meta+'</div></div>'+
-        '<span class="agact"><button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';}
+        '<span class="agact">'+clip+'<button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';}
     return '<div class="item ev" data-i="'+i+'"><span class="chk" style="border-radius:4px;border-color:'+cor+'"></span>'+
       '<div class="tx"><div class="tt">'+esc(o.assunto)+' '+tag+'</div><div class="metarow">'+meta+'</div></div>'+
-      '<span class="agact"><button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';
+      '<span class="agact">'+clip+'<button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';
   }).join('');
 }
 // formulário de novo/editar lançamento dentro do mesmo modal
@@ -6977,8 +6986,8 @@ function agForm(idx){
      '<option value=""'+sel(fds,'')+'>Manter no dia</option><option value="A"'+sel(fds,'A')+'>Antecipar (sexta)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (segunda)</option></select></div></div>'+
    '<div class="agfield"><label>Tag / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem tag —</option>'+topts+'</select>'+
      '<button type="button" class="btnghost" onclick="agNovaTag()">+ tag</button></div></div>'+
-   '<div class="agfield"><label>Anexo</label><div class="agrow0"><input id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'" placeholder="link do arquivo no Drive"><button type="button" class="btnghost" onclick="document.getElementById(\'agArq\').click()">⇪ Enviar pro Drive</button></div>'+
-     '<input type="file" id="agArq" style="display:none" onchange="agUploadAnexo(this.files[0]);this.value=\'\'"><div class="aghint" id="agArqMsg"></div></div>'+
+   '<input type="hidden" id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'">'+
+   '<div class="aghint" style="margin:2px 0 8px">📎 Arquivos (guias, boletos, comprovantes): depois de lançar, clique no clipe do lançamento para anexar e ver.</div>'+
    '<div style="display:flex;gap:8px;margin-top:4px"><button class="btnghost" onclick="renderDayBody()">Cancelar</button>'+
      '<button class="btnmain" style="flex:1" onclick="agSalvar('+(o?o.id:'null')+')">'+(o?'Salvar alterações':'Lançar na agenda')+'</button></div>';
   agSetTipo(tipo);
@@ -7023,11 +7032,76 @@ function agTicar(idx){var o=(agByDay[agDay]||[])[idx];if(!o||o.tipo!=='P')return
 function agExcluir(idx){var o=(agByDay[agDay]||[])[idx];if(!o)return;
   if(!confirm('Excluir "'+o.assunto+'"'+(o.recorrencia!=='N'?' e todas as suas repetições?':'?')))return;
   apiPatch('/api/agenda/'+o.id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Excluído');var v=agDay;calLoad();setTimeout(function(){openDay(v);},250);}).catch(function(e){toast('Falha: '+e.message);});}
+
+// ===== Anexos de cada lançamento (guardados no Google Drive, pasta Agenda/AAAA-MM/DD) =====
+var _agAnx=null; // {o, lista}
+function agTam(n){if(n==null)return '';if(n<1024)return n+' B';if(n<1048576)return fmtM(n/1024).replace(/,\d+$/,'')+' KB';return fmtM(n/1048576)+' MB';}
+function agIcone(m,nome){m=m||'';nome=(nome||'').toLowerCase();if(m.indexOf('pdf')>=0||/\.pdf$/.test(nome))return '📄';if(m.indexOf('image')===0)return '🖼️';
+  if(/sheet|excel|\.xlsx?$|\.csv$/.test(m+nome))return '📊';if(/word|\.docx?$/.test(m+nome))return '📝';return '📎';}
+function agAnexos(idx){var o=(agByDay[agDay]||[])[idx];if(!o)return;_agAnx={o:o,idx:idx,lista:null,con:true};agAnexosRender();
+  fetch('/api/agenda/'+o.id+'/anexos?dt='+o.dt).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);d.anexos=[];}_agAnx.lista=d.anexos||[];_agAnx.con=d.conectado!==false;agAnexosRender();
+  }).catch(function(e){_agAnx.lista=[];agAnexosRender();toast('Falha: '+e.message);});}
+function agAnexosRender(){var x=_agAnx;if(!x)return;var o=x.o;var el=document.getElementById('dBody');
+  var p=o.dt.split('-');var cor=o.tag_cor||'#F5C518';
+  var lista;
+  if(x.lista==null)lista='<div class="empty">Carregando anexos…</div>';
+  else if(!x.lista.length)lista='<div class="empty">Nenhum arquivo anexado a este lançamento ainda.</div>';
+  else lista=x.lista.map(function(a){
+    var quando=a.criado_em?new Date(a.criado_em):null;
+    var info=[agTam(a.tamanho),quando?(p2(quando.getDate())+'/'+p2(quando.getMonth()+1)+'/'+quando.getFullYear()):'',a.criado_por||''].filter(Boolean).join(' · ');
+    return '<div class="anxrow"><span class="anxic">'+agIcone(a.mime,a.nome)+'</span><div class="anxtx"><div class="anxnm">'+esc(a.nome)+'</div><div class="anxmt">'+esc(info)+'</div></div>'+
+      '<button class="btnghost anxb" data-anxver="'+a.id+'">Ver</button>'+
+      (a.link?'<a class="btnghost anxb" href="'+esc(a.link)+'" target="_blank" rel="noopener" title="Abrir no Google Drive">Drive</a>':'')+
+      '<button class="agx" data-anxdel="'+a.id+'" title="Excluir anexo">✕</button></div>';}).join('');
+  var aviso=x.con?'':'<div class="aghint" style="color:#e88">O Google Drive não está conectado no sistema. Conecte em UTILITÁRIOS para anexar e ver arquivos.</div>';
+  el.innerHTML=
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btnghost" onclick="renderDayBody()">← Voltar</button>'+
+    '<div style="flex:1;min-width:0"><div class="tt" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:'+cor+'">●</span> '+esc(o.assunto)+'</div>'+
+    '<div class="aghint" style="margin:0">Anexos de '+p[2]+'/'+p[1]+'/'+p[0]+(o.valor!=null?' · R$ '+fmtM(o.valor):'')+'</div></div></div>'+
+    aviso+
+    '<div class="anxdrop" id="anxDrop"><div>Arraste arquivos aqui ou</div><button type="button" class="btnmain" onclick="document.getElementById(\'anxArq\').click()">＋ Anexar arquivo</button>'+
+    '<input type="file" id="anxArq" multiple style="display:none" onchange="agAnexosEnviar(this.files);this.value=\'\'"><div class="aghint" id="anxMsg" style="margin:0"></div></div>'+
+    '<div class="anxlist">'+lista+'</div>'+
+    '<div class="aghint" style="margin-top:8px">Os arquivos ficam guardados no Google Drive, em Negocial — Sistema › Agenda › '+p[0]+'-'+p[1]+' › '+p[2]+', e continuam aqui no lançamento para consultar quando quiser.</div>';
+  var dz=document.getElementById('anxDrop');
+  dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('over');});
+  dz.addEventListener('dragleave',function(){dz.classList.remove('over');});
+  dz.addEventListener('drop',function(e){e.preventDefault();dz.classList.remove('over');if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)agAnexosEnviar(e.dataTransfer.files);});
+}
+function agAnexosEnviar(files){var x=_agAnx;if(!x||!files||!files.length)return;var arr=Array.prototype.slice.call(files);var o=x.o;var ok=0,i=0;
+  var msg=document.getElementById('anxMsg');
+  function prox(){if(i>=arr.length){if(ok){toast(ok===1?'Arquivo anexado':ok+' arquivos anexados');calLoad();}return;}
+    var f=arr[i++];if(f.size>25*1048576){toast('"'+f.name+'" passa de 25 MB');prox();return;}
+    if(msg)msg.textContent='Enviando "'+f.name+'" para o Drive…'+(arr.length>1?' ('+i+' de '+arr.length+')':'');
+    fetch('/api/agenda/'+o.id+'/anexos?dt='+o.dt+'&nome='+encodeURIComponent(f.name),{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream'},body:f})
+      .then(function(r){return r.json();}).then(function(d){
+        if(d.error){toast('Erro: '+d.error);if(_agAnx===x){var m=document.getElementById('anxMsg');if(m)m.textContent='Erro: '+d.error;}}
+        else{ok++;o.n_anexos=(o.n_anexos||0)+1;if(x.lista)x.lista.push(d.anexo);if(_agAnx===x&&document.getElementById('anxDrop'))agAnexosRender();}
+        prox();}).catch(function(e){toast('Falha: '+e.message);prox();});}
+  prox();}
+function agAnexoVer(id){var a=(_agAnx&&_agAnx.lista||[]).filter(function(z){return z.id==id;})[0];
+  var w=window.open('','_blank');if(w){try{w.document.write('<p style="font-family:Arial;color:#555;padding:20px">Abrindo '+esc(a?a.nome:'arquivo')+'…</p>');}catch(e){}}
+  fetch('/api/agenda/anexos/'+id+'/arquivo').then(function(r){
+    if(!r.ok)return r.json().then(function(d){throw new Error(d.error||('erro '+r.status));});return r.blob();
+  }).then(function(b){var u=URL.createObjectURL(b);
+    if(w)w.location.href=u;else{var l=document.createElement('a');l.href=u;l.target='_blank';l.download=a?a.nome:'anexo';document.body.appendChild(l);l.click();l.remove();}
+    setTimeout(function(){URL.revokeObjectURL(u);},60000);
+  }).catch(function(e){if(w)try{w.close();}catch(_){}toast('Não consegui abrir: '+e.message);});}
+function agAnexoExcluir(id){var x=_agAnx;var a=(x&&x.lista||[]).filter(function(z){return z.id==id;})[0];if(!a)return;
+  if(!confirm('Excluir o anexo "'+a.nome+'" deste lançamento?\n\nO arquivo vai para a lixeira do Google Drive (dá para recuperar lá por 30 dias).'))return;
+  apiPatch('/api/agenda/anexos/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+    x.lista=x.lista.filter(function(z){return z.id!=id;});x.o.n_anexos=Math.max(0,(x.o.n_anexos||1)-1);agAnexosRender();calLoad();toast('Anexo excluído');
+  }).catch(function(e){toast('Falha: '+e.message);});}
+document.getElementById('dBody').addEventListener('click',function(e){
+  var v=e.target.closest('[data-anxver]');if(v){agAnexoVer(v.dataset.anxver);return;}
+  var d=e.target.closest('[data-anxdel]');if(d){agAnexoExcluir(d.dataset.anxdel);return;}});
 daysEl.addEventListener('click',function(e){var b=e.target.closest('.day');if(!b||!b.dataset.d)return;openDay(b.dataset.d);});
 document.getElementById('dBody').addEventListener('click',function(e){
   var tic=e.target.closest('[data-tic]');if(tic){agTicar(+tic.dataset.tic);return;}
   var ed=e.target.closest('[data-ed]');if(ed){agForm(+ed.dataset.ed);return;}
-  var del=e.target.closest('[data-del]');if(del){agExcluir(+del.dataset.del);return;}});
+  var del=e.target.closest('[data-del]');if(del){agExcluir(+del.dataset.del);return;}
+  var anx=e.target.closest('[data-anx]');if(anx){agAnexos(+anx.dataset.anx);return;}});
 (function(){var btns=document.querySelectorAll('.cal-h button');if(btns.length>=2){
   btns[0].onclick=function(){calM--;if(calM<0){calM=11;calY--;}calLoad();};
   btns[btns.length-1].onclick=function(){calM++;if(calM>11){calM=0;calY++;}calLoad();};}})();
