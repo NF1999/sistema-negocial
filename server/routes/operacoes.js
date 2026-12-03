@@ -350,6 +350,76 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// Aplica recompra e pendências a um borderô (no lançamento e ao refazer pelo Alterar borderô).
+// recVals {titulo_id: valor recomprado}; recDet {titulo_id: {juros, taxa}} (encargos por título, opcional).
+// Grava valor_recompra (com encargos), valor_recompra_juros (encargos) e valor_pendencias no borderô.
+async function aplicarVinculos(client, o) {
+  const { bId, cedenteId, dtMov, simulacao, numero } = o;
+  const recompraIds = (o.recompraIds || []).map(Number).filter(Boolean);
+  const pendenciaIds = (o.pendenciaIds || []).map(Number).filter(Boolean);
+  const recVals = (o.recVals && typeof o.recVals === 'object') ? o.recVals : {};
+  const recDet = (o.recDet && typeof o.recDet === 'object') ? o.recDet : {};
+  const quem = (o.user && o.user.nome) || null;
+  let recompraTotal = 0, detJuros = 0, detTaxas = 0, temDet = false;
+  if (recompraIds.length) {
+    const rows = (await client.query(
+      `select id, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, bordero_id from titulo
+        where id = any($1::bigint[]) and situacao in ('N','P')
+          and bordero_id in (select id from bordero where cedente_id=$2)`,
+      [recompraIds, cedenteId])).rows;
+    const afetados = new Set();
+    for (const r of rows) {
+      const saldo = Number(r.saldo);
+      let val = recVals[r.id] != null && recVals[r.id] !== '' ? Math.max(0, Number(recVals[r.id])) : saldo;
+      if (val > saldo) val = saldo;
+      if (val <= 0.005) continue;
+      val = Math.round(val * 100) / 100;
+      const totalRec = val >= saldo - 0.005;
+      const det = recDet[r.id] || null;
+      const jur = det ? Math.max(0, Math.round((Number(det.juros) || 0) * 100) / 100) : null;
+      const tar = det ? Math.max(0, Math.round((Number(det.taxa) || 0) * 100) / 100) : null;
+      if (det) { temDet = true; detJuros += jur; detTaxas += tar; }
+      await client.query(
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, principal, pagante, tipo, origem, criado_por, bordero_id, rec_juros, rec_tarifa)
+         values ($1,$2::date,$3,$3,'cedente',$4,'recompra',$5,$6,$7,$8)`,
+        [r.id, dtMov, val, totalRec ? 'total' : 'parcial', quem, bId, jur, tar]);
+      await client.query(`update titulo set recompra_bordero_id=$2, recompra_situacao_ant=coalesce(recompra_situacao_ant,situacao) where id=$1`, [r.id, bId]);
+      await recalcTituloBaixas(client, r.id);
+      recompraTotal += val;
+      afetados.add(String(r.bordero_id));
+      // título recomprado com boleto registrado -> pedido de baixa (02) na próxima remessa
+      await criarInstrucao((sql, prm) => client.query(sql, prm), { titulo_id: r.id, ocorrencia: '02',
+        origem: 'recompra', obs: 'Recompra pelo cedente', criado_por: quem });
+    }
+    recompraTotal = Math.round(recompraTotal * 100) / 100;
+    for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
+  }
+  // juros de atualização + tarifas: por título quando veio o detalhe; senão os totais enviados
+  const recompraJuros = temDet ? detJuros : Math.max(0, Number(o.recompraJuros) || 0);
+  const recompraTaxas = temDet ? detTaxas : Math.max(0, Number(o.recompraTaxas) || 0);
+  const recompraEncargos = Math.round((recompraJuros + recompraTaxas) * 100) / 100;
+  const recompraComJuros = Math.round((recompraTotal + recompraEncargos) * 100) / 100;
+
+  // pendências do cliente abatidas direto no borderô
+  let pendNet = 0; // >0 reduz o que paga ao cedente (cedente deve); <0 aumenta (factoring deve)
+  if (pendenciaIds.length) {
+    const prs = (await client.query(
+      `select id, sentido, valor from pendencia
+        where id = any($1::bigint[]) and status='A' and cedente_id=$2`, [pendenciaIds, cedenteId])).rows;
+    for (const pr of prs) {
+      pendNet += (pr.sentido === 'F' ? -1 : 1) * (Number(pr.valor) || 0);
+      await client.query(
+        `update pendencia set status='R', dt_resolucao=now(), bordero_abatimento_id=$3,
+           obs_resolucao=concat($1::text, ' ', $4::text) where id=$2`,
+        [simulacao ? 'Abatida na simulação' : 'Abatida no borderô', pr.id, bId, simulacao ? ('#' + bId) : String(numero)]);
+    }
+    pendNet = Math.round(pendNet * 100) / 100;
+  }
+  await client.query(`update bordero set valor_recompra=$1, valor_recompra_juros=$2, valor_pendencias=$3 where id=$4`,
+    [recompraComJuros, recompraEncargos, pendNet, bId]);
+  return { recompraTotal, recompraEncargos, recompraComJuros, pendNet };
+}
+
 // POST /borderos -> lança um borderô novo (a simulação vira borderô de verdade)
 router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
   const client = await pool.connect();
@@ -419,60 +489,10 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       tId++;
     }
 
-    // recompra: baixa (total ou parcial) os vencidos escolhidos e soma o valor recomprado
-    let recompraTotal = 0;
-    if (recompraIds.length) {
-      const recVals = (req.body.recompra_valores && typeof req.body.recompra_valores === 'object') ? req.body.recompra_valores : {};
-      const rows = (await client.query(
-        `select id, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, bordero_id from titulo
-          where id = any($1::bigint[]) and situacao in ('N','P')
-            and bordero_id in (select id from bordero where cedente_id=$2)`,
-        [recompraIds, cedenteId])).rows;
-      const afetados = new Set();
-      for (const r of rows) {
-        const saldo = Number(r.saldo);
-        let val = recVals[r.id] != null && recVals[r.id] !== '' ? Math.max(0, Number(recVals[r.id])) : saldo;
-        if (val > saldo) val = saldo;
-        if (val <= 0.005) continue;
-        val = Math.round(val * 100) / 100;
-        const totalRec = val >= saldo - 0.005;
-        await client.query(
-          `insert into baixa_titulo (titulo_id, dt_baixa, valor, principal, pagante, tipo, origem, criado_por)
-           values ($1,$2::date,$3,$3,'cedente',$4,'recompra',$5)`,
-          [r.id, dtMov, val, totalRec ? 'total' : 'parcial', (req.user && req.user.nome) || null]);
-        await client.query(`update titulo set recompra_bordero_id=$2, recompra_situacao_ant=coalesce(recompra_situacao_ant,situacao) where id=$1`, [r.id, bId]);
-        await recalcTituloBaixas(client, r.id);
-        recompraTotal += val;
-        afetados.add(String(r.bordero_id));
-        // título recomprado com boleto registrado -> pedido de baixa (02) na próxima remessa
-        await criarInstrucao((sql, prm) => client.query(sql, prm), { titulo_id: r.id, ocorrencia: '02',
-          origem: 'recompra', obs: 'Recompra pelo cedente', criado_por: req.user && req.user.nome });
-      }
-      recompraTotal = Math.round(recompraTotal * 100) / 100;
-      for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
-    }
-    // juros de atualização + tarifas de título entram no total da recompra; "juros de recompra" guarda o total de encargos
-    const recompraEncargos = Math.round((recompraJuros + recompraTaxas) * 100) / 100;
-    const recompraComJuros = Math.round((recompraTotal + recompraEncargos) * 100) / 100;
-
-    // pendências do cliente abatidas direto no borderô
-    let pendNet = 0; // >0 reduz o que paga ao cedente (cedente deve); <0 aumenta (factoring deve)
-    if (pendenciaIds.length) {
-      const prs = (await client.query(
-        `select id, sentido, valor from pendencia
-          where id = any($1::bigint[]) and status='A' and cedente_id=$2`, [pendenciaIds, cedenteId])).rows;
-      for (const pr of prs) {
-        pendNet += (pr.sentido === 'F' ? -1 : 1) * (Number(pr.valor) || 0);
-        await client.query(
-          `update pendencia set status='R', dt_resolucao=now(), bordero_abatimento_id=$3,
-             obs_resolucao=concat($1::text, ' ', $4::text) where id=$2`,
-          [simulacao ? 'Abatida na simulação' : 'Abatida no borderô', pr.id, bId, simulacao ? ('#' + bId) : String(numero)]);
-      }
-      pendNet = Math.round(pendNet * 100) / 100;
-    }
-
-    await client.query(`update bordero set valor_recompra=$1, valor_recompra_juros=$2, valor_pendencias=$3 where id=$4`,
-      [recompraComJuros, recompraEncargos, pendNet, bId]);
+    const vinc = await aplicarVinculos(client, {
+      bId, cedenteId, dtMov, simulacao, numero, recompraIds, recompraJuros, recompraTaxas, pendenciaIds,
+      recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe, user: req.user });
+    const recompraTotal = vinc.recompraTotal;
     await recalcBordero(bId, client.query.bind(client));
     // líquido a pagar = líquido dos títulos - recompra(+juros) - pendências; se zero (ou negativo), baixa automática
     const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0];
@@ -480,7 +500,7 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, bId]);
     }
     await client.query('commit');
-    res.json({ ok: true, bordero_id: bId, numero, simulacao, recompra: recompraComJuros, pendencias: pendenciaIds.length });
+    res.json({ ok: true, bordero_id: bId, numero, simulacao, recompra: vinc.recompraComJuros, pendencias: pendenciaIds.length });
   } catch (err) {
     try { await client.query('rollback'); } catch (e) {}
     res.status(500).json({ error: String(err.message || err) });
@@ -494,7 +514,8 @@ async function estornarVinculos(bId, exec) {
   const tids = (await exec(`select id, bordero_id from titulo where recompra_bordero_id=$1`, [bId])).rows;
   for (const t of tids) {
     // estorna as baixas de recompra e recomputa o saldo/situação do título
-    await exec(`update baixa_titulo set estornado=true, estornado_em=now() where titulo_id=$1 and origem='recompra' and estornado=false`, [t.id]);
+    await exec(`update baixa_titulo set estornado=true, estornado_em=now()
+                 where titulo_id=$1 and origem='recompra' and estornado=false and (bordero_id=$2 or bordero_id is null)`, [t.id, bId]);
     await recalcTituloBaixas(cli, t.id);
     await exec(`update titulo set recompra_bordero_id=null, recompra_situacao_ant=null where id=$1`, [t.id]);
   }
@@ -900,6 +921,74 @@ router.patch('/titulos/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /borderos/:id/vinculos -> recompra e pendências que este borderô aplicou (p/ refazer no Alterar)
+router.get('/borderos/:id/vinculos', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(`select id, cedente_id, dt_movimentacao::text as dt_mov, coalesce(valor_recompra,0) as valor_recompra,
+                                   coalesce(valor_recompra_juros,0) as valor_recompra_juros, dt_pagamento from bordero where id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const rec = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.tipo_doc_id, td.descricao as tipo_doc,
+              s.nome as sacado, bo.numero as bordero_numero, bo.empresa_id, e.nome_fantasia as empresa,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo_atual,
+              sum(bt.valor) as valor, sum(bt.rec_juros) as juros, sum(bt.rec_tarifa) as taxa, bool_and(bt.rec_juros is null) as sem_det,
+              (select max(x.dt_baixa)::text from baixa_titulo x where x.titulo_id=t.id and x.estornado=false
+                  and not (x.origem='recompra' and (x.bordero_id=$1 or x.bordero_id is null))) as ult_baixa_outra
+         from baixa_titulo bt join titulo t on t.id=bt.titulo_id
+         join bordero bo on bo.id=t.bordero_id join empresa e on e.id=bo.empresa_id
+         left join pessoa s on s.id=t.sacado_id left join tipo_documento td on td.id=t.tipo_doc_id
+        where bt.origem='recompra' and bt.estornado=false
+          and (bt.bordero_id=$1 or (bt.bordero_id is null and t.recompra_bordero_id=$1))
+        group by t.id, td.descricao, s.nome, bo.numero, bo.empresa_id, e.nome_fantasia
+        order by t.dt_vencimento, t.id`, [id])).rows;
+    // recompra antiga (sem encargos por título): reparte o total de encargos na proporção do valor
+    const semDet = rec.filter(r => r.sem_det);
+    if (semDet.length) {
+      const totVal = semDet.reduce((a, r) => a + Number(r.valor), 0);
+      const enc = Number(b.valor_recompra_juros) || 0;
+      semDet.forEach(r => { r.juros = totVal > 0 ? Math.round(enc * Number(r.valor) / totVal * 100) / 100 : 0; r.taxa = 0; });
+    }
+    const pend = (await query(
+      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.empresa_id, e.nome_fantasia as empresa
+         from pendencia pe left join empresa e on e.id=pe.empresa_id where pe.bordero_abatimento_id=$1 order by pe.id`, [id])).rows;
+    res.json({ bordero: b, recompra: rec, pendencias: pend });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /borderos/:id/vinculos {recompra_ids, recompra_valores, recompra_detalhe, pendencia_ids}
+//   -> desfaz a recompra e as pendências que o borderô tinha e aplica a nova escolha (tudo ou nada)
+router.post('/borderos/:id/vinculos', exigeLogin, exigeDiretoria, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    await client.query('begin');
+    const b = (await client.query(`select *, dt_movimentacao::text as dt_mov from bordero where id=$1 for update`, [id])).rows[0];
+    if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
+    if (b.situacao === 'C') { await client.query('rollback'); return res.status(409).json({ error: 'Borderô excluído/cancelado' }); }
+    if (b.dt_pagamento && !String(b.forma_pagamento || '').startsWith('Baixa automática')) {
+      await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de refazer a recompra.' });
+    }
+    await estornarVinculos(id, client.query.bind(client));
+    const vinc = await aplicarVinculos(client, {
+      bId: id, cedenteId: b.cedente_id, dtMov: b.dt_mov, simulacao: !!b.simulacao, numero: b.numero,
+      recompraIds: req.body.recompra_ids, recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe,
+      pendenciaIds: req.body.pendencia_ids, user: req.user });
+    await recalcBordero(id, client.query.bind(client));
+    // baixa automática (líquido zero) acompanha a nova situação
+    const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
+    if (!b.simulacao) {
+      if (net <= 0.005) await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [b.dt_mov, id]);
+      else if (b.dt_pagamento) await client.query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1`, [id]);
+    }
+    await client.query('commit');
+    res.json({ ok: true, recompra: vinc.recompraComJuros, pendencias: vinc.pendNet, liquido_a_pagar: Math.round(net * 100) / 100 });
+  } catch (err) {
+    try { await client.query('rollback'); } catch (e) { /* fora da transação */ }
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { client.release(); }
+});
+
 // POST /borderos/:id/titulos {sacado_id, numero_doc, valor_titulo, dt_vencimento, float_dias, tipo_doc_id}
 //   -> inclui um título novo num borderô já gravado (modo Alterar), calculado com as taxas do borderô
 router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res) => {
@@ -971,8 +1060,18 @@ router.patch('/borderos/:id', async (req, res) => {
     const pIof = req.body.perc_iof      != null ? Number(req.body.perc_iof)      : Number(b.perc_iof);
     const pIofAd = req.body.perc_iof_adicional != null ? Number(req.body.perc_iof_adicional) : Number(b.perc_iof_adicional != null ? b.perc_iof_adicional : 0.38);
 
-    await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4, perc_iof_adicional=$5 where id=$6`,
-      [cedente, pDes, pAdv, pIof, pIofAd, id]);
+    // data do borderô também pode mudar (recalcula os dias de todos os títulos)
+    let novaData = b.base_mov;
+    if (req.body.dt_movimentacao) {
+      const d = String(req.body.dt_movimentacao).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(400).json({ error: 'Data do borderô inválida' });
+      const antes = (await query(`select count(*)::int n from titulo where bordero_id=$1 and situacao<>'C' and dt_vencimento < $2::date`, [id, d])).rows[0].n;
+      if (antes) return res.status(400).json({ error: antes + ' título(s) vencem antes da nova data do borderô.' });
+      novaData = d;
+    }
+    await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4, perc_iof_adicional=$5, dt_movimentacao=$7::date where id=$6`,
+      [cedente, pDes, pAdv, pIof, pIofAd, id, novaData]);
+    b.base_mov = novaData;
 
     // recalcula cada título não cancelado com as novas taxas
     const tits = (await query(
