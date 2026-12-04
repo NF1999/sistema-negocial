@@ -64,12 +64,14 @@ router.post('/boletos/conta', exigeLogin, exigeDiretoria, async (req, res) => {
 // GET /boletos/titulos -> títulos em aberto candidatos a boleto (filtros: empresa, de, ate, q, so_sem_boleto)
 router.get('/boletos/titulos', exigeLogin, async (req, res) => {
   try {
-    const empresa = 1; // boletos só na Negocial (conta Bradesco); só duplicata gera boleto
-    const cfg = await contaBancaria(empresa);
+    // A conta de boleto é sempre a Negocial (Bradesco); a NF não tem conta própria.
+    // Mas a lista junta as DUAS empresas: duplicata lançada na NF também gera boleto,
+    // emitido pela conta da Negocial. Só duplicata (tipo_doc 2) gera boleto.
+    const cfg = await contaBancaria(1);
     // só títulos ativos na carteira: em aberto (N) ou prorrogado (P) e situação de cobrança "Em carteira"
     // (1) ou sem situação; exclui acordo, cheque devolvido, protesto, jurídico, negativado etc.
-    const cond = [`t.situacao in ('N','P')`, `b.empresa_id = $1`, `t.tipo_doc_id = 2`, `coalesce(t.situacao_cobranca_id,1) = 1`];
-    const params = [empresa];
+    const cond = [`t.situacao in ('N','P')`, `b.empresa_id in (1,2)`, `t.tipo_doc_id = 2`, `coalesce(t.situacao_cobranca_id,1) = 1`];
+    const params = [];
     const add = (sql, val) => { params.push(val); cond.push(sql.replace('$$', '$' + params.length)); };
     if (req.query.de) add(`t.dt_vencimento >= $$::date`, String(req.query.de).slice(0, 10));
     if (req.query.ate) add(`t.dt_vencimento <= $$::date`, String(req.query.ate).slice(0, 10));
@@ -86,9 +88,11 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               t.nosso_numero, coalesce(t.boleto_dispensado,false) as boleto_dispensado, td.descricao as tipo_doc,
               s.nome as sacado, s.cpf_cnpj as sacado_doc,
-              ced.nome as cedente, ced.cpf_cnpj as cedente_doc, b.id as bordero_id, b.numero as bordero_numero
+              ced.nome as cedente, ced.cpf_cnpj as cedente_doc, b.id as bordero_id, b.numero as bordero_numero,
+              b.empresa_id, e.nome_fantasia as empresa
          from titulo t
          join bordero b on b.id=t.bordero_id
+         join empresa e on e.id=b.empresa_id
          left join pessoa s on s.id=t.sacado_id
          left join pessoa ced on ced.id=b.cedente_id
          left join tipo_documento td on td.id=t.tipo_doc_id
@@ -103,7 +107,9 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
 router.post('/boletos/emitir', exigeLogin, async (req, res) => {
   const client = await pool.connect();
   try {
-    const empresa = Number(req.body.empresa) || 1;
+    // O boleto é sempre emitido pela conta da Negocial (empresa 1), mesmo para
+    // duplicata lançada na NF (empresa 2), que não tem conta própria.
+    const empresa = 1;
     const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
     if (!titIds.length) return res.status(400).json({ error: 'Selecione ao menos um título' });
     await client.query('begin');
@@ -119,7 +125,7 @@ router.post('/boletos/emitir', exigeLogin, async (req, res) => {
            from titulo t join bordero b on b.id=t.bordero_id
            left join pessoa s on s.id=t.sacado_id
            left join pessoa ced on ced.id=b.cedente_id
-          where t.id=$1 and b.empresa_id=$2`, [id, empresa])).rows[0];
+          where t.id=$1 and b.empresa_id in (1,2)`, [id])).rows[0];
       if (!t) continue;
       if (!t.nosso_numero) {
         const seq = (await client.query(`update banco_config set nosso_numero_seq = nosso_numero_seq + 1 where id=$1 returning nosso_numero_seq`, [cfg.id])).rows[0].nosso_numero_seq;
@@ -230,8 +236,9 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco,
-              b.numero as bordero_numero
+              b.numero as bordero_numero, e.nome_fantasia as empresa
          from titulo t join bordero b on b.id=t.bordero_id
+         join empresa e on e.id=b.empresa_id
          left join pessoa s on s.id=t.sacado_id
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''

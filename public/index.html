@@ -4560,7 +4560,7 @@ function blRemPrevia(){
 // agrupa a prévia da remessa por borderô (para marcar o borderô inteiro)
 function blRemGrupos(){
   var g=[],idx={};
-  (BL.rem||[]).forEach(function(t){var k=(t.bordero_numero!=null?('n'+t.bordero_numero):('i'+t.id));if(idx[k]==null){idx[k]=g.length;g.push({numero:t.bordero_numero,titulos:[]});}g[idx[k]].titulos.push(t);});
+  (BL.rem||[]).forEach(function(t){var k=(t.bordero_numero!=null?('n'+t.bordero_numero):('i'+t.id));if(idx[k]==null){idx[k]=g.length;g.push({numero:t.bordero_numero,empresa:t.empresa,titulos:[]});}g[idx[k]].titulos.push(t);});
   return g;
 }
 function blRemRender(){
@@ -4571,8 +4571,9 @@ function blRemRender(){
   tb.innerHTML=grupos.map(function(gr,gi){
     var totG=gr.titulos.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
     var allck=gr.titulos.every(function(t){return BL.remSel[t.id];});
+    var emp=gr.empresa?(' <span class="bltag" style="border-color:#8bd0e0;color:#8bd0e0">'+esc(gr.empresa)+'</span>'):'';
     var head='<tr class="grp"><td><input type="checkbox" class="blremgrp" data-g="'+gi+'" '+(allck?'checked':'')+' onchange="blRemMarcarGrupo('+gi+',this.checked)"></td>'+
-      '<td colspan="6"><b>Borderô '+esc(gr.numero||'—')+'</b> <span class="muted">· '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
+      '<td colspan="6"><b>Borderô '+esc(gr.numero||'—')+'</b>'+emp+' <span class="muted">· '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
     var rows=gr.titulos.map(function(t){
       return '<tr><td style="padding-left:24px"><input type="checkbox" class="blremck" data-g="'+gi+'" value="'+t.id+'" '+(BL.remSel[t.id]?'checked':'')+' onchange="blRemToggle('+t.id+','+gi+',this.checked)"></td>'+
         '<td>'+esc(t.bordero_numero||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.sacado||'—')+'</td>'+
@@ -4859,7 +4860,7 @@ function blBuscar(){
 }
 function blGrupos(){
   var g=[],idx={};
-  BL.titulos.forEach(function(t){var k=t.bordero_id;if(idx[k]==null){idx[k]=g.length;g.push({bordero_id:k,numero:t.bordero_numero,cedente:t.cedente,titulos:[]});}g[idx[k]].titulos.push(t);});
+  BL.titulos.forEach(function(t){var k=t.bordero_id;if(idx[k]==null){idx[k]=g.length;g.push({bordero_id:k,numero:t.bordero_numero,cedente:t.cedente,empresa:t.empresa,titulos:[]});}g[idx[k]].titulos.push(t);});
   return g;
 }
 function blRender(){
@@ -4868,8 +4869,9 @@ function blRender(){
   if(!ts.length){tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">'+(BL.modo==='segunda'?'Nenhum boleto emitido por este sistema com esses filtros.':'Nenhuma duplicata em aberto com esses filtros.')+'</td></tr>';document.getElementById('blResumo').textContent='—';return;}
   tb.innerHTML=blGrupos().map(function(gr){
     var totG=gr.titulos.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
+    var emp=gr.empresa?(' <span class="bltag" style="border-color:#8bd0e0;color:#8bd0e0">'+esc(gr.empresa)+'</span>'):'';
     var head='<tr class="grp"><td><input type="checkbox" class="blgrp" data-bord="'+gr.bordero_id+'" onchange="blMarcarGrupo('+gr.bordero_id+',this.checked)"></td>'+
-      '<td colspan="6"><b>Borderô '+esc(gr.numero||gr.bordero_id)+'</b> <span class="muted">· '+esc(gr.cedente||'')+' · '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
+      '<td colspan="6"><b>Borderô '+esc(gr.numero||gr.bordero_id)+'</b>'+emp+' <span class="muted">· '+esc(gr.cedente||'')+' · '+gr.titulos.length+' título(s) · R$ '+blMoeda(totG)+'</span></td></tr>';
     var rows=gr.titulos.map(function(t){
       var tem=!!t.nosso_numero;
       var bol,acao;
