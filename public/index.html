@@ -604,13 +604,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Liquide o título quando o sacado pagar. Em atraso, informe juros e multa. Dá para estornar. Mostra só a empresa selecionada no topo.</div>
+        <div class="muted" style="margin:4px 0 12px">Liquide o título quando o sacado pagar. Em atraso, informe juros e multa: eles somam sozinhos no valor recebido (para baixa parcial, altere o recebido à mão). Dá para estornar. Mostra só a empresa selecionada no topo.</div>
         <div class="opbar">
-          <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
-          <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="bxSit"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
           <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
+          <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
+          <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
+          <select id="bxSit" title="situação do título"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
           <span class="muted" id="bxCount"></span>
@@ -2110,8 +2110,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     </div>
     <div class="field"><label>Valor recebido (R$)</label><input id="bxValor" type="text" class="money" oninput="bxResumo()"></div>
     <div style="display:flex;gap:10px">
-      <div class="field" style="flex:1"><label>Juros (R$)</label><input id="bxJuros" type="text" class="money" value="0" oninput="bxResumo()"></div>
-      <div class="field" style="flex:1"><label>Multa (R$)</label><input id="bxMulta" type="text" class="money" value="0" oninput="bxResumo()"></div>
+      <div class="field" style="flex:1"><label>Juros (R$)</label><input id="bxJuros" type="text" class="money" value="0" oninput="bxAcrescimo()"></div>
+      <div class="field" style="flex:1"><label>Multa (R$)</label><input id="bxMulta" type="text" class="money" value="0" oninput="bxAcrescimo()"></div>
     </div>
     <div class="muted" id="bxResumoTxt" style="font-size:12px;margin-bottom:10px"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="baixaSalvar()">Confirmar liquidação</button></div>
@@ -3904,14 +3904,20 @@ function baixaBuscar(){
     document.getElementById('bxCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-var bxTitId=null,bxValorBase=0,bxParcial=false;
-function baixaAbrir(id,venc,saldo,sacado,parcial){bxTitId=id;bxValorBase=+saldo||0;bxParcial=!!parcial;
+var bxTitId=null,bxValorBase=0,bxParcial=false,bxAcresAnt=0;
+function baixaAbrir(id,venc,saldo,sacado,parcial){bxTitId=id;bxValorBase=+saldo||0;bxParcial=!!parcial;bxAcresAnt=0;
   document.getElementById('bxMsg').textContent=(sacado?sacado+' — ':'')+'venc. '+fmtD(venc)+(parcial?' — já tem baixa parcial, saldo R$ '+fmtM(bxValorBase):'');
   document.getElementById('bxData').value=hojeISO();
   document.getElementById('bxValor').value=bxValorBase;
   document.getElementById('bxJuros').value='0';document.getElementById('bxMulta').value='0';
   document.getElementById('bxPagante').value='sacado';
   bxResumo();openModal('baixaModal');}
+// Juros/multa somam sozinhos no Valor recebido (soma só a diferença, então um recebido
+// alterado à mão para baixa parcial é mantido e só ganha o acréscimo).
+function bxAcrescimo(){var j=parseFloat(document.getElementById('bxJuros').value||'0')||0,m=parseFloat(document.getElementById('bxMulta').value||'0')||0;
+  var acres=Math.round((j+m)*100)/100,dif=Math.round((acres-bxAcresAnt)*100)/100;bxAcresAnt=acres;
+  if(dif){var el=document.getElementById('bxValor');var v=parseFloat(el.value||'0')||0;el.value=Math.max(0,Math.round((v+dif)*100)/100);}
+  bxResumo();}
 function bxResumo(){var j=parseFloat(document.getElementById('bxJuros').value||'0'),m=parseFloat(document.getElementById('bxMulta').value||'0');
   var v=parseFloat(document.getElementById('bxValor').value||'0');
   var esperado=bxValorBase+j+m;var dif=v-esperado;
