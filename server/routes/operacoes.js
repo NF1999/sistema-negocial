@@ -2227,7 +2227,7 @@ router.post('/pendencias', exigeLogin, async (req, res) => {
     // tipo: 'D' dívida (vira receita) | 'A' adiantamento (não é receita); os dois = cedente deve
     const tipo = (req.body.tipo === 'A' || req.body.tipo === 'D') ? req.body.tipo : null;
     const sentido = tipo ? 'C' : ((req.body.sentido === 'F') ? 'F' : 'C');
-    const motivo = String(req.body.motivo || '').trim() || (tipo === 'A' ? 'Adiantamento' : tipo === 'D' ? 'Dívida' : '');
+    const motivo = String(req.body.motivo || '').trim() || (tipo === 'A' ? 'Adiantamento' : tipo === 'D' ? 'Dívida' : sentido === 'F' ? 'Factoring deve ao cedente' : '');
     const valor = Number(req.body.valor) || 0;
     if (![1, 2].includes(empresa_id)) return res.status(400).json({ error: 'Escolha a empresa (Negocial ou NF)' });
     if (!cedente_id) return res.status(400).json({ error: 'Escolha o cedente' });

@@ -2017,9 +2017,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody">
     <div class="field"><label>Empresa</label><select id="pmEmp"><option value="1">Negocial</option><option value="2">NF</option></select></div>
     <div class="field" style="position:relative"><label>Cedente</label><input id="pmCedInput" placeholder="nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="pmCedList"></div></div>
-    <div class="field"><label>Tipo</label><div class="seg" id="pmTipo" style="display:flex;gap:8px">
+    <div class="field"><label>Tipo</label><div class="seg" id="pmTipo" style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="mini on" data-tipo="D" onclick="pmTipoSet('D')" title="O cliente deve (juros, tarifa, diferença…). Entra na receita.">Dívida</button>
       <button type="button" class="mini" data-tipo="A" onclick="pmTipoSet('A')" title="Dinheiro adiantado ao cliente. Não entra na receita.">Adiantamento</button>
+      <button type="button" class="mini" data-tipo="F" onclick="pmTipoSet('F')" title="A factoring precisa devolver dinheiro ao cliente. Não entra na receita.">Factoring deve ao cedente</button>
     </div><div class="muted" id="pmTipoInfo" style="font-size:12px;margin-top:6px">Entra na receita do relatório Financeiro / Cedente.</div></div>
     <div class="field"><label>Motivo (opcional)</label><textarea id="pmMotivo" rows="3" placeholder="se quiser, escreva o motivo do lançamento…" style="width:100%;resize:vertical;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px"></textarea></div>
     <div class="field"><label>Valor (R$)</label><input id="pmValor" type="text" class="money" placeholder="0,00"></div>
@@ -3810,7 +3811,7 @@ function pendNovaAbrir(){pmCedId=null;
   openModal('pendModal');}
 var pmTipo='D';
 function pmTipoSet(t){pmTipo=t;document.querySelectorAll('#pmTipo button').forEach(function(b){b.classList.toggle('on',b.dataset.tipo===t);});
-  document.getElementById('pmTipoInfo').textContent=t==='D'?'Entra na receita do relatório Financeiro / Cedente.':'Não entra na receita (é dinheiro adiantado ao cliente).';}
+  document.getElementById('pmTipoInfo').textContent=t==='D'?'Entra na receita do relatório Financeiro / Cedente.':(t==='A'?'Não entra na receita (é dinheiro adiantado ao cliente).':'Pendência nossa: valor a devolver ao cliente. Não entra na receita.');}
 (function(){var tm=null,inp=document.getElementById('pmCedInput');if(!inp)return;
   inp.addEventListener('input',function(){pmCedId=null;clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('pmCedList');
     if(q.length<2){list.classList.remove('open');return;}
@@ -3823,7 +3824,7 @@ function pendSalvar(){
   if(!pmCedId){toast('Escolha o cedente na lista');return;}
   var motivo=document.getElementById('pmMotivo').value.trim();
   var valor=Number(document.getElementById('pmValor').value)||0;if(!(valor>0)){toast('Informe o valor');return;}
-  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,tipo:pmTipo,motivo:motivo,valor:valor};
+  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,motivo:motivo,valor:valor};if(pmTipo==='F')body.sentido='F';else body.tipo=pmTipo;
   apiPatch('/api/operacoes/pendencias',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pendência registrada');pendBuscar();});}
 function prorScreenBuscar(){
