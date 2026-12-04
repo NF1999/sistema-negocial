@@ -5667,7 +5667,7 @@ function nbParseXML(txt){
   var emit=inf.getElementsByTagName('emit')[0],dest=inf.getElementsByTagName('dest')[0],ide=inf.getElementsByTagName('ide')[0];
   if(!emit||!dest)throw new Error('não parece uma NF-e');
   var nNF=ide?nbXmlText(ide,'nNF'):'';
-  var out={cedente_doc:(nbXmlText(emit,'CNPJ')||nbXmlText(emit,'CPF')).replace(/\D/g,''),
+  var out={formato:'nfe',nNF:nNF,cedente_doc:(nbXmlText(emit,'CNPJ')||nbXmlText(emit,'CPF')).replace(/\D/g,''),
     sacado_doc:(nbXmlText(dest,'CNPJ')||nbXmlText(dest,'CPF')).replace(/\D/g,''),
     sacado_nome:nbXmlText(dest,'xNome'),titulos:[]};
   // dados de contato do destinatário: completam o cadastro do sacado (só campos vazios)
@@ -5731,12 +5731,23 @@ async function nbOcrLer(file,ehPdf){
   if(melhor)return melhor;
   throw ultErro||new Error('não consegui ler este arquivo pela imagem');
 }
+// NF-e (XML ou DANFE): parcela única fica só com o nº da nota (3538); várias parcelas, em ordem de
+// vencimento, ganham letra: 3540-A, 3540-B, 3540-C (pedido do Leo, 04/12)
+function nbNumeraParcelas(parsed){
+  if(!parsed||(parsed.formato!=='danfe'&&parsed.formato!=='nfe'))return;
+  var tt=parsed.titulos||[];if(!tt.length)return;
+  var base=String(parsed.nNF||String(tt[0].numero||'').split('-')[0]||'').replace(/^0+(?=\d)/,'');if(!base)return;
+  tt.sort(function(a,b){return String(a.venc||'9999').localeCompare(String(b.venc||'9999'));});
+  if(tt.length===1){tt[0].numero=base;return;}
+  tt.forEach(function(t,i){var n=i,l='';do{l=String.fromCharCode(65+n%26)+l;n=Math.floor(n/26)-1;}while(n>=0);t.numero=base+'-'+l;});
+}
 // aplica um resultado de parse: casa cedente, garante sacado, adiciona linhas
 async function nbApplyParsed(parsed,ctx){
   if(parsed.cedente_doc&&!ctx.cedDoc)ctx.cedDoc=parsed.cedente_doc;
   var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome,dados:parsed.sacado_dados||null})}).then(function(r){return r.json();});
   if(sac.error)throw new Error(sac.error);
+  nbNumeraParcelas(parsed);
   if(sac.novo){ctx.novosSac++;if(sac.receita)ctx.receitaSac++;}
   else if(sac.completou&&sac.completou.length)ctx.completados++;
   (parsed.titulos||[]).forEach(function(tt){

@@ -105,8 +105,8 @@ function parseDanfe(t) {
   if (!/DANFE/i.test(t) && !/NOTA FISCAL ELETR/i.test(t)) return null;
   const chave = achaChave(t);
   if (!chave) return null;
-  const out = { formato: 'danfe', cedente_doc: chave.slice(6, 20), sacado_doc: null, sacado_nome: '', titulos: [] };
   const nNF = String(parseInt(chave.slice(25, 34), 10) || '');
+  const out = { formato: 'danfe', nNF, cedente_doc: chave.slice(6, 20), sacado_doc: null, sacado_nome: '', titulos: [] };
 
   // destinatário: do cabeçalho DESTINATÁRIO até o quadro seguinte
   const di = t.search(/DESTINAT[ÁA]RIO\s*\/\s*REMETENTE/i);
