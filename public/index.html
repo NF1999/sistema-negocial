@@ -5731,15 +5731,19 @@ async function nbOcrLer(file,ehPdf){
   if(melhor)return melhor;
   throw ultErro||new Error('não consegui ler este arquivo pela imagem');
 }
-// NF-e (XML ou DANFE): parcela única fica só com o nº da nota (3538); várias parcelas, em ordem de
-// vencimento, ganham letra: 3540-A, 3540-B, 3540-C (pedido do Leo, 04/12)
+// Numeração das parcelas importadas (NF-e XML/DANFE e PDFs de duplicata): parcela única fica só com o
+// nº do documento (3538); várias parcelas, em ordem de vencimento, ganham letra: 3540-A, 3540-B, 3540-C.
+// Vale também quando o PDF traz "-1", "-01" ou "/2" (pedido do Leo, 04/12: sempre letras).
+function nbLetra(i){var l='';do{l=String.fromCharCode(65+i%26)+l;i=Math.floor(i/26)-1;}while(i>=0);return l;}
 function nbNumeraParcelas(parsed){
-  if(!parsed||(parsed.formato!=='danfe'&&parsed.formato!=='nfe'))return;
-  var tt=parsed.titulos||[];if(!tt.length)return;
-  var base=String(parsed.nNF||String(tt[0].numero||'').split('-')[0]||'').replace(/^0+(?=\d)/,'');if(!base)return;
+  var tt=(parsed&&parsed.titulos)||[];if(!tt.length)return;
+  var bases=tt.map(function(t){var n=String(t.numero||'').trim();var m=n.match(/^(.+?)\s*[-\/]\s*(\d{1,3}|[A-Za-z])$/);return m?m[1]:n;});
+  var base=parsed.nNF?String(parsed.nNF):bases[0];
+  if(!base||bases.some(function(b){return b!==bases[0];}))return; // documentos diferentes no mesmo arquivo: não mexe
+  if(parsed.nNF&&bases[0]&&bases[0].replace(/^0+(?=\d)/,'')!==base.replace(/^0+(?=\d)/,''))base=bases[0];
   tt.sort(function(a,b){return String(a.venc||'9999').localeCompare(String(b.venc||'9999'));});
   if(tt.length===1){tt[0].numero=base;return;}
-  tt.forEach(function(t,i){var n=i,l='';do{l=String.fromCharCode(65+n%26)+l;n=Math.floor(n/26)-1;}while(n>=0);t.numero=base+'-'+l;});
+  tt.forEach(function(t,i){t.numero=base+'-'+nbLetra(i);});
 }
 // aplica um resultado de parse: casa cedente, garante sacado, adiciona linhas
 async function nbApplyParsed(parsed,ctx){
