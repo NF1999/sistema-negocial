@@ -171,7 +171,7 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
         where t.recompra_bordero_id=$1
         order by t.dt_vencimento nulls last, t.id`, [id])).rows;
     const pendencias = (await query(
-      `select pe.sentido, pe.motivo, pe.valor, e.nome_fantasia as empresa
+      `select pe.sentido, pe.motivo, coalesce(pe.valor_abatido, pe.valor) as valor, e.nome_fantasia as empresa
          from pendencia pe left join empresa e on e.id=pe.empresa_id
         where pe.bordero_abatimento_id=$1 order by pe.id`, [id])).rows;
     res.json({ bordero: b, titulos, recompra, pendencias });
@@ -420,12 +420,13 @@ async function aplicarVinculos(client, o) {
   let pendNet = 0; // >0 reduz o que paga ao cedente (cedente deve); <0 aumenta (factoring deve)
   if (pendenciaIds.length) {
     const prs = (await client.query(
-      `select id, sentido, valor from pendencia
+      `select id, sentido, coalesce(saldo, valor) as valor from pendencia
         where id = any($1::bigint[]) and status='A' and cedente_id=$2`, [pendenciaIds, cedenteId])).rows;
     for (const pr of prs) {
       pendNet += (pr.sentido === 'F' ? -1 : 1) * (Number(pr.valor) || 0);
       await client.query(
         `update pendencia set status='R', dt_resolucao=now(), bordero_abatimento_id=$3,
+           valor_abatido=coalesce(saldo, valor), saldo=0,
            obs_resolucao=concat($1::text, ' ', $4::text) where id=$2`,
         [simulacao ? 'Abatida na simulação' : 'Abatida no borderô', pr.id, bId, simulacao ? ('#' + bId) : String(numero)]);
     }
@@ -539,7 +540,8 @@ async function estornarVinculos(bId, exec) {
   for (const b of afet) await recalcBordero(Number(b), exec);
   // reabre as pendências abatidas
   await exec(
-    `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null, bordero_abatimento_id=null
+    `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null, bordero_abatimento_id=null,
+        saldo = case when valor_abatido is null then saldo else coalesce(saldo,0) + valor_abatido end, valor_abatido=null
       where bordero_abatimento_id=$1`, [bId]);
 }
 
@@ -901,7 +903,7 @@ router.get('/pendencias/:id/comprovante', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const r = (await query(
-      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.status,
+      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.status, coalesce(pe.saldo, pe.valor) as saldo,
               pe.dt_criacao::text as dt_criacao, pe.dt_resolucao::text as dt_resolucao, pe.obs_resolucao,
               e.razao_social, e.nome_fantasia, e.cnpj, e.oficial,
               c.nome as cedente, c.cpf_cnpj as cedente_doc,
@@ -915,7 +917,10 @@ router.get('/pendencias/:id/comprovante', exigeLogin, async (req, res) => {
          left join bordero ba on ba.id=pe.bordero_abatimento_id
         where pe.id=$1`, [id])).rows[0];
     if (!r) return res.status(404).json({ error: 'Pendência não encontrada' });
-    if (r.status !== 'R') return res.status(409).json({ error: 'A pendência ainda não foi baixada/resolvida' });
+    r.pagamentos = (await query(
+      `select dt_pagamento::text as dt_pagamento, principal, juros, dias, taxa_juros, obs from pendencia_baixa
+        where pendencia_id=$1 and not estornado order by dt_pagamento, id`, [id])).rows;
+    if (r.status !== 'R' && !r.pagamentos.length) return res.status(409).json({ error: 'A pendência ainda não foi baixada/resolvida' });
     res.json({ comprovante: r });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -991,7 +996,7 @@ router.get('/borderos/:id/vinculos', exigeLogin, async (req, res) => {
       semDet.forEach(r => { r.juros = totVal > 0 ? Math.round(enc * Number(r.valor) / totVal * 100) / 100 : 0; r.taxa = 0; });
     }
     const pend = (await query(
-      `select pe.id, pe.sentido, pe.motivo, pe.valor, pe.empresa_id, e.nome_fantasia as empresa
+      `select pe.id, pe.sentido, pe.motivo, coalesce(pe.valor_abatido, pe.valor) as valor, pe.empresa_id, e.nome_fantasia as empresa
          from pendencia pe left join empresa e on e.id=pe.empresa_id where pe.bordero_abatimento_id=$1 order by pe.id`, [id])).rows;
     res.json({ bordero: b, recompra: rec, pendencias: pend });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -1647,7 +1652,7 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
               coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
               coalesce(b.valor_pendencias,0) as pendencias,
               -- pendências de DÍVIDA abatidas no borderô (juros de prorrogação e dívidas lançadas); adiantamento não entra
-              (select coalesce(sum(pd.valor),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
+              (select coalesce(sum(coalesce(pd.valor_abatido, pd.valor)),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
                   and pd.tipo='D') as pend_juros,
               coalesce(b.valor_liquido,0) as liquido,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos,
@@ -1691,8 +1696,25 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
       a.qtd_filtro += Number(r.qtd_filtro) || 0; a.valor_filtro += Number(r.valor_filtro) || 0; a.receita += r.receita; a.pend_juros += r.pend_juros;
       return a;
     }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0, qtd_filtro: 0, valor_filtro: 0, receita: 0, pend_juros: 0 });
-    const receita = Math.round(t.receita * 100) / 100;
-    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
+    // recebimentos de pendência feitos pelo Resolver (fora de borderô), pela data do pagamento:
+    // juros de atraso recebidos do cedente são receita; o principal só quando a pendência é Dívida.
+    const pp = []; const pw = ['pb.estornado = false', `pe.sentido = 'C'`];
+    if (req.query.empresa === '1' || req.query.empresa === '2') { pp.push(Number(req.query.empresa)); pw.push(`pe.empresa_id = $${pp.length}`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { pp.push(req.query.de); pw.push(`pb.dt_pagamento >= $${pp.length}::date`); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { pp.push(req.query.ate); pw.push(`pb.dt_pagamento <= $${pp.length}::date`); }
+    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); pp.push(like); let c = `c.nome ilike $${pp.length}`; if (dig) { pp.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${pp.length}`; } pw.push('(' + c + ')'); }
+    const pendRec = (await query(
+      `select pb.id, pb.dt_pagamento::text as dt_pagamento, pe.empresa_id, e.nome_fantasia as empresa, c.nome as cedente,
+              pe.tipo, pe.motivo, pb.principal, pb.juros,
+              (pb.juros + case when pe.tipo = 'D' then pb.principal else 0 end) as receita
+         from pendencia_baixa pb join pendencia pe on pe.id = pb.pendencia_id
+         join empresa e on e.id = pe.empresa_id left join pessoa c on c.id = pe.cedente_id
+        where ${pw.join(' and ')}
+        order by pb.dt_pagamento desc, pb.id desc limit 3000`, pp)).rows
+      .map(r => ({ ...r, principal: Number(r.principal) || 0, juros: Number(r.juros) || 0, receita: Number(r.receita) || 0 }));
+    const recPend = pendRec.reduce((a, r) => a + r.receita, 0);
+    const receita = Math.round((t.receita + recPend) * 100) / 100;
+    res.json({ borderos: rows, pendencias_recebidas: pendRec, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -1927,8 +1949,8 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     if (diff > 0.005) {
       const motivo = `Prorrogação do título ${t.numero || id} (venc. ${String(t.venc_atual).slice(0,10)} → ${String(novo).slice(0,10)}, ${dias} dias, taxa ${juros}%)`;
       const pr = (await query(
-        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por)
-         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8) returning id`,
+        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento)
+         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,current_date) returning id`,
         [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, diff, req.user.id])).rows[0];
       pendencia = { id: pr.id, valor: diff };
     }
@@ -2228,7 +2250,12 @@ router.get('/pendencias', async (req, res) => {
       where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     }
     const rows = (await query(
-      `select pe.*, pe.dt_criacao::text as criacao, pe.dt_resolucao::text as resolucao,
+      `select pe.*, pe.dt_criacao::text as criacao, pe.dt_resolucao::text as resolucao, pe.dt_vencimento::text as vencimento,
+              pe.valor as valor_original,
+              case when pe.status = 'A' then coalesce(pe.saldo, pe.valor) else pe.valor end as valor,
+              coalesce(c.taxa_juros, 0) as cedente_juros,
+              (select max(pb.dt_pagamento)::text from pendencia_baixa pb where pb.pendencia_id = pe.id and not pb.estornado) as ult_pagamento,
+              (select coalesce(sum(pb.principal),0) from pendencia_baixa pb where pb.pendencia_id = pe.id and not pb.estornado) as total_pago,
               c.nome as cedente, s.nome as sacado, e.nome_fantasia as empresa, b.numero as bordero_numero
          from pendencia pe
          join pessoa c on c.id = pe.cedente_id
@@ -2259,9 +2286,10 @@ router.post('/pendencias', exigeLogin, async (req, res) => {
     if (!motivo) return res.status(400).json({ error: 'Informe o motivo' });
     if (!(valor > 0)) return res.status(400).json({ error: 'Informe o valor' });
     const r = (await query(
-      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, tipo, motivo, valor, criado_por)
-       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, tipo, motivo, valor, req.user.id])).rows[0];
+      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento)
+       values ($1,$2,$3,$4,$5,$6,$7,$8, coalesce($9::date, current_date)) returning id`,
+      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, tipo, motivo, valor, req.user.id,
+       /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_vencimento || '') ? req.body.dt_vencimento : null])).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -2276,12 +2304,49 @@ router.patch('/pendencias/:id/resolver', exigeLogin, async (req, res) => {
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
+// POST /pendencias/:id/pagamento {dt_pagamento, valor (principal), juros, taxa, dias, obs}
+//   Recebe (ou paga) a pendência como na recompra: juros de atraso editáveis e valor parcial.
+//   Parcial: o saldo continua em aberto. Quitado: a pendência é resolvida.
+router.post('/pendencias/:id/pagamento', exigeLogin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    const dt = /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_pagamento || '') ? req.body.dt_pagamento : null;
+    if (!dt) return res.status(400).json({ error: 'Informe a data do pagamento' });
+    const valor = Math.round((Number(req.body.valor) || 0) * 100) / 100;
+    const juros = Math.max(0, Math.round((Number(req.body.juros) || 0) * 100) / 100);
+    if (!(valor > 0) && !(juros > 0)) return res.status(400).json({ error: 'Informe o valor recebido' });
+    await client.query('begin');
+    const pe = (await client.query(`select id, status, coalesce(saldo, valor) as saldo from pendencia where id=$1 for update`, [id])).rows[0];
+    if (!pe || pe.status !== 'A') { await client.query('rollback'); return res.status(404).json({ error: 'Pendência não encontrada ou já resolvida' }); }
+    const saldo = Number(pe.saldo) || 0;
+    if (valor > saldo + 0.005) { await client.query('rollback'); return res.status(400).json({ error: 'O valor é maior que o saldo da pendência' }); }
+    const obs = String(req.body.obs || '').trim() || null;
+    await client.query(
+      `insert into pendencia_baixa (pendencia_id, dt_pagamento, principal, juros, taxa_juros, dias, obs, criado_por)
+       values ($1,$2::date,$3,$4,$5,$6,$7,$8)`,
+      [id, dt, valor, juros, req.body.taxa != null && req.body.taxa !== '' ? Number(req.body.taxa) : null,
+       Math.max(0, Math.round(Number(req.body.dias) || 0)), obs, req.user && req.user.id]);
+    const novo = Math.round((saldo - valor) * 100) / 100;
+    const quitada = novo <= 0.005;
+    await client.query(
+      `update pendencia set saldo=$2, status=$3::text, dt_resolucao=case when $3::text='R' then now() else null end,
+         obs_resolucao=case when $3::text='R' then coalesce($4::text, obs_resolucao) else obs_resolucao end where id=$1`,
+      [id, quitada ? 0 : novo, quitada ? 'R' : 'A', obs]);
+    await client.query('commit');
+    res.json({ ok: true, quitada, saldo: quitada ? 0 : novo });
+  } catch (err) { try { await client.query('rollback'); } catch (_) {} res.status(500).json({ error: String(err.message || err) }); }
+  finally { client.release(); }
+});
 router.patch('/pendencias/:id/reabrir', exigeLogin, async (req, res) => {
   try {
     const r = (await query(
       `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null where id=$1 and status='R' returning id`,
       [Number(req.params.id)])).rows[0];
     if (!r) return res.status(404).json({ error: 'Pendência não encontrada ou já aberta' });
+    // reabrir desfaz os recebimentos feitos pelo Resolver (o valor volta a ficar todo em aberto)
+    await query(`update pendencia_baixa set estornado=true where pendencia_id=$1 and not estornado`, [Number(req.params.id)]);
+    await query(`update pendencia set saldo=null where id=$1 and bordero_abatimento_id is null`, [Number(req.params.id)]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

@@ -127,7 +127,7 @@ async function levantar(pessoaId, papel, emps) {
     if (top && exposicao > 0) { hist.top_sacado_share = N(top.v) / exposicao; hist.top_sacado_nome = top.nome; }
     // pendências do cedente cruzam as duas empresas (regra do Leo)
     hist.pendencias_valor = N((await query(
-      `select coalesce(sum(valor),0) v from pendencia where cedente_id = $1 and status = 'A' and sentido = 'C'`, [pessoaId])).rows[0].v);
+      `select coalesce(sum(coalesce(saldo, valor)),0) v from pendencia where cedente_id = $1 and status = 'A' and sentido = 'C'`, [pessoaId])).rows[0].v);
   }
 
   // vínculos suspeitos: mesma raiz de CNPJ, mesmo telefone ou e-mail entre cedente e sacado
