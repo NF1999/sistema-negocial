@@ -987,25 +987,25 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Relatório de títulos</div>
-        <div class="muted" style="margin:4px 0 10px">Lista de títulos com filtros e totais. Gera um PDF para imprimir ou enviar. Empresa vazia = Negocial + NF juntas.</div>
+        <div class="muted" style="margin:4px 0 10px">Lista de títulos com filtros. Os totais saem no PDF do relatório. Para títulos baixados, escolha "Baixados" e clique em Comprovante na linha para gerar o PDF de baixa/liquidação.</div>
         <div class="opbar">
           <select id="rtEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <select id="rtPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <input id="rtQ" placeholder="cedente/sacado — nome ou CNPJ/CPF…" style="min-width:240px;flex:1" onkeydown="if(event.key==='Enter')rtBuscar()">
-          <select id="rtSit">
+          <input id="rtDoc" placeholder="nº do título" style="width:130px" onkeydown="if(event.key==='Enter')rtBuscar()">
+          <select id="rtSit" onchange="rtSitMudou()">
             <option value="ativos" selected>Ativos</option>
             <option value="N">Em carteira</option><option value="P">Prorrogados</option>
             <option value="B">Baixados</option><option value="C">Cancelados</option>
             <option value="todos">Todas as situações</option>
           </select>
           <select id="rtCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
-          <span class="perlbl"><select id="rtDataBase" title="base do período" onchange="rtAtualizaDataLbl()"><option value="venc">Venc.:</option><option value="emissao">Emissão:</option></select> <input type="date" id="rtDe"> a <input type="date" id="rtAte"></span>
+          <span class="perlbl"><select id="rtDataBase" title="base do período" onchange="rtAtualizaDataLbl()"><option value="venc">Venc.:</option><option value="emissao">Emissão:</option><option value="baixa">Baixa:</option></select> <input type="date" id="rtDe"> a <input type="date" id="rtAte"></span>
           <button class="mini" onclick="rtBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('rtDe').value='';document.getElementById('rtAte').value='';document.getElementById('rtQ').value='';rtBuscar()">Limpar</button>
+          <button class="mini" onclick="document.getElementById('rtDe').value='';document.getElementById('rtAte').value='';document.getElementById('rtQ').value='';document.getElementById('rtDoc').value='';rtBuscar()">Limpar</button>
           <button class="mini on" id="rtPdfBtn" onclick="rtPDF()" disabled>Gerar PDF</button>
         </div>
-        <div class="tot" style="display:flex;gap:14px;flex-wrap:wrap;margin:0 0 12px"><div style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px">Títulos: <b id="rtQtd">—</b></div><div style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px">Valor: <b id="rtTotV">—</b></div><div style="background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px">Líquido: <b id="rtTotL">—</b></div></div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody id="rtRows"><tr><td colspan="9" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th>Baixa</th><th></th></tr></thead><tbody id="rtRows"><tr><td colspan="11" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
 
@@ -3090,34 +3090,36 @@ function rtFiltros(){
   var emp=document.getElementById('rtEmp').value;if(emp)p.set('empresa',emp);
   p.set('por',document.getElementById('rtPor').value);
   var q=document.getElementById('rtQ').value.trim();if(q)p.set('q',q);
+  var doc=document.getElementById('rtDoc').value.trim();if(doc)p.set('doc',doc);
   var sit=document.getElementById('rtSit').value;if(sit)p.set('situacao',sit);
   var cob=document.getElementById('rtCob').value;if(cob)p.set('sitcob',cob);
-  if(document.getElementById('rtDataBase').value==='emissao')p.set('data','emissao');
+  var db=document.getElementById('rtDataBase').value;if(db==='emissao'||db==='baixa')p.set('data',db);
   var de=document.getElementById('rtDe').value;if(de)p.set('de',de);
   var ate=document.getElementById('rtAte').value;if(ate)p.set('ate',ate);
   return p;
 }
 function rtAtualizaDataLbl(){}
+// Baixados: a cobrança deixa de ser "Em carteira" e o período passa a ser pela data da baixa
+function rtSitMudou(){var sit=document.getElementById('rtSit').value;if(sit==='B'){document.getElementById('rtCob').value='';document.getElementById('rtDataBase').value='baixa';}else if(document.getElementById('rtDataBase').value==='baixa'){document.getElementById('rtDataBase').value='venc';}}
 function rtFillCob(){var sel=document.getElementById('rtCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
 // pré-marca "Em carteira" num select de cobrança na 1ª montagem (respeita escolha posterior do usuário)
 function cobPreCarteira(sel){if(!sel||sel.dataset.pre==='1')return;for(var i=0;i<sel.options.length;i++){if(/em\s*carteira/i.test(sel.options[i].textContent)){sel.value=sel.options[i].value;break;}}sel.dataset.pre='1';}
 function rtBuscar(){
   if(SIT_COB)rtFillCob();else loadSitCob(rtFillCob);
-  var tb=document.getElementById('rtRows');tb.innerHTML='<tr><td colspan="9" class="muted" style="padding:16px">Buscando…</td></tr>';
+  var tb=document.getElementById('rtRows');tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/operacoes/relatorios/titulos?'+rtFiltros().toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='';return;}
     RT.rows=d.titulos||[];RT.resumo=d.resumo||{};
-    document.getElementById('rtQtd').textContent=(RT.resumo.qtd||0).toLocaleString('pt-BR')+(RT.resumo.truncado?' (3000 primeiros)':'');
-    document.getElementById('rtTotV').textContent='R$ '+fmtM(RT.resumo.valor);
-    document.getElementById('rtTotL').textContent='R$ '+fmtM(RT.resumo.liquido);
     document.getElementById('rtPdfBtn').disabled=!RT.rows.length;
-    if(!RT.rows.length){tb.innerHTML='<tr><td colspan="9" class="muted" style="padding:16px">Nenhum título com esses filtros.</td></tr>';return;}
+    if(!RT.rows.length){tb.innerHTML='<tr><td colspan="11" class="muted" style="padding:16px">Nenhum título com esses filtros.</td></tr>';return;}
     tb.innerHTML=RT.rows.map(function(t){
       return '<tr><td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td><td>'+esc(t.bordero_numero)+'</td>'+
         '<td style="white-space:nowrap">'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td>'+
         '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td><td>'+esc(t.tipo_doc||'—')+'</td>'+
         '<td class="num">'+fmtM(t.valor_titulo)+'</td><td>'+fmtD(t.dt_vencimento)+'</td>'+
-        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td></tr>';
+        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
+        '<td>'+(t.dt_baixa?fmtD(t.dt_baixa):'<span class="muted">—</span>')+'</td>'+
+        '<td>'+((t.situacao==='B'||Number(t.valor_baixa)>0)?'<button class="mini on" onclick="comprovante('+t.id+')" title="PDF de baixa/liquidação deste título">Comprovante</button>':'')+'</td></tr>';
     }).join('');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
@@ -3127,8 +3129,9 @@ function rtPDF(){
   var empSel=document.getElementById('rtEmp');var empTxt=empSel.options[empSel.selectedIndex].text;
   var sitSel=document.getElementById('rtSit');var sitTxt=sitSel.options[sitSel.selectedIndex].text;
   var de=document.getElementById('rtDe').value,ate=document.getElementById('rtAte').value;
-  var periodo=(de||ate)?('venc. '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var linhas=RT.rows.map(function(t){return '<tr><td>'+esc(t.empresa)+'</td><td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+m(t.valor_titulo)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+esc(t.situacao_label)+'</td></tr>';}).join('');
+  var dbase=document.getElementById('rtDataBase').value;var dlbl=dbase==='emissao'?'emissão':(dbase==='baixa'?'baixa':'venc.');
+  var periodo=(de||ate)?(dlbl+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
+  var linhas=RT.rows.map(function(t){return '<tr><td>'+esc(t.empresa)+'</td><td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+m(t.valor_titulo)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+esc(t.situacao_label)+'</td><td>'+(t.dt_baixa?fmtD(t.dt_baixa):'—')+'</td></tr>';}).join('');
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de títulos</title>'+
     '<style>@page{size:A4 landscape;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:12mm}'+
     '.doc{border:3px solid #111;border-radius:10px;overflow:hidden}'+
@@ -3141,8 +3144,8 @@ function rtPDF(){
     '<div class="doc"><div class="hd"><div class="nm">Negocial Factoring</div><div class="sub">Relatório de títulos</div></div>'+
     '<div class="ttl">RELATÓRIO DE TÍTULOS</div>'+
     '<div class="meta"><b>Empresa:</b> '+esc(empTxt.replace("Empresa: ",""))+' &nbsp;·&nbsp; <b>Situação:</b> '+esc(sitTxt.replace("Situação: ",""))+' &nbsp;·&nbsp; <b>Período:</b> '+esc(periodo)+' &nbsp;·&nbsp; <b>'+RT.rows.length+'</b> título(s) &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR')+'</div>'+
-    '<table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>'+linhas+'</tbody>'+
-    '<tfoot><tr><td colspan="6">Totais</td><td style="text-align:right">'+m(RT.resumo.valor)+'</td><td colspan="2">Líquido '+m(RT.resumo.liquido)+'</td></tr></tfoot></table>'+
+    '<table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th><th>Baixa</th></tr></thead><tbody>'+linhas+'</tbody>'+
+    '<tfoot><tr><td colspan="6">Totais · '+RT.rows.length.toLocaleString('pt-BR')+' título(s)'+(RT.resumo.truncado?' (3000 primeiros)':'')+'</td><td style="text-align:right">'+m(RT.resumo.valor)+'</td><td colspan="3">Líquido '+m(RT.resumo.liquido)+'</td></tr></tfoot></table>'+
     '</div><button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
   w.document.write(html);w.document.close();
 }
