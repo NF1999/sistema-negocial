@@ -801,7 +801,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini on" onclick="pendNovaAbrir()">+ Nova pendência</button>
           <span class="muted" id="pnCount"></span>
         </div>
-        <div class="wrapsc"><table><thead><tr><th data-sort="date">Criada<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Empresa</th><th>Borderô</th><th>Sentido</th><th data-sort="text">Motivo<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th>Status</th><th></th></tr></thead><tbody id="pnRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="date">Criada<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Empresa</th><th>Borderô</th><th>Sentido</th><th data-sort="text">Motivo<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th>Status</th><th></th></tr></thead><tbody id="pnRows"></tbody></table></div>
       </div>
     </div>
 
@@ -2023,11 +2023,39 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <button type="button" class="mini" data-tipo="F" onclick="pmTipoSet('F')" title="A factoring precisa devolver dinheiro ao cliente. Não entra na receita.">Factoring deve ao cedente</button>
     </div><div class="muted" id="pmTipoInfo" style="font-size:12px;margin-top:6px">Entra na receita do relatório Financeiro / Cedente.</div></div>
     <div class="field"><label>Motivo (opcional)</label><textarea id="pmMotivo" rows="3" placeholder="se quiser, escreva o motivo do lançamento…" style="width:100%;resize:vertical;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px"></textarea></div>
-    <div class="field"><label>Valor (R$)</label><input id="pmValor" type="text" class="money" placeholder="0,00"></div>
+    <div style="display:flex;gap:10px">
+      <div class="field" style="flex:1"><label>Valor (R$)</label><input id="pmValor" type="text" class="money" placeholder="0,00"></div>
+      <div class="field" style="flex:1"><label>Vencimento</label><input id="pmVenc" type="date"></div>
+    </div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="pendSalvar()">Registrar</button></div>
   </div>
 </div></div>
 
+
+<!-- MODAL: resolver pendência (recebimento com juros de atraso, pode ser parcial) -->
+<div class="modal" id="pendResModal"><div class="sheet" style="max-width:480px">
+  <div class="mh"><div><div class="nm2" id="prsTitulo">Resolver pendência</div><div class="rl" id="prsSub">recebimento</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div id="prsInfo" class="muted" style="font-size:13px;margin-bottom:14px;line-height:1.6"></div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label class="prsrow"><span>Data do pagamento</span><input id="prsData" type="date" onchange="prsCalc()"></label>
+      <label class="prsrow"><span id="prsValLbl">Valor recebido (R$)</span><input id="prsValor" type="text" class="money" oninput="prsCalc()"></label>
+      <div id="prsValHint" class="muted" style="font-size:11px;margin-top:-6px"></div>
+      <label class="prsrow"><span>Juros de atraso (% a.m.)</span><input id="prsTaxa" type="number" step="0.0001" min="0" oninput="prsCalc()"></label>
+      <label class="prsrow"><span>Valor dos juros (R$) <span class="muted" style="font-size:11px">· <span id="prsDias">0</span> dia(s) de atraso</span></span><input id="prsJuros" type="text" class="money" oninput="prsCalc('juros')"></label>
+      <div class="muted" style="font-size:11px;margin-top:-6px">Juros sobre o saldo em aberto, contados do vencimento (ou do último pagamento). Mudar o valor ajusta a taxa.</div>
+      <label class="prsrow"><span>Observação (opcional)</span><input id="prsObs" type="text" style="width:200px;text-align:left"></label>
+      <div style="border-top:1px solid var(--line);margin-top:4px;padding-top:12px;display:flex;justify-content:space-between;font-size:15px"><span id="prsTotLbl">Total recebido</span><b id="prsTotal" style="color:var(--accent)">R$ 0,00</b></div>
+      <div style="display:flex;justify-content:space-between;font-size:13px"><span class="muted">Saldo que continua em aberto</span><b id="prsSaldo">R$ 0,00</b></div>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:10px;justify-content:flex-end">
+      <button class="mini" data-close>Cancelar</button>
+      <button class="mini on" id="prsBtn" onclick="prsConfirmar()">Confirmar</button>
+    </div>
+  </div>
+</div></div>
+<style>#pendResModal .prsrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#pendResModal .prsrow input{width:130px;background:#0f0f0f;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit;text-align:right}</style>
 
 <!-- MODAL: análise de crédito do Geraldo (regras das apostilas + pesquisa na internet com IA) -->
 <div class="modal" id="credModal"><div class="sheet" style="max-width:860px">
@@ -2853,37 +2881,78 @@ function pendBuscar(){
   var url='/api/operacoes/pendencias?status='+st+(sen?'&sentido='+sen:'')+(emp?'&empresa='+emp:'')+(q?'&q='+encodeURIComponent(q):'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
-    var tb=document.getElementById('pnRows');tb.innerHTML='';var arr=d.pendencias||[];
+    var tb=document.getElementById('pnRows');tb.innerHTML='';var arr=d.pendencias||[];PN_ROWS={};arr.forEach(function(p){PN_ROWS[p.id]=p;});
     document.getElementById('pnTotC').textContent='R$ '+fmtM((d.totais||{}).cedente_deve||0);
     document.getElementById('pnTotF').textContent='R$ '+fmtM((d.totais||{}).factoring_deve||0);
     arr.forEach(function(p){var tr=document.createElement('tr');
       var senL=p.sentido==='F'?'Factoring deve':(p.tipo==='A'?'Adiantamento':(p.tipo==='D'?'Dívida':'Cedente deve'));
       var acao=p.status==='A'
-        ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'
+        ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'+(Number(p.total_pago)>0?' <button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante dos pagamentos">⧉ Comprovante</button>':'')
         : '<button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante de baixa">⧉ Comprovante</button> <button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
+      var vencido=p.status==='A'&&p.vencimento&&String(p.vencimento).slice(0,10)<hojeISO();
+      var parcial=p.status==='A'&&Number(p.total_pago)>0;
       tr.innerHTML='<td>'+fmtD(p.criacao)+'</td>'+
+        '<td'+(vencido?' style="color:#e8a0a0" title="vencida"':'')+'>'+(p.vencimento?fmtD(p.vencimento):'—')+'</td>'+
         '<td>'+esc(p.cedente||'—')+'</td>'+
         '<td>'+esc(p.empresa||'—')+'</td>'+
         '<td>'+(p.bordero_numero?esc(p.bordero_numero):'<span class="muted">manual</span>')+'</td>'+
         '<td><span class="sen '+esc(p.sentido)+'">'+senL+'</span></td>'+
         '<td>'+esc(p.motivo||'—')+(p.obs_resolucao?' <span class="muted">('+esc(p.obs_resolucao)+')</span>':'')+'</td>'+
-        '<td class="num">'+fmtM(p.valor)+'</td>'+
-        '<td><span class="st '+esc(p.status)+'">'+(p.status==='A'?'Aberta':'Resolvida')+'</span></td>'+
+        '<td class="num">'+fmtM(p.valor)+(parcial?'<div class="muted" style="font-size:11px">saldo de '+fmtM(p.valor_original)+'</div>':'')+'</td>'+
+        '<td><span class="st '+esc(p.status)+'">'+(p.status==='A'?(parcial?'Parcial':'Aberta'):'Resolvida')+'</span></td>'+
         '<td>'+acao+'</td>';
       tb.appendChild(tr);});
     document.getElementById('pnCount').textContent=arr.length+' pendência(s)';
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function pendResolver(id){var obs=prompt('Observação da resolução (opcional):');if(obs===null)return;
-  apiPatch('/api/operacoes/pendencias/'+id+'/resolver',{obs:obs},'PATCH').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}toast('Pendência resolvida');pendBuscar();});}
-function pendReabrir(id){
+var PN_ROWS={},PRS=null;
+function prsDiasEntre(a,b){if(!a||!b)return 0;var x=new Date(String(a).slice(0,10)+'T00:00:00'),y=new Date(String(b).slice(0,10)+'T00:00:00');return Math.round((y-x)/86400000);}
+function pendResolver(id){var p=PN_ROWS[id];if(!p)return;PRS=p;
+  var deve=p.sentido!=='F';
+  document.getElementById('prsTitulo').textContent=deve?'Receber pendência':'Pagar pendência ao cliente';
+  document.getElementById('prsSub').textContent=(p.sentido==='F'?'Factoring deve ao cedente':(p.tipo==='A'?'Adiantamento':'Dívida'))+' · '+(p.empresa||'');
+  document.getElementById('prsValLbl').textContent=deve?'Valor recebido (R$)':'Valor pago (R$)';
+  document.getElementById('prsTotLbl').textContent=deve?'Total recebido':'Total pago';
+  document.getElementById('prsInfo').innerHTML='<b>'+esc(p.cedente||'')+'</b><br>'+esc(p.motivo||'')+'<br>Valor: R$ '+fmtM(p.valor_original)+
+    (Number(p.total_pago)>0?' · já pago R$ '+fmtM(p.total_pago)+' · <b>saldo R$ '+fmtM(p.valor)+'</b>':'')+
+    ' · vencimento '+(p.vencimento?fmtD(p.vencimento):'—');
+  document.getElementById('prsData').value=hojeISO();
+  document.getElementById('prsValor').value=Number(p.valor).toFixed(2);
+  document.getElementById('prsTaxa').value=deve?(Number(p.cedente_juros)||0):0;
+  document.getElementById('prsJuros').value='';document.getElementById('prsObs').value='';
+  prsCalc();openModal('pendResModal');}
+function prsCalc(origem){var p=PRS;if(!p)return;
+  var saldo=Number(p.valor)||0,val=Math.max(0,+document.getElementById('prsValor').value||0);
+  var desde=p.ult_pagamento&&p.vencimento&&p.ult_pagamento>p.vencimento?p.ult_pagamento:p.vencimento;
+  var dias=Math.max(0,prsDiasEntre(desde,document.getElementById('prsData').value));
+  document.getElementById('prsDias').textContent=dias;
+  var tj=document.getElementById('prsTaxa'),jv=document.getElementById('prsJuros'),j;
+  if(origem==='juros'){j=Math.max(0,+jv.value||0);if(saldo>0&&dias>0)tj.value=Math.round(j*3000/(saldo*dias)*10000)/10000;}
+  else{j=dias>0?nbRecCalcJuros(saldo,dias,+tj.value||0):0;jv.value=j.toFixed(2);}
+  var resta=Math.max(0,Math.round((saldo-val)*100)/100);
+  document.getElementById('prsValHint').textContent=val>saldo+0.005?'O valor passa do saldo (R$ '+fmtM(saldo)+').':(resta>0.005?'Pagamento parcial: o restante continua em aberto.':'Quita a pendência.');
+  document.getElementById('prsTotal').textContent='R$ '+fmtM(val+j);
+  document.getElementById('prsSaldo').textContent='R$ '+fmtM(resta);
+  document.getElementById('prsBtn').textContent=resta>0.005?'Confirmar pagamento parcial':'Confirmar e resolver';}
+function prsConfirmar(){var p=PRS;if(!p)return;
+  var val=+document.getElementById('prsValor').value||0,j=+document.getElementById('prsJuros').value||0;
+  if(val>(Number(p.valor)||0)+0.005){toast('O valor passa do saldo da pendência');return;}
+  if(!(val>0)&&!(j>0)){toast('Informe o valor');return;}
+  var body={dt_pagamento:document.getElementById('prsData').value,valor:val,juros:j,taxa:document.getElementById('prsTaxa').value,
+    dias:+document.getElementById('prsDias').textContent||0,obs:document.getElementById('prsObs').value};
+  var w=window.open('','_blank'); // abre já, senão o navegador bloqueia o pop-up do comprovante
+  if(w)w.document.write('<p style="font-family:Arial;padding:20px">Gerando comprovante…</p>');
+  apiPatch('/api/operacoes/pendencias/'+p.id+'/pagamento',body,'POST').then(function(r){
+    if(r.error){if(w)w.close();toast('Erro: '+r.error);return;}closeModal();
+    if(w)pendComprovante(p.id,w);
+    toast(r.quitada?'Pendência resolvida':'Pagamento parcial registrado · saldo R$ '+fmtM(r.saldo));pendBuscar();});}
+function pendReabrir(id){if(!confirm('Reabrir a pendência? Os pagamentos registrados nela serão desfeitos.'))return;
   apiPatch('/api/operacoes/pendencias/'+id+'/reabrir',{},'PATCH').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Pendência reaberta');pendBuscar();});}
-function pendComprovante(id){
+function pendComprovante(id,win){
   fetch('/api/operacoes/pendencias/'+id+'/comprovante').then(function(r){return r.json();}).then(function(d){
-    if(d.error){toast('Erro: '+d.error);return;}
-    var c=d.comprovante;var w=window.open('','_blank');
+    if(d.error){if(win)win.close();toast('Erro: '+d.error);return;}
+    var c=d.comprovante;var w=win||window.open('','_blank');
     if(!w){toast('Libere pop-ups para ver o comprovante');return;}
     function m(v){return 'R$ '+fmtM(v);}
     function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
@@ -2902,7 +2971,7 @@ function pendComprovante(id){
       '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
       '@media print{.btn{display:none}}</style></head><body>'+
       '<div class="doc"><div class="hd"><div class="nm">'+esc(c.nome_fantasia||c.razao_social||'')+'</div><div class="sub">'+esc(c.razao_social||'')+(c.cnpj?' · CNPJ '+esc(c.cnpj):'')+'</div></div>'+
-      '<div class="ttl">COMPROVANTE DE BAIXA DE PENDÊNCIA</div><div class="bd">'+
+      '<div class="ttl">'+(c.status==='R'?'COMPROVANTE DE BAIXA DE PENDÊNCIA':'COMPROVANTE DE PAGAMENTO PARCIAL DE PENDÊNCIA')+'</div><div class="bd">'+
       '<div class="row"><span class="k">Cliente (cedente)</span><span class="v">'+esc(c.cedente||'—')+(c.cedente_doc?' · '+esc(c.cedente_doc):'')+'</span></div>'+
       '<div class="row"><span class="k">Natureza</span><span class="v">'+senL+'</span></div>'+
       '<div class="row"><span class="k">Motivo</span><span class="v">'+esc(c.motivo||'—')+'</span></div>'+
@@ -2910,9 +2979,10 @@ function pendComprovante(id){
       (c.bordero_numero?'<div class="row"><span class="k">Borderô de origem</span><span class="v">'+esc(c.bordero_numero)+'</span></div>':'')+
       (c.bordero_abatimento?'<div class="row"><span class="k">Baixada no borderô</span><span class="v">'+esc(c.bordero_abatimento)+'</span></div>':'')+
       '<div class="row"><span class="k">Aberta em</span><span class="v">'+dt(c.dt_criacao)+'</span></div>'+
-      '<div class="row"><span class="k">Baixada em</span><span class="v">'+dt(c.dt_resolucao)+'</span></div>'+
+      (c.status==='R'?'<div class="row"><span class="k">Baixada em</span><span class="v">'+dt(c.dt_resolucao)+'</span></div>':'<div class="row"><span class="k">Saldo em aberto</span><span class="v">'+m(c.saldo)+'</span></div>')+
       (c.obs_resolucao?'<div class="row"><span class="k">Observação</span><span class="v">'+esc(c.obs_resolucao)+'</span></div>':'')+
       '<div class="tot"><span>Valor da pendência</span><span>'+m(c.valor)+'</span></div>'+
+      ((c.pagamentos||[]).length?'<div style="margin-top:12px;font-weight:700;font-size:13px">Pagamentos</div>'+(c.pagamentos||[]).map(function(pg){return '<div class="row"><span class="k">'+dt(pg.dt_pagamento)+(Number(pg.juros)>0?' · juros '+m(pg.juros)+(pg.dias?' ('+pg.dias+' dias)':''):'')+'</span><span class="v">'+m(Number(pg.principal)+Number(pg.juros))+'</span></div>';}).join(''):'')+
       (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
       '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social||'')+'</div></div>'+
       '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'. Confirma a baixa da pendência acima.</div></div>'+
@@ -3168,8 +3238,10 @@ function rfBuscar(){
   fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Não foi possível buscar. Tente de novo.</td></tr>';return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;if(r.truncado||r.titulos_truncado)toast('Muitos resultados: a lista foi cortada. Use um período menor.');
     document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
-    if(!RF.rows.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
-    tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('');
+    RF.pend=d.pendencias_recebidas||[];
+    document.getElementById('rfPdfBtn').disabled=!RF.rows.length&&!RF.pend.length;
+    if(!RF.rows.length&&!RF.pend.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
+    tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('')+rfPendRows(false);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 // sub-linhas com os sacados (títulos) do borderô, no filtro de situação/cobrança
@@ -3177,11 +3249,16 @@ function rfSacRows(b,pdf){if(!b.titulos||!b.titulos.length)return '';
   return b.titulos.map(function(t){
     if(pdf)return '<tr style="font-size:8px;color:#444"><td></td><td></td><td></td><td colspan="4" style="padding-left:12px">'+esc(relTrunc(t.sacado||'—',40))+'</td><td colspan="2">Doc. '+esc(t.numero_doc||'—')+'</td><td>Venc. '+fmtD(t.dt_vencimento)+'</td><td style="text-align:right">'+relMoedaP(t.valor_titulo)+'</td><td colspan="2">'+esc(t.situacao_label||'')+'</td><td colspan="2">'+esc(t.situacao_cobranca||'—')+'</td></tr>';
     return '<tr class="rfsac"><td></td><td></td><td></td><td class="ind" colspan="3" title="'+esc(t.sacado||'')+'">↳ '+esc(relTrunc(t.sacado||'—',40))+'</td><td colspan="2">Doc. '+esc(t.numero_doc||'—')+'</td><td colspan="2">Venc. '+fmtD(t.dt_vencimento)+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td colspan="2">'+esc(t.situacao_label||'')+'</td><td colspan="2">'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');}
-function rfPDF(){if(!RF.rows.length)return;
+// pendências recebidas pelo Resolver (fora de borderô): principal na coluna Pendência, juros em Juros rec.
+function rfPendRows(pdf){var a=RF.pend||[];if(!a.length)return '';
+  var R=pdf?function(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}:function(v){return '<td class="num">'+fmtM(v)+'</td>';};
+  var h='<tr'+(pdf?'':' class="rfbor"')+'><td colspan="15" style="font-weight:700'+(pdf?'':';color:#9a9aa5')+'">Pendências recebidas (fora de borderô)</td></tr>';
+  return h+a.map(function(p){return '<tr><td>'+fmtD(p.dt_pagamento)+'</td><td>'+(pdf?esc(p.empresa):'<span class="emp e'+p.empresa_id+'">'+esc(p.empresa)+'</span>')+'</td><td>'+(p.tipo==='A'?'Adiant.':'Dívida')+'</td><td title="'+esc(p.motivo||'')+'">'+esc(relTrunc(p.cedente||'—',pdf?28:24))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>'+R(p.juros)+R(p.principal)+'<td></td></tr>';}).join('');}
+function rfPDF(){if(!RF.rows.length&&!(RF.pend||[]).length)return;
   var de=document.getElementById('rfDe').value,ate=document.getElementById('rfAte').value;
   var baseTxt=document.getElementById('rfPor').value==='emissao'?'emissão':'mov.';
   var periodo=(de||ate)?(baseTxt+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('');
+  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('')+rfPendRows(true);
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
   relPDF({titulo:'Financeiro / Cedente',landscape:true,
@@ -3807,7 +3884,7 @@ var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
   document.getElementById('pmEmp').value=currentEmp;
   document.getElementById('pmCedInput').value='';document.getElementById('pmCedList').innerHTML='';document.getElementById('pmCedList').classList.remove('open');
-  pmTipoSet('D');document.getElementById('pmMotivo').value='';document.getElementById('pmValor').value='';
+  pmTipoSet('D');document.getElementById('pmMotivo').value='';document.getElementById('pmValor').value='';document.getElementById('pmVenc').value=hojeISO();
   openModal('pendModal');}
 var pmTipo='D';
 function pmTipoSet(t){pmTipo=t;document.querySelectorAll('#pmTipo button').forEach(function(b){b.classList.toggle('on',b.dataset.tipo===t);});
@@ -3824,7 +3901,7 @@ function pendSalvar(){
   if(!pmCedId){toast('Escolha o cedente na lista');return;}
   var motivo=document.getElementById('pmMotivo').value.trim();
   var valor=Number(document.getElementById('pmValor').value)||0;if(!(valor>0)){toast('Informe o valor');return;}
-  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,motivo:motivo,valor:valor};if(pmTipo==='F')body.sentido='F';else body.tipo=pmTipo;
+  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,motivo:motivo,valor:valor,dt_vencimento:document.getElementById('pmVenc').value||hojeISO()};if(pmTipo==='F')body.sentido='F';else body.tipo=pmTipo;
   apiPatch('/api/operacoes/pendencias',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pendência registrada');pendBuscar();});}
 function prorScreenBuscar(){
