@@ -5848,7 +5848,10 @@ function nbRecalc(){
    (nbPendNet!==0?'<div><div class="lb">('+(nbPendNet>0?'−':'+')+') Pendências</div><div class="vl" style="color:#e8a0a0">R$ '+fmtM(Math.abs(nbPendNet))+'</div></div>':'')+
    '<div><div class="lb">Líquido a pagar ao cedente</div><div class="vl" style="color:var(--accent)">R$ '+fmtM(tL-nbRecTotal-nbRecJuros-nbRecTaxas-nbPendNet)+'</div></div>';
 }
-function nbToggle(id){var el=document.getElementById(id);if(el)el.style.display=(el.style.display==='none'||!el.style.display)?'':'none';}
+// Recompra / Pendências: o botão liga e desliga o painel (1º clique abre, 2º fecha); aberto = botão amarelo
+function nbToggle(id){var el=document.getElementById(id);if(!el)return;el.style.display=(el.style.display==='none')?'':'none';nbPainelBtnSync();}
+function nbPainelBtnSync(){[['nbRecompra','nbRecBtn'],['nbPendencias','nbPendBtn']].forEach(function(p){var el=document.getElementById(p[0]),b=document.getElementById(p[1]);if(el&&b)b.classList.toggle('on',el.style.display!=='none');});}
+(function(){if(!window.MutationObserver)return;var mo=new MutationObserver(nbPainelBtnSync);['nbRecompra','nbPendencias'].forEach(function(id){var el=document.getElementById(id);if(el)mo.observe(el,{attributes:true,attributeFilter:['style']});});})();
 function nbCarregaRecompra(cedenteId,atuais){
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};var rows=document.getElementById('nbRecRows'),btn=document.getElementById('nbRecCnt');
   if(!cedenteId){rows.innerHTML='';btn.textContent='';document.getElementById('nbRecompra').style.display='none';nbRecDisp={count:0,total:0};nbAvisoUpd();nbRecalc();return;}
