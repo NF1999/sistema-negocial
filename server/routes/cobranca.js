@@ -236,7 +236,7 @@ router.get('/boletos/remessa/previa', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
               s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco,
-              b.numero as bordero_numero, e.nome_fantasia as empresa
+              b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa
          from titulo t join bordero b on b.id=t.bordero_id
          join empresa e on e.id=b.empresa_id
          left join pessoa s on s.id=t.sacado_id
