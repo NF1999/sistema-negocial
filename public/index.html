@@ -1660,8 +1660,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #agcontas .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 18px;font-size:13.5px;cursor:pointer}
       #agcontas .big.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Agenda de pagamentos</h2>
-      <div class="muted" style="margin:4px 0 14px">Contas recorrentes que a Betina usa para preencher o ano. Caindo em fim de semana ou feriado, o pagamento é <b>antecipado</b> para o dia útil anterior (usa o calendário de <b>Feriados</b>). Contas pessoais do Joel saem com <span class="pz">tag vermelha</span>.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Agenda de pagamentos</h2>
 
       <div class="card">
         <div style="font-weight:700;margin-bottom:4px">Contas recorrentes</div>
@@ -1677,6 +1676,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="big ghost" id="acCancelBtn" style="padding:10px 18px;display:none" onclick="acEditCancelar()">Cancelar</button>
         </div>
         <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Legenda</th><th style="width:170px"></th></tr></thead><tbody id="acRows"></tbody></table>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:4px">Legendas</div>
+        <div class="muted" style="font-size:12px;margin-bottom:8px">Mudou o nome ou a cor aqui, muda em todos os lançamentos da agenda e nas contas acima.</div>
+        <table><thead><tr><th>Nome</th><th style="width:70px">Cor</th><th style="width:110px"></th></tr></thead><tbody id="atRows"></tbody></table>
       </div>
 
       <div class="card">
@@ -6317,10 +6322,22 @@ function ferNovo(){var data=document.getElementById('ferData').value;if(!/^\d{4}
 function ferExcluir(data){if(!confirm('Excluir o feriado de '+fmtD(data)+'?'))return;
   apiPatch('/api/config/feriados/'+data,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado excluído');ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 // ===== UTILITÁRIOS: Agenda de pagamentos (contas recorrentes) =====
-function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});acRegraCh();acCarrega();}
+function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});acRegraCh();acCarrega();atCarrega();}
 function acRegraCh(){var r=document.getElementById('acRegra').value;document.getElementById('acDiaWrap').style.display=(r==='dia')?'':'none';}
 function acRegraTxt(c){if(c.regra==='ultimo_util')return 'Último dia útil do mês';if(c.regra==='iof')return 'IOF — por decêndio (3º dia útil)';return 'Todo dia '+(c.dia||'?');}
 var AC_CONTAS=[],AC_EDIT=null;
+function atCarrega(){var tb=document.getElementById('atRows');if(!tb)return;
+  fetch('/api/agenda/tags').then(function(r){return r.json();}).then(function(d){var ts=d.tags||[];
+    if(!ts.length){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Nenhuma legenda.</td></tr>';return;}
+    tb.innerHTML=ts.map(function(t){var cor=/^#[0-9a-fA-F]{6}$/.test(t.cor||'')?t.cor:'#F5C518';
+      return '<tr><td><input id="atN'+t.id+'" value="'+esc(t.nome)+'" style="width:100%;max-width:280px"></td>'+
+        '<td><input type="color" id="atC'+t.id+'" value="'+cor+'" style="width:48px;height:32px;padding:2px;cursor:pointer"></td>'+
+        '<td style="text-align:right"><button class="mini" onclick="atSalvar('+t.id+')">Salvar</button></td></tr>';}).join('');
+  }).catch(function(){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
+function atSalvar(id){var nome=document.getElementById('atN'+id).value.trim(),cor=document.getElementById('atC'+id).value;
+  if(!nome){toast('Informe o nome da legenda');return;}
+  apiPatch('/api/agenda/tags/'+id,{nome:nome,cor:cor},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+    toast('Legenda salva');atCarrega();acCarrega();if(typeof agTagsLoad==='function')agTagsLoad();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
 function acCarrega(){var tb=document.getElementById('acRows');tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Carregando…</td></tr>';
   fetch('/api/agenda/contas').then(function(r){return r.json();}).then(function(d){
     var cs=d.contas||[];AC_CONTAS=cs;if(!cs.length){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Nenhuma conta cadastrada.</td></tr>';return;}
@@ -6356,7 +6373,7 @@ function acEdit(id){var c=AC_CONTAS.filter(function(x){return x.id===id;})[0];if
 function acEditCancelar(){AC_EDIT=null;acFormLimpa();document.getElementById('acAddBtn').textContent='Adicionar';document.getElementById('acCancelBtn').style.display='none';}
 function acSalvarConta(){var b=acFormValores();if(!b.nome){toast('Informe o nome');return;}
   if(AC_EDIT){apiPatch('/api/agenda/contas/'+AC_EDIT,b,'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
-      toast('Conta atualizada');acEditCancelar();acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+      toast('Conta atualizada');acEditCancelar();acCarrega();atCarrega();if(typeof agTagsLoad==='function')agTagsLoad();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
   else{apiPatch('/api/agenda/contas',b,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
       toast('Conta adicionada');acFormLimpa();acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}}
 function acToggle(id,ativo){apiPatch('/api/agenda/contas/'+id,{ativo:ativo},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
