@@ -170,14 +170,25 @@ router.post('/tags', exigeLogin, async (req, res) => {
 router.patch('/tags/:id', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
+    const atual = (await query(`select nome, cor from agenda_tag where id=$1`, [id])).rows[0];
+    if (!atual) return res.status(404).json({ error: 'Legenda não encontrada' });
     const sets = [], vals = [];
-    if (req.body.nome != null) { vals.push(String(req.body.nome).trim()); sets.push('nome=$' + vals.length); }
+    if (req.body.nome != null) {
+      const nome = String(req.body.nome).trim();
+      if (!nome) return res.status(400).json({ error: 'Informe o nome da legenda' });
+      const dup = (await query(`select 1 from agenda_tag where lower(nome)=lower($1) and id<>$2 and ativo=true`, [nome, id])).rows[0];
+      if (dup) return res.status(400).json({ error: 'Já existe outra legenda com esse nome' });
+      vals.push(nome); sets.push('nome=$' + vals.length);
+    }
     if (req.body.cor != null && /^#[0-9a-fA-F]{6}$/.test(req.body.cor)) { vals.push(req.body.cor); sets.push('cor=$' + vals.length); }
     if (req.body.escopo != null) { vals.push(req.body.escopo === 'P' ? 'P' : 'E'); sets.push('escopo=$' + vals.length); }
     if (req.body.ativo != null) { vals.push(!!req.body.ativo); sets.push('ativo=$' + vals.length); }
     if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
     vals.push(id);
     await query(`update agenda_tag set ${sets.join(',')} where id=$${vals.length}`, vals);
+    // As contas recorrentes guardam a legenda por nome: acompanham a mudança.
+    const novo = (await query(`select nome, cor from agenda_tag where id=$1`, [id])).rows[0];
+    await query(`update conta_recorrente set tag_nome=$1, tag_cor=$2 where tag_nome=$3`, [novo.nome, novo.cor, atual.nome]);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -343,6 +354,16 @@ function ehUtil(d, fer) { return !ehFimDeSemana(d) && !fer.has(ymd(d)); }
 function antecipaUtil(d, fer) { let x = new Date(d), g = 0; while (!ehUtil(x, fer) && g++ < 90) x = addDays(x, -1); return x; }
 function nDiasUteisApos(d, n, fer) { let x = new Date(d), c = 0, g = 0; while (c < n && g++ < 180) { x = addDays(x, 1); if (ehUtil(x, fer)) c++; } return x; }
 
+// Acha (ou cria) a tag da agenda com a legenda+cor de uma conta recorrente.
+async function resolveTagConta(nome, cor) {
+  const nm = (nome || 'Pagamentos').trim() || 'Pagamentos';
+  const cr = /^#[0-9a-fA-F]{6}$/.test(cor || '') ? cor : '#F5C518';
+  let row = (await query(`select id from agenda_tag where nome=$1 order by ativo desc, id limit 1`, [nm])).rows[0];
+  if (row) { await query(`update agenda_tag set cor=$1, ativo=true where id=$2`, [cr, row.id]); }
+  else { row = (await query(`insert into agenda_tag (nome,cor,escopo) values ($1,$2,'E') returning id`, [nm, cr])).rows[0]; }
+  return row.id;
+}
+
 router.get('/contas', exigeLogin, async (req, res) => {
   try { const rows = (await query(`select * from conta_recorrente order by ordem, id`)).rows; res.json({ contas: rows }); }
   catch (e) { res.status(500).json({ error: String(e.message || e) }); }
@@ -375,6 +396,14 @@ router.patch('/contas/:id', exigeLogin, async (req, res) => {
     if (req.body.tag_cor !== undefined) c('tag_cor', /^#[0-9a-fA-F]{6}$/.test(req.body.tag_cor || '') ? req.body.tag_cor : '#F5C518');
     if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
     vals.push(id); await query(`update conta_recorrente set ${sets.join(',')} where id=$${vals.length}`, vals);
+    // Mudou a legenda/cor: os lançamentos já feitos desta conta passam a mostrar a nova legenda.
+    if (req.body.tag_nome !== undefined || req.body.tag_cor !== undefined) {
+      const c = (await query(`select tag_nome, tag_cor from conta_recorrente where id=$1`, [id])).rows[0];
+      if (c) {
+        const tagId = await resolveTagConta(c.tag_nome, c.tag_cor);
+        await query(`update agenda_item set tag_id=$1 where conta_id=$2 and tag_id is distinct from $1`, [tagId, id]);
+      }
+    }
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
@@ -393,14 +422,9 @@ router.post('/gerar-ano', exigeLogin, async (req, res) => {
     // resolve (acha ou cria) a tag da agenda pela legenda+cor de cada conta
     const tagCache = {};
     const resolveTag = async (nome, cor) => {
-      const nm = (nome || 'Pagamentos').trim() || 'Pagamentos';
-      const cr = /^#[0-9a-fA-F]{6}$/.test(cor || '') ? cor : '#F5C518';
-      const key = nm + '|' + cr;
+      const key = (nome || '') + '|' + (cor || '');
       if (tagCache[key]) return tagCache[key];
-      let row = (await query(`select id from agenda_tag where nome=$1 limit 1`, [nm])).rows[0];
-      if (row) { await query(`update agenda_tag set cor=$1 where id=$2`, [cr, row.id]); }
-      else { row = (await query(`insert into agenda_tag (nome,cor,escopo) values ($1,$2,'E') returning id`, [nm, cr])).rows[0]; }
-      tagCache[key] = row.id; return row.id;
+      tagCache[key] = await resolveTagConta(nome, cor); return tagCache[key];
     };
     const contas = (await query(`select * from conta_recorrente where ativo=true order by ordem, id`)).rows;
     const existentes = new Set((await query(
