@@ -1070,7 +1070,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="document.getElementById('rfDe').value='';document.getElementById('rfAte').value='';document.getElementById('rfQ').value='';rfBuscar()">Limpar</button>
           <button class="mini on" id="rfPdfBtn" onclick="rfPDF()" disabled>Gerar PDF</button>
         </div>
-        <div class="tot"><div>Borderôs: <b id="rfQtd">—</b></div><div>Bruto: <b id="rfTB">—</b></div><div>Deságio: <b id="rfTD">—</b></div><div>Ad valorem: <b id="rfTA">—</b></div><div>IOF+Adic: <b id="rfTI">—</b></div><div>Recompra: <b id="rfTRC">—</b></div><div>Receita: <b id="rfTR">—</b></div><div id="rfTFbox">Títulos no filtro: <b id="rfTF">—</b></div></div>
         <div class="wrapsc" style="overflow:auto"><table style="min-width:1200px"><thead><tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th class="num">Tít.</th><th class="num">Bruto</th><th class="num">Deságio</th><th class="num">Ad val.</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Despesa</th><th class="num">Recompra</th><th class="num">Juros rec.</th><th class="num">Pendência</th><th class="num">Líquido</th></tr></thead><tbody id="rfRows"><tr><td colspan="15" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
@@ -3163,12 +3162,7 @@ function rfBuscar(){
   var de=document.getElementById('rfDe').value;if(de)p.set('de',de);var ate=document.getElementById('rfAte').value;if(ate)p.set('ate',ate);
   var tb=document.getElementById('rfRows');tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
-    if(d.error){toast('Erro: '+d.error);return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;
-    document.getElementById('rfQtd').textContent=(r.qtd||0).toLocaleString('pt-BR')+(r.truncado?' (3000)':'');
-    document.getElementById('rfTB').textContent='R$ '+fmtM(r.bruto);document.getElementById('rfTD').textContent='R$ '+fmtM(r.desagio);
-    document.getElementById('rfTA').textContent='R$ '+fmtM(r.advalorem);document.getElementById('rfTI').textContent='R$ '+fmtM((r.iof_base||0)+(r.iof_adic||0));
-    document.getElementById('rfTRC').textContent='R$ '+fmtM(r.recompra);document.getElementById('rfTR').textContent='R$ '+fmtM(r.receita);
-    document.getElementById('rfTF').textContent=(r.qtd_filtro||0).toLocaleString('pt-BR')+' · R$ '+fmtM(r.valor_filtro)+(r.titulos_truncado?' (lista cortada em 20.000)':'');
+    if(d.error){toast('Erro: '+d.error);tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Não foi possível buscar. Tente de novo.</td></tr>';return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;if(r.truncado||r.titulos_truncado)toast('Muitos resultados: a lista foi cortada. Use um período menor.');
     document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
     if(!RF.rows.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
     tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('');

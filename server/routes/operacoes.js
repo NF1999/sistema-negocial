@@ -1597,10 +1597,16 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
     if (q) where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     // filtros dos títulos (sacados): situação (ativos/N/P/B/C/todos) e cobrança (sitcob).
     // Com filtro, só entram borderôs que têm ao menos um título que atende; os sacados listados seguem o mesmo filtro.
-    const tw = []; const sit = req.query.situacao || 'todos';
-    if (sit === 'ativos') tw.push(`t.situacao in ('N','P')`);
-    else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); tw.push(`t.situacao = $${p.length}`); }
-    if (/^\d+$/.test(String(req.query.sitcob || ''))) { p.push(Number(req.query.sitcob)); tw.push(`t.situacao_cobranca_id = $${p.length}`); }
+    // monta o filtro dos títulos numa lista de parâmetros (a principal e a da lista de sacados têm numeração própria)
+    const sit = req.query.situacao || 'todos';
+    const filtroTit = (prm) => {
+      const w = [];
+      if (sit === 'ativos') w.push(`t.situacao in ('N','P')`);
+      else if (['N', 'P', 'B', 'C'].includes(sit)) { prm.push(sit); w.push(`t.situacao = $${prm.length}`); }
+      if (/^\d+$/.test(String(req.query.sitcob || ''))) { prm.push(Number(req.query.sitcob)); w.push(`t.situacao_cobranca_id = $${prm.length}`); }
+      return w;
+    };
+    const tw = filtroTit(p);
     const twSql = tw.length ? ' and ' + tw.join(' and ') : '';
     if (tw.length) where.push(`exists (select 1 from titulo t where t.bordero_id = b.id${twSql})`);
     const rows = (await query(
@@ -1636,14 +1642,16 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
     // sacados (títulos) de cada borderô, com o mesmo filtro de situação/cobrança
     let titTrunc = false;
     if (req.query.sacados === '1' && rows.length) {
-      const tp = p.slice(); tp.push(rows.map(r => r.id));
+      // só os parâmetros que esta consulta usa (filtro dos títulos + ids); sobras como data/empresa davam erro
+      const tp = []; const tw2 = filtroTit(tp); const tw2Sql = tw2.length ? ' and ' + tw2.join(' and ') : '';
+      tp.push(rows.map(r => r.id));
       const tits = (await query(
         `select t.bordero_id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.situacao,
                 s.nome as sacado, sc.nome as situacao_cobranca
            from titulo t
            left join pessoa s on s.id = t.sacado_id
            left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
-          where t.bordero_id = any($${tp.length})${twSql}
+          where t.bordero_id = any($${tp.length}::bigint[])${tw2Sql}
           order by t.bordero_id, s.nome, t.dt_vencimento, t.id limit 20000`, tp)).rows;
       titTrunc = tits.length >= 20000;
       const porB = {};
