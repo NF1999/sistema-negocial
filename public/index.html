@@ -5657,7 +5657,7 @@ function nbAddRowData(d){
   if(d.float!=null)tr.querySelector('.nbFl').value=d.float;
   return tr;
 }
-function nbImpMsgLimpa(){var m=document.getElementById('nbImpMsg');if(m){m.textContent='';m.style.color='';}}
+function nbImpMsgLimpa(){NB_IMP=null;var m=document.getElementById('nbImpMsg');if(m){m.textContent='';m.style.color='';}}
 function nbXmlText(node,tag){var e=node.getElementsByTagName(tag)[0];return e?(e.textContent||'').trim():'';}
 // ---- parsers (retornam {cedente_doc, sacado_doc, sacado_nome, titulos:[{numero,valor,venc}]}) ----
 function nbParseXML(txt){
@@ -5754,16 +5754,28 @@ async function nbApplyParsed(parsed,ctx){
   nbNumeraParcelas(parsed);
   if(sac.novo){ctx.novosSac++;if(sac.receita)ctx.receitaSac++;}
   else if(sac.completou&&sac.completou.length)ctx.completados++;
+  var linhas=[];
   (parsed.titulos||[]).forEach(function(tt){
-    nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:tt.numero,valor:tt.valor||'',venc:tt.venc||'',float:+nbCedFloat||0});
+    linhas.push(nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:tt.numero,valor:tt.valor||'',venc:tt.venc||'',float:+nbCedFloat||0}));
     ctx.totDup++;
   });
   ctx.arqOk++;
+  return linhas;
 }
+// avisos da importação que somem sozinhos quando o campo é corrigido na tela (pedido do Leo, 04/12)
+var NB_IMP=null; // {resumo, avisos:[{txt, ok:function}]}
+function nbImpRender(){
+  if(!NB_IMP)return;var msg=document.getElementById('nbImpMsg');if(!msg)return;
+  var pend=NB_IMP.avisos.filter(function(a){try{return !(a.ok&&a.ok());}catch(e){return true;}});
+  if(pend.length){msg.style.color='#e8a0a0';msg.textContent=NB_IMP.resumo+' · '+pend.length+' aviso(s): '+pend.slice(0,2).map(function(a){return a.txt;}).join(' | ');}
+  else{msg.style.color='';msg.textContent=NB_IMP.resumo+'. Confira os títulos e grave.';}
+}
+['input','change'].forEach(function(ev){document.addEventListener(ev,function(){if(NB_IMP)nbImpRender();});});
+document.addEventListener('click',function(){if(NB_IMP)setTimeout(nbImpRender,0);});
 async function nbImportFiles(files){
   if(!files||!files.length)return;
   files=Array.prototype.slice.call(files); // o input é limpo logo depois; a FileList esvaziaria no meio da leitura
-  var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
+  NB_IMP=null;var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
   var ctx={totDup:0,novosSac:0,receitaSac:0,completados:0,arqOk:0,ocr:0,cedDoc:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
@@ -5774,22 +5786,28 @@ async function nbImportFiles(files){
       if(ext==='pdf'||f.type==='application/pdf'){parsed=await nbParsePDF(f);}
       else if(/^image\//.test(f.type)||/^(jpe?g|png|webp)$/.test(ext)){parsed=await nbOcrLer(f,false);}
       else{parsed=nbParseXML(await f.text());}
-      await nbApplyParsed(parsed,ctx);
+      var linhas=await nbApplyParsed(parsed,ctx);
       if(parsed.ocr)ctx.ocr++;
-      if(parsed.sem_vencimento)erros.push(f.name+': sem vencimento no documento — preencha o vencimento do título');
+      // some quando todos os títulos deste arquivo tiverem vencimento (ou forem removidos)
+      if(parsed.sem_vencimento||linhas.some(function(tr){return !tr.querySelector('.nbVenc').value;}))
+        erros.push({txt:f.name+': sem vencimento no documento — preencha o vencimento do título',ok:(function(ls){return function(){
+          return ls.every(function(tr){return !document.body.contains(tr)||!!tr.querySelector('.nbVenc').value;});};})(linhas)});
+      if(linhas.some(function(tr){return !(parseFloat(String(tr.querySelector('.nbVal').value).replace(/\./g,'').replace(',','.'))>0);}))
+        erros.push({txt:f.name+': sem valor no documento — preencha o valor do título',ok:(function(ls){return function(){
+          return ls.every(function(tr){return !document.body.contains(tr)||parseFloat(String(tr.querySelector('.nbVal').value).replace(/\./g,'').replace(',','.'))>0;});};})(linhas)});
     }catch(e){erros.push((f?f.name:'arquivo')+': '+e.message);}
   }
   if(!nbCedId&&ctx.cedDoc){
     try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
       if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
         nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);nbAvisaDocsCedente(ced);
-      }else erros.push('Cedente do arquivo (CNPJ '+fmtDoc(ctx.cedDoc)+') não está cadastrado — selecione ou cadastre.');
+      }else erros.push({txt:'Cedente do arquivo (CNPJ '+fmtDoc(ctx.cedDoc)+') não está cadastrado — selecione ou cadastre.',ok:function(){return !!nbCedId;}});
     }catch(e){}
   }
   nbRecalc();
   var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'')+(ctx.completados?' · '+ctx.completados+' cadastro(s) de sacado completado(s) com dados da nota':'')+(ctx.ocr?' · '+ctx.ocr+' lido(s) pela imagem: confira número, valor e vencimento':'');
-  if(erros.length){msg.style.color='#e8a0a0';msg.textContent=resumo+' · '+erros.length+' aviso(s): '+erros.slice(0,2).join(' | ');}
-  else{msg.style.color='';msg.textContent=resumo+'. Confira os títulos e grave.';}
+  NB_IMP={resumo:resumo,avisos:erros.map(function(e){return typeof e==='string'?{txt:e}:e;})};
+  nbImpRender();
   toast('Importação: '+resumo);
 }
 function nbWireSacado(tr){
