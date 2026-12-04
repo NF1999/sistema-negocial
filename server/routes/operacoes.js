@@ -2104,23 +2104,52 @@ router.get('/cedentes/by-doc', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// POST /sacados/ensure {cpf_cnpj, nome} -> acha pelo doc ou cria um sacado mínimo (p/ importar NF-e)
+// Dados de contato lidos da NF-e (destinatário) no formato do cadastro: endereço "LOGRADOURO, Nº, BAIRRO",
+// CEP só dígitos, telefone só dígitos, tudo em MAIÚSCULAS (menos e-mail).
+function dadosNfParaCadastro(d) {
+  if (!d || typeof d !== 'object') return {};
+  const up = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR');
+  const o = {};
+  const lg = up(d.logradouro), ba = up(d.bairro);
+  const end = [lg, ba && lg.indexOf(ba) < 0 ? ba : ''].filter(Boolean).join(', ');
+  if (end) o.endereco = end;
+  const cep = String(d.cep || '').replace(/\D/g, ''); if (cep.length === 8) o.cep = cep;
+  if (up(d.cidade)) o.cidade = up(d.cidade);
+  if (/^[A-Z]{2}$/.test(up(d.uf))) o.uf = up(d.uf);
+  const tel = String(d.telefone || '').replace(/\D/g, ''); if (tel.length >= 10 && tel.length <= 11) o.telefone = tel;
+  const ie = up(d.ie); if (ie && ie !== 'ISENTO' ? ie.replace(/\D/g, '').length >= 5 : ie === 'ISENTO') o.inscricao_estadual = ie;
+  const em = String(d.email || '').trim().toLowerCase(); if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) o.email = em;
+  return o;
+}
+// completa só os campos VAZIOS do cadastro (nunca sobrescreve o que já foi preenchido)
+async function completaCadastro(id, dados) {
+  const cols = Object.keys(dados); if (!cols.length) return [];
+  const sets = cols.map((c, i) => `${c} = case when coalesce(trim(${c}::text),'')='' then $${i + 2} else ${c} end`);
+  const antes = (await query(`select ${cols.join(',')} from pessoa where id=$1`, [id])).rows[0] || {};
+  await query(`update pessoa set ${sets.join(', ')} where id=$1`, [id, ...cols.map(c => dados[c])]);
+  return cols.filter(c => !String(antes[c] == null ? '' : antes[c]).trim());
+}
+
+// POST /sacados/ensure {cpf_cnpj, nome, dados} -> acha pelo doc ou cria um sacado mínimo (p/ importar NF-e).
+// dados = contato do destinatário lido da nota: completa os campos vazios do cadastro, sem abrir janela.
 router.post('/sacados/ensure', exigeLogin, async (req, res) => {
   try {
     const digits = String(req.body.cpf_cnpj || '').replace(/\D/g, '');
     const nome = String(req.body.nome || '').trim();
+    const dnf = dadosNfParaCadastro(req.body.dados);
     if (digits) {
       const ex = (await query(
         `select id, nome from pessoa where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [digits])).rows[0];
       if (ex) {
         await query(`update pessoa set eh_sacado=true where id=$1 and eh_sacado is not true`, [ex.id]);
-        return res.json({ id: ex.id, nome: ex.nome, novo: false });
+        const completou = await completaCadastro(ex.id, dnf);
+        return res.json({ id: ex.id, nome: ex.nome, novo: false, completou });
       }
     }
     // sem CNPJ (ex.: lido de imagem): reaproveita sacado com o mesmo nome antes de criar outro
     if (!digits && nome) {
       const exN = (await query(`select id, nome from pessoa where eh_sacado and upper(trim(nome))=upper($1) order by inativo, id limit 1`, [nome])).rows[0];
-      if (exN) return res.json({ id: exN.id, nome: exN.nome, novo: false });
+      if (exN) { const completou = await completaCadastro(exN.id, dnf); return res.json({ id: exN.id, nome: exN.nome, novo: false, completou }); }
     }
     // sacado novo com CNPJ: completa com os dados públicos da Receita (endereço, CEP, cidade, e-mail, telefone)
     let rf = null;
@@ -2137,7 +2166,8 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
       [nid, String(nomeFinal).toLocaleUpperCase('pt-BR'), rf ? (rf.nome_fantasia || null) : null, docFmt, pf,
         rf ? (rf.endereco || null) : null, rf ? (rf.cep || null) : null, rf ? (rf.cidade || null) : null,
         rf ? (rf.uf || null) : null, rf ? (rf.email || null) : null, rf ? (rf.telefone || null) : null])).rows[0];
-    res.json({ id: r.id, nome: r.nome, novo: true, receita: !!rf });
+    const completou = await completaCadastro(r.id, dnf); // o que a Receita não trouxe vem da nota (ex.: inscrição estadual)
+    res.json({ id: r.id, nome: r.nome, novo: true, receita: !!rf, completou });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
