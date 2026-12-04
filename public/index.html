@@ -453,11 +453,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="col center">
     <div class="screen on" id="home">
       <div class="kpis">
-        <div class="kpi hoje"><div class="lb">Vence hoje</div><div class="vl tnum">R$ 84.300</div><div class="sub">9 títulos</div></div>
-        <div class="kpi"><div class="lb">Vence amanhã</div><div class="vl tnum">R$ 51.900</div><div class="sub">6 títulos</div></div>
-        <div class="kpi"><div class="lb">A receber</div><div class="vl tnum">R$ 2.430.500</div><div class="sub">carteira total</div></div>
-        <div class="kpi venc"><div class="lb">Vencidos</div><div class="vl tnum">R$ 128.700</div><div class="sub">14 títulos</div></div>
+        <div class="kpi hoje"><div class="lb">Vence hoje</div><div class="vl tnum">—</div><div class="sub">carregando…</div></div>
+        <div class="kpi"><div class="lb">Vence amanhã</div><div class="vl tnum">—</div><div class="sub">carregando…</div></div>
+        <div class="kpi"><div class="lb">A receber</div><div class="vl tnum">—</div><div class="sub">carregando…</div></div>
+        <div class="kpi venc"><div class="lb">Vencidos</div><div class="vl tnum">—</div><div class="sub">carregando…</div></div>
       </div>
+      <div id="dashUpd" class="muted" style="font-size:11px;text-align:right;margin-top:6px;min-height:14px"></div>
       <div class="panel" style="margin-top:16px">
         <div class="charts">
           <div>
@@ -482,10 +483,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="hrow"><h3>Títulos vencidos</h3></div>
         <table><thead><tr><th>Sacado</th><th>Doc.</th><th>Venc.</th><th class="r">Valor</th><th class="r">Atraso</th><th></th></tr></thead>
         <tbody>
-          <tr><td>Condomínio Salvador Shopping</td><td>0997</td><td>21/11</td><td class="r tnum">R$ 1.400</td><td class="r"><span class="tag late">6 d</span></td><td class="r"><button class="mini" data-avisar="Condomínio Salvador Shopping">Avisar</button></td></tr>
-          <tr><td>Larco Comercial de Petróleo</td><td>0275</td><td>18/11</td><td class="r tnum">R$ 1.680</td><td class="r"><span class="tag late">9 d</span></td><td class="r"><button class="mini" data-avisar="Larco Comercial">Avisar</button></td></tr>
-          <tr><td>Master Papel LTDA</td><td>1382</td><td>14/11</td><td class="r tnum">R$ 4.250</td><td class="r"><span class="tag late">13 d</span></td><td class="r"><button class="mini" data-avisar="Master Papel">Avisar</button></td></tr>
-          <tr><td>Saniprag Controle de Pragas</td><td>0841</td><td>13/11</td><td class="r tnum">R$ 2.100</td><td class="r"><span class="tag late">14 d</span></td><td class="r"><button class="mini" data-avisar="Saniprag">Avisar</button></td></tr>
+          <tr><td colspan="6" class="muted" style="padding:14px">Carregando…</td></tr>
         </tbody></table>
       </div>
     </div>
@@ -6742,7 +6740,7 @@ document.querySelectorAll('.modal').forEach(function(m){
 document.getElementById('empresa').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
   this.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');
   currentEmp=b.dataset.emp==='NF'?2:1;
-  document.getElementById('empr').textContent=b.dataset.emp+' · 27 nov 2026';
+  document.getElementById('empr').textContent=b.dataset.emp+' · '+new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'}).replace(/\./g,'').replace(/ de /g,' ');
   syncOpEmp();
   if(typeof loadDashboard==='function')loadDashboard();
   refreshEmpContext();
@@ -6765,14 +6763,9 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-avis
 }});
 
 // ===== charts =====
-var LINESETS={
- m1:{sub:'últimas 4 semanas · R$ mil',labels:['Sem 1','Sem 2','Sem 3','Sem 4'],aberto:[1180,1205,1222,1240],pagos:[810,840,870,905],max:1300},
- m3:{sub:'últimos 3 meses · R$ mil',labels:['Set','Out','Nov'],aberto:[1020,1180,1240],pagos:[690,810,905],max:1300},
- m6:{sub:'últimos 6 meses · R$ mil',labels:['Jun','Jul','Ago','Set','Out','Nov'],aberto:[820,910,870,1020,1180,1240],pagos:[640,700,760,690,810,905],max:1300},
- y1:{sub:'últimos 12 meses · R$ mil',labels:['Dez','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],aberto:[700,680,720,760,800,790,820,910,870,1020,1180,1240],pagos:[520,540,560,600,620,650,640,700,760,690,810,905],max:1300}
-};
+var LINESETS={}; // preenchido com os números reais (nada de números de exemplo)
 var lineMode='m6';
-function lineChart(){var S=LINESETS[lineMode]||LINESETS.m6;var w=520,h=190,pl=34,pr=10,pt=12,pb=24,aberto=S.aberto,pagos=S.pagos,months=S.labels,max=S.max;
+function lineChart(){var S=LINESETS[lineMode]||LINESETS.m6;var _lc=document.getElementById('lineChart');if(!_lc)return;if(!S||!S.aberto||S.aberto.length<2){_lc.innerHTML='<div class="muted" style="padding:14px">Carregando…</div>';return;}var w=520,h=190,pl=34,pr=10,pt=12,pb=24,aberto=S.aberto,pagos=S.pagos,months=S.labels,max=S.max;
   var _sb=document.querySelector('#home .charts .chart-sub');if(_sb)_sb.textContent=S.sub;
   function X(i){return pl+i*((w-pl-pr)/(aberto.length-1));}function Y(v){return pt+(1-v/max)*(h-pt-pb);}
   function path(a,cl){var d='';a.forEach(function(v,i){d+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)+' ';});if(cl){d+='L'+X(a.length-1).toFixed(1)+' '+(h-pb)+' L'+X(0).toFixed(1)+' '+(h-pb)+' Z';}return d;}
@@ -6802,8 +6795,7 @@ function barChart(){
     data=arr.map(function(x){return [x.nome||'—', Math.round((+x.v||0)/carteira*100)];});
     if(!data.length){document.getElementById('barChart').innerHTML='<div class="muted" style="padding:14px">Sem títulos em aberto.</div>';return;}
   } else {
-    var _sets={sacado:[['Cond. Salvador Shopping',18],['Larco Petróleo',14],['Master Papel',11],['Construa Barato',9],['Saniprag',7]],cedente:[['Construa Barato',22],['Ricardo Veículos',16],['Versalles Comércio',12],['MJA Distribuidora',10],['Embalimp',8]]};
-    data=_sets[barMode]||_sets.sacado;
+    document.getElementById('barChart').innerHTML='<div class="muted" style="padding:14px">Carregando…</div>';return;
   }
   var max=Math.max(1,data.reduce(function(a,d){return Math.max(a,d[1]);},0));
   data.forEach(function(d){var pct=d[1]/max*100;out+='<div style="margin-bottom:11px"><div style="display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-bottom:4px"><span>'+esc(d[0])+'</span><span class="tnum" style="color:var(--accent);font-weight:600">'+d[1]+'%</span></div><div style="height:9px;background:var(--panel-3);border-radius:999px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#caa200,#F5C518);border-radius:999px"></div></div></div>';});
@@ -6811,12 +6803,6 @@ function barChart(){
 lineChart();barChart();
 
 // ===== KPIs da tela inicial POR EMPRESA (nunca a soma das duas) =====
-var HOMEKPI={
- 1:{hoje:{vl:'R$ 84.300',sub:'9 títulos'},amanha:{vl:'R$ 51.900',sub:'6 títulos'},receber:{vl:'R$ 2.430.500',sub:'carteira Negocial'},
-    venc:[{short:'ontem',vl:'R$ 9.800',sub:'2 títulos'},{short:'7 dias',vl:'R$ 128.700',sub:'14 títulos'},{short:'15 dias',vl:'R$ 196.400',sub:'23 títulos'},{short:'6 meses',vl:'R$ 512.300',sub:'68 títulos'},{short:'1 ano',vl:'R$ 740.900',sub:'95 títulos'}]},
- 2:{hoje:{vl:'R$ 12.400',sub:'2 títulos'},amanha:{vl:'R$ 7.800',sub:'1 título'},receber:{vl:'R$ 318.600',sub:'carteira NF'},
-    venc:[{short:'ontem',vl:'R$ 1.200',sub:'1 título'},{short:'7 dias',vl:'R$ 14.500',sub:'3 títulos'},{short:'15 dias',vl:'R$ 22.300',sub:'5 títulos'},{short:'6 meses',vl:'R$ 61.800',sub:'11 títulos'},{short:'1 ano',vl:'R$ 98.400',sub:'17 títulos'}]}
-};
 var vencIdx=1; // 7 dias por padrão
 var DASH=null;
 function dMil(v){return 'R$ '+fmtM(v);}
@@ -6835,11 +6821,17 @@ var OPMMETA={
 };
 // as métricas "extra" (carteira/inadimplência/recompras) vêm de um endpoint próprio, sob demanda
 function opmLoadExtra(cb){
-  if(DASH&&DASH.extra){cb&&cb();return;}
-  var el=document.getElementById('opmChart');if(el)el.innerHTML='<div class="muted" style="padding:14px">Carregando…</div>';
-  fetch('/api/operacoes/graficos-carteira?empresa='+currentEmp).then(function(r){return r.json();}).then(function(d){
-    if(!DASH)DASH={};DASH.extra=d&&d.serie?d:{serie:[]};cb&&cb();
-  }).catch(function(){if(!DASH)DASH={};DASH.extra={serie:[]};cb&&cb();});
+  var emp=currentEmp,k='dashx_v1_'+emp;
+  if(DASH&&DASH.extra&&DASH.extra._emp===emp&&DASH.extra._novo){cb&&cb();return;}
+  // mostra na hora os últimos números guardados e busca os novos em segundo plano
+  var local=dashLeLocal(k);
+  if(local&&local.serie){if(!DASH)DASH={};local._emp=emp;DASH.extra=local;cb&&cb();}
+  else{var el=document.getElementById('opmChart');if(el)el.innerHTML='<div class="muted" style="padding:14px">Carregando…</div>';}
+  fetch('/api/operacoes/graficos-carteira?empresa='+emp).then(function(r){return r.json();}).then(function(d){
+    if(emp!==currentEmp||!d||!d.serie)return;
+    d._emp=emp;d._novo=true;dashGravaLocal(k,d);if(!DASH)DASH={};DASH.extra=d;
+    var meta=OPMMETA[OPM.metric]||{};if(meta.extra)opmChart();
+  }).catch(function(){if(!(DASH&&DASH.extra)){if(!DASH)DASH={};DASH.extra={serie:[],_emp:emp};cb&&cb();}});
 }
 function opmChart(){
   var el=document.getElementById('opmChart');if(!el)return;
@@ -6861,11 +6853,38 @@ function opmChart(){
 }
 function opmRefresh(){var meta=OPMMETA[OPM.metric]||OPMMETA.volume;if(meta.extra)opmLoadExtra(opmChart);else opmChart();}
 // Carrega os números reais do dashboard (GRÁFICO) para a empresa selecionada
+// Mostra NA HORA os últimos números gravados (deste computador ou do servidor)
+// e recalcula em segundo plano; quando o cálculo novo chega, a tela se atualiza sozinha.
+// Cada empresa tem os seus números (Negocial e NF nunca somadas).
+function dashKey(emp){return 'dash_v1_'+emp;}
+function dashLeLocal(k){try{var t=localStorage.getItem(k);return t?JSON.parse(t):null;}catch(e){return null;}}
+function dashGravaLocal(k,d){try{localStorage.setItem(k,JSON.stringify(d));}catch(e){}}
+function dashHora(iso){if(!iso)return '';var d=new Date(iso);if(isNaN(d))return '';var hoje=new Date();
+  var hh=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  return d.toDateString()===hoje.toDateString()?'hoje às '+hh:('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' às '+hh;}
+function dashStatus(txt){var el=document.getElementById('dashUpd');if(el)el.textContent=txt||'';}
+function dashAplica(d){
+  var extra=DASH&&DASH.extra&&DASH.extra._emp===d._emp?DASH.extra:null;
+  DASH=d;if(extra)DASH.extra=extra;
+  buildLineSets(d.serie||[]);lineChart();barChart();opmRefresh();renderHomeKpis();renderVencidos();
+}
+var _dashSeq=0;
 function loadDashboard(){
-  fetch('/api/operacoes/dashboard?empresa='+currentEmp).then(function(r){return r.json();}).then(function(d){
-    if(d.error){return;}DASH=d;
-    buildLineSets(d.serie||[]);lineChart();barChart();opmRefresh();renderHomeKpis();renderVencidos();
-  }).catch(function(){});
+  var emp=currentEmp,seq=++_dashSeq,k=dashKey(emp),temNumeros=false;
+  var local=dashLeLocal(k);
+  if(local&&local.kpi){local._emp=emp;dashAplica(local);temNumeros=true;dashStatus('Números de '+dashHora(local.atualizado_em)+' · atualizando…');}
+  else{DASH=null;lineChart();barChart();renderHomeKpis();dashStatus('Carregando…');
+    // neste computador ainda não há números guardados: pega os últimos gravados no servidor
+    fetch('/api/operacoes/dashboard?rapido=1&empresa='+emp).then(function(r){return r.json();}).then(function(d){
+      if(seq!==_dashSeq||temNumeros||!d||!d.kpi)return;d._emp=emp;dashAplica(d);temNumeros=true;dashStatus('Números de '+dashHora(d.atualizado_em)+' · atualizando…');
+    }).catch(function(){});
+  }
+  // cálculo novo, com os dados de agora
+  fetch('/api/operacoes/dashboard?empresa='+emp).then(function(r){return r.json();}).then(function(d){
+    if(seq!==_dashSeq)return;
+    if(!d||d.error||!d.kpi){dashStatus(temNumeros?'Não foi possível atualizar agora · mostrando os últimos números':'Não foi possível carregar os números agora');return;}
+    d._emp=emp;dashGravaLocal(k,d);dashAplica(d);dashStatus('Atualizado '+dashHora(d.atualizado_em));
+  }).catch(function(){if(seq===_dashSeq)dashStatus(temNumeros?'Sem conexão · mostrando os últimos números':'Sem conexão');});
 }
 // Menu GRÁFICO -> leva ao INÍCIO e foca/ajusta o gráfico escolhido
 function openGrafico(o){
@@ -6894,11 +6913,8 @@ function renderHomeKpis(){
     }
     return;
   }
-  var d=HOMEKPI[currentEmp]||HOMEKPI[1];
-  if(cards[0]){cards[0].querySelector('.vl').textContent=d.hoje.vl;cards[0].querySelector('.sub').textContent=d.hoje.sub;}
-  if(cards[1]){cards[1].querySelector('.vl').textContent=d.amanha.vl;cards[1].querySelector('.sub').textContent=d.amanha.sub;}
-  if(cards[2]){cards[2].querySelector('.vl').textContent=d.receber.vl;cards[2].querySelector('.sub').textContent=d.receber.sub;}
-  var vk=document.querySelector('.kpi.venc');if(vk){var v=d.venc[vencIdx];vk.querySelector('.vl').textContent=v.vl;vk.querySelector('.sub').textContent=v.sub;vk.querySelector('.lb').textContent='Vencidos · '+v.short;}
+  // ainda sem números reais: não mostra números de exemplo
+  Array.prototype.forEach.call(cards,function(c){c.querySelector('.vl').textContent='—';c.querySelector('.sub').textContent='carregando…';});
 }
 // Monta as séries do gráfico de linha (R$ mil) a partir dos 12 meses reais
 function buildLineSets(serie){
@@ -6909,13 +6925,15 @@ function buildLineSets(serie){
   function slice(n){var a=ab.slice(-n),p=pg.slice(-n),l=lb.slice(-n);var mx=Math.max(1,Math.max.apply(null,a.concat(p)));mx=Math.ceil(mx*1.1/100)*100||100;return {sub:'últimos '+n+' meses · R$ mil',labels:l,aberto:a,pagos:p,max:mx};}
   LINESETS.m3=slice(3);LINESETS.m6=slice(6);LINESETS.y1=slice(12);LINESETS.m1=slice(3);
 }
-// Tabela de títulos vencidos (dados reais)
+// Tabela de títulos vencidos (dados reais), filtrada pelo período da setinha
+var vencTabDias=15;
 function renderVencidos(){
   if(!DASH||!DASH.vencidos)return;
   var h3=Array.prototype.filter.call(document.querySelectorAll('#home h3'),function(h){return /vencidos/i.test(h.textContent);})[0];
   if(!h3)return;var tb=h3.closest('.panel').querySelector('tbody');if(!tb)return;
-  if(!DASH.vencidos.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px">Nenhum título vencido em aberto.</td></tr>';return;}
-  tb.innerHTML=DASH.vencidos.map(function(t){var at=+t.dias_atraso||0;
+  var lista=DASH.vencidos.filter(function(t){return (+t.dias_atraso||0)<=vencTabDias;});
+  if(!lista.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px">Nenhum título vencido em aberto neste período.</td></tr>';return;}
+  tb.innerHTML=lista.map(function(t){var at=+t.dias_atraso||0;
     return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td class="r tnum">R$ '+fmtM(t.valor_titulo)+'</td><td class="r"><span class="tag late">'+at+' d</span></td><td class="r"><button class="mini" data-avisar="'+esc(t.sacado||'')+'">Avisar</button></td></tr>';}).join('');
 }
 
@@ -6983,22 +7001,12 @@ function renderVencidos(){
  // Tabela Títulos vencidos (ontem / 7 / 15 dias / 1 mês)
  var h3=Array.prototype.filter.call(document.querySelectorAll('#home h3'),function(h){return /vencidos/i.test(h.textContent);})[0];
  if(h3){var hrow=h3.parentElement,panel=h3.closest('.panel'),tb=panel.querySelector('tbody');
-  var VENC={
-   ontem:[['Condomínio Salvador Shopping','0997','26/11','R$ 1.400','1 d']],
-   d7:[['Condomínio Salvador Shopping','0997','21/11','R$ 1.400','6 d'],['Larco Comercial de Petróleo','0275','20/11','R$ 1.680','7 d']],
-   d15:[['Condomínio Salvador Shopping','0997','21/11','R$ 1.400','6 d'],['Larco Comercial de Petróleo','0275','18/11','R$ 1.680','9 d'],['Master Papel LTDA','1382','14/11','R$ 4.250','13 d'],['Saniprag Controle de Pragas','0841','13/11','R$ 2.100','14 d']],
-   m1:[['Condomínio Salvador Shopping','0997','21/11','R$ 1.400','6 d'],['Larco Comercial de Petróleo','0275','18/11','R$ 1.680','9 d'],['Master Papel LTDA','1382','14/11','R$ 4.250','13 d'],['Saniprag Controle de Pragas','0841','13/11','R$ 2.100','14 d'],['TecVale Serviços','1190','05/11','R$ 980','22 d'],['Atlântico Materiais','0620','29/10','R$ 3.900','29 d']]
-  };
-  function esc2(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  function renderVenc(key){var rows=VENC[key]||VENC.d15;tb.innerHTML='';rows.forEach(function(r){var tr=document.createElement('tr');
-    tr.innerHTML='<td>'+esc2(r[0])+'</td><td>'+esc2(r[1])+'</td><td>'+esc2(r[2])+'</td><td class="r tnum">'+esc2(r[3])+'</td><td class="r"><span class="tag late">'+esc2(r[4])+'</span></td><td class="r"><button class="mini" data-avisar="'+esc2(r[0])+'">Avisar</button></td>';
-    tb.appendChild(tr);});}
   mkMenu(hrow,[
    {label:'Vencidos ontem',short:'ontem',k:'ontem'},
    {label:'Vencidos há 7 dias',short:'7 dias',k:'d7'},
    {label:'Vencidos há 15 dias',short:'15 dias',k:'d15'},
    {label:'Vencidos há 1 mês',short:'1 mês',k:'m1'}
-  ],function(o){renderVenc(o.k);},2);}
+  ],function(o){vencTabDias={ontem:1,d7:7,d15:15,m1:30}[o.k]||15;renderVencidos();},2,'g_venctab');}
 })();
 
 // ===== AGENDA real (calendário navegável + Pagamento/Evento, recorrência, tags) =====

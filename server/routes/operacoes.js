@@ -1241,9 +1241,25 @@ router.get('/sacados', async (req, res) => {
 // ===== RELATÓRIOS =====
 // GET /dashboard?empresa= -> números reais p/ a tela inicial (GRÁFICO): KPIs, série mensal
 //   aberto×pagos, concentração por sacado e por cedente, e vencidos em aberto.
+// Últimos números gravados dos gráficos (por empresa). A tela mostra estes na hora
+// e pede o cálculo novo em segundo plano; cada cálculo novo regrava o registro.
+async function lerCacheGrafico(chave) {
+  const r = (await query('select dados, atualizado_em from dashboard_cache where chave=$1', [chave])).rows[0];
+  return r ? Object.assign({}, r.dados, { atualizado_em: r.atualizado_em }) : null;
+}
+async function gravarCacheGrafico(chave, dados) {
+  try {
+    await query(`insert into dashboard_cache (chave, dados, atualizado_em) values ($1, $2, now())
+                 on conflict (chave) do update set dados = excluded.dados, atualizado_em = now()`, [chave, JSON.stringify(dados)]);
+  } catch (e) { console.error('cache gráfico:', e.message); }
+}
+
 router.get('/dashboard', exigeLogin, async (req, res) => {
   try {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
+    const chave = 'dash-' + (emp || 0);
+    // ?rapido=1 -> devolve só os últimos números gravados (instantâneo)
+    if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     const ab = `t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1) <> 9`;
     // Gráficos/INÍCIO enxergam só cedentes e sacados ativos (e títulos em carteira+ativos).
@@ -1251,7 +1267,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
     // KPIs: vence hoje, amanhã, carteira em aberto, líquido da carteira, e vencidos
-    const kpi = (await query(`
+    const p_kpi = (query(`
       select
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento = current_date),0) as hoje_v,
         count(*) filter (where ${ab} and t.dt_vencimento = current_date) as hoje_q,
@@ -1272,16 +1288,9 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
         count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-180) as vb3_q,
         coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365),0) as vb4_v,
         count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365) as vb4_q
-      from titulo t ${J} where ${aCond} and coalesce(b.simulacao,false)=false${eCond}`)).rows[0];
-    kpi.venc = [
-      { short: 'ontem', v: +kpi.vb0_v, q: +kpi.vb0_q },
-      { short: '7 dias', v: +kpi.vb1_v, q: +kpi.vb1_q },
-      { short: '15 dias', v: +kpi.vb2_v, q: +kpi.vb2_q },
-      { short: '6 meses', v: +kpi.vb3_v, q: +kpi.vb3_q },
-      { short: '1 ano', v: +kpi.vb4_v, q: +kpi.vb4_q }
-    ];
+      from titulo t ${J} where ${aCond} and coalesce(b.simulacao,false)=false${eCond}`)).then(r => r.rows[0]);
     // série mensal (12 meses) por mês de vencimento: valor em aberto x valor pago (baixado)
-    const serie = (await query(`
+    const p_serie = (query(`
       with meses as (
         select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
@@ -1296,32 +1305,32 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
         group by 1
       )
       select m.ym, m.rot, coalesce(a.aberto,0) aberto, coalesce(a.pagos,0) pagos
-      from meses m left join agg a on a.ym=m.ym order by m.ym`)).rows;
+      from meses m left join agg a on a.ym=m.ym order by m.ym`)).then(r => r.rows);
     // concentração por sacado e por cedente (valor em aberto)
-    const topSac = (await query(`
+    const p_topSac = (query(`
       select s.nome, coalesce(sum(t.valor_titulo),0) v
       from titulo t ${J}
       where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
-      group by s.nome order by v desc nulls last limit 6`)).rows;
-    const topCed = (await query(`
+      group by s.nome order by v desc nulls last limit 6`)).then(r => r.rows);
+    const p_topCed = (query(`
       select c.nome, coalesce(sum(t.valor_titulo),0) v
       from titulo t ${J}
       where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
-      group by c.nome order by v desc nulls last limit 6`)).rows;
+      group by c.nome order by v desc nulls last limit 6`)).then(r => r.rows);
     // concentração por portador (carteira/acordo/irrecuperável...) e por tipo de documento
-    const topPort = (await query(`
+    const p_topPort = (query(`
       select coalesce(pr.descricao,'(sem portador)') nome, coalesce(sum(t.valor_titulo),0) v
       from titulo t ${J} left join portador pr on pr.id=t.portador_id
       where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
-      group by 1 order by v desc nulls last limit 6`)).rows;
-    const topTipo = (await query(`
+      group by 1 order by v desc nulls last limit 6`)).then(r => r.rows);
+    const p_topTipo = (query(`
       select coalesce(td.descricao,'(sem tipo)') nome, coalesce(sum(t.valor_titulo),0) v
       from titulo t ${J} left join tipo_documento td on td.id=t.tipo_doc_id
       where ${ab} and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
-      group by 1 order by v desc nulls last limit 6`)).rows;
+      group by 1 order by v desc nulls last limit 6`)).then(r => r.rows);
     // operação por mês (12 meses) por mês de digitação: volume, receita, taxa média, prazo médio
     // guardas contra títulos com valores corrompidos na migração (deságio > valor, taxa/prazo absurdos)
-    const opSerie = (await query(`
+    const p_opSerie = (query(`
       with meses as (
         select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
@@ -1345,15 +1354,27 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
       )
       select m.ym, m.rot, coalesce(a.volume,0) volume, coalesce(a.qtd,0) qtd, coalesce(a.receita,0) receita,
              coalesce(a.taxa,0) taxa, coalesce(a.prazo,0) prazo
-      from meses m left join agg a on a.ym=m.ym order by m.ym`)).rows;
+      from meses m left join agg a on a.ym=m.ym order by m.ym`)).then(r => r.rows);
     // vencidos em aberto (lista) - maiores atrasos recentes
-    const vencidos = (await query(`
+    const p_vencidos = (query(`
       select t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
              (current_date - t.dt_vencimento) as dias_atraso, s.nome as sacado, b.empresa_id
       from titulo t ${J}
       where ${ab} and ${aCond} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
-      order by t.dt_vencimento desc limit 12`)).rows;
-    res.json({ kpi, serie, opSerie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos });
+      order by t.dt_vencimento desc limit 12`)).then(r => r.rows);
+    // as consultas rodam ao mesmo tempo (antes rodavam uma depois da outra)
+    const [kpi, serie, topSac, topCed, topPort, topTipo, opSerie, vencidos] = await Promise.all([
+      p_kpi, p_serie, p_topSac, p_topCed, p_topPort, p_topTipo, p_opSerie, p_vencidos]);
+    kpi.venc = [
+      { short: 'ontem', v: +kpi.vb0_v, q: +kpi.vb0_q },
+      { short: '7 dias', v: +kpi.vb1_v, q: +kpi.vb1_q },
+      { short: '15 dias', v: +kpi.vb2_v, q: +kpi.vb2_q },
+      { short: '6 meses', v: +kpi.vb3_v, q: +kpi.vb3_q },
+      { short: '1 ano', v: +kpi.vb4_v, q: +kpi.vb4_q }
+    ];
+    const dados = { kpi, serie, opSerie, topSacados: topSac, topCedentes: topCed, topPortadores: topPort, topTipoDoc: topTipo, vencidos };
+    await gravarCacheGrafico(chave, dados);
+    res.json(Object.assign({ atualizado_em: new Date().toISOString() }, dados));
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -1363,11 +1384,13 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
 router.get('/graficos-carteira', exigeLogin, async (req, res) => {
   try {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
+    const chave = 'carteira-' + (emp || 0);
+    if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
     // saldo da carteira e vencido no fim de cada mês (snapshot ponto-no-tempo)
-    const snap = (await query(`
+    const p_snap = (query(`
       with meses as (
         select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot,
                least((d + interval '1 month' - interval '1 day')::date, current_date) fim
@@ -1382,14 +1405,15 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
       left join pessoa c on c.id=b.cedente_id
       left join pessoa s on s.id=t.sacado_id
       where ${aCond}
-      group by m.ym, m.rot order by m.ym`)).rows;
+      group by m.ym, m.rot order by m.ym`)).then(r => r.rows);
     // recompras por mês (pela data da baixa/recompra)
-    const rec = (await query(`
+    const p_rec = (query(`
       select to_char(t.dt_baixa,'YYYY-MM') ym, coalesce(sum(t.valor_titulo),0) v, count(*) q
       from titulo t ${J}
       where t.recompra_bordero_id is not null and ${aCond} and coalesce(b.simulacao,false)=false${eCond}
         and t.dt_baixa >= date_trunc('month',current_date) - interval '11 month'
-      group by 1`)).rows;
+      group by 1`)).then(r => r.rows);
+    const [snap, rec] = await Promise.all([p_snap, p_rec]);
     const recMap = {}; rec.forEach(r => { recMap[r.ym] = { v: +r.v, q: +r.q }; });
     const serie = snap.map(m => {
       const cart = +m.carteira, venc = +m.vencido;
@@ -1400,7 +1424,8 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
         recompras_q: (recMap[m.ym] && recMap[m.ym].q) || 0
       };
     });
-    res.json({ serie });
+    await gravarCacheGrafico(chave, { serie });
+    res.json({ serie, atualizado_em: new Date().toISOString() });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
