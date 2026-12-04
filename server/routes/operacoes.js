@@ -759,7 +759,10 @@ async function recalcTituloBaixas(cli, id) {
 router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const t = (await query(`select bordero_id, situacao, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo from titulo where id=$1`, [id])).rows[0];
+    const t = (await query(
+      `select t.bordero_id, t.situacao, t.valor_titulo, coalesce(t.saldo_devedor,t.valor_titulo) as saldo,
+              t.sacado_id, t.numero_doc, b.cedente_id, b.empresa_id
+         from titulo t left join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     if (!['N', 'P'].includes(t.situacao)) return res.status(409).json({ error: 'Só dá para liquidar título em carteira ou prorrogado' });
     const dt = req.body.dt_baixa && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_baixa) ? req.body.dt_baixa : null;
@@ -773,22 +776,37 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     if (principal < 0) principal = 0;
     if (principal > saldo) principal = saldo;
     if (recebido <= 0) return res.status(400).json({ error: 'Informe um valor a receber' });
+    // "Gerar pendência da diferença": o que faltou vira pendência (Dívida) do cedente e o título quita inteiro
+    const difPend = r2(saldo + juros + multa - recebido);
+    const gerarPend = !!req.body.gerar_pendencia && difPend > 0.005;
+    if (gerarPend && (!t.cedente_id || !t.empresa_id)) return res.status(409).json({ error: 'Título sem borderô/cedente: não dá para gerar pendência' });
+    if (gerarPend) principal = saldo;
     const novoSaldo = r2(saldo - principal);
     const total = novoSaldo <= 0.005;
     const pagante = req.body.pagante === 'cedente' ? 'cedente' : 'sacado';
     const cli = await pool.connect();
     try {
       await cli.query('begin');
-      await cli.query(
+      const bx = (await cli.query(
         `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por)
-         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9)`,
-        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null]);
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9) returning id, dt_baixa::text as dt`,
+        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null])).rows[0];
+      let pendenciaId = null;
+      if (gerarPend) {
+        const motivo = String(req.body.motivo_pendencia || '').trim().toUpperCase()
+          || ('DIFERENÇA NA LIQUIDAÇÃO DO TÍTULO ' + (t.numero_doc || id));
+        pendenciaId = (await cli.query(
+          `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento, baixa_titulo_id)
+           values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,$9::date,$10) returning id`,
+          [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, difPend,
+           (req.user && req.user.id) || null, bx.dt, bx.id])).rows[0].id;
+      }
       const st = await recalcTituloBaixas(cli, id);
       await cli.query('commit');
       await recalcBordero(t.bordero_id);
       // instrução de baixa (02) ao banco só quando o título é totalmente quitado
       if (total) await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa', obs: 'Baixa manual', criado_por: req.user && req.user.nome });
-      res.json({ ok: true, parcial: !total, saldo: st.saldo, quitado: total });
+      res.json({ ok: true, parcial: !total, saldo: st.saldo, quitado: total, pendencia_id: pendenciaId, pendencia_valor: gerarPend ? difPend : 0 });
     } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -827,6 +845,13 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
                                    where titulo_id=$1 and estornado=false`, [id, quem])).rowCount;
         if (!afetou) { await cli.query('rollback'); return res.status(409).json({ error: 'Este título não tem baixa para estornar' }); }
       }
+      // pendência gerada pela diferença dessa(s) baixa(s): some junto, se ainda estiver aberta e não abatida em borderô
+      await cli.query('savepoint sp_pend');
+      try {
+        await cli.query(
+          `delete from pendencia where baixa_titulo_id in (select id from baixa_titulo where titulo_id=$1 and estornado=true)
+              and status='A' and bordero_abatimento_id is null`, [id]);
+      } catch (e) { await cli.query('rollback to savepoint sp_pend'); } // já teve recebimento: fica a pendência
       const st = await recalcTituloBaixas(cli, id);
       await cli.query('commit');
       await recalcBordero(t.bordero_id);
