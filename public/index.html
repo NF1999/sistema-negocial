@@ -1056,17 +1056,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relfin">
       <div class="panel">
         <div class="big">Financeiro / Cedente</div>
-        <div class="muted" style="margin:4px 0 10px">Movimento financeiro: uma linha por borderô com cada taxa somada no rodapé. Empresa vazia = Negocial + NF.</div>
+        <div class="muted" style="margin:4px 0 10px">Movimento financeiro: uma linha por borderô com cada taxa somada no rodapé. Empresa vazia = Negocial + NF. A situação e a cobrança escolhem quais sacados aparecem (só entram borderôs com algum título nesse filtro).</div>
+        <style>#relfin tr.rfsac td{font-size:12px;color:#c9c9d1;border-bottom:1px dashed rgba(255,255,255,.06);padding:5px 10px}#relfin tr.rfsac td.ind{padding-left:28px}#relfin tr.rfbor td{border-top:1px solid rgba(255,255,255,.14)}</style>
         <div class="opbar">
           <select id="rfEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="rfQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:200px;flex:1" onkeydown="if(event.key==='Enter')rfBuscar()">
+          <select id="rfSit" title="situação do título (sacados)"><option value="ativos" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option><option value="C">Cancelados</option><option value="todos">Todas as situações</option></select>
+          <select id="rfCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
+          <label class="perlbl" title="lista os sacados (títulos) de cada borderô"><input type="checkbox" id="rfSac" checked onchange="rfBuscar()"> Mostrar sacados</label>
           <select id="rfPor" title="base do período"><option value="mov">Período: movimentação</option><option value="emissao">Período: emissão</option></select>
           <span class="perlbl"><input type="date" id="rfDe"> a <input type="date" id="rfAte"></span>
           <button class="mini" onclick="rfBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('rfDe').value='';document.getElementById('rfAte').value='';document.getElementById('rfQ').value='';rfBuscar()">Limpar</button>
           <button class="mini on" id="rfPdfBtn" onclick="rfPDF()" disabled>Gerar PDF</button>
         </div>
-        <div class="tot"><div>Borderôs: <b id="rfQtd">—</b></div><div>Bruto: <b id="rfTB">—</b></div><div>Deságio: <b id="rfTD">—</b></div><div>Ad valorem: <b id="rfTA">—</b></div><div>IOF+Adic: <b id="rfTI">—</b></div><div>Recompra: <b id="rfTRC">—</b></div><div>Receita: <b id="rfTR">—</b></div></div>
+        <div class="tot"><div>Borderôs: <b id="rfQtd">—</b></div><div>Bruto: <b id="rfTB">—</b></div><div>Deságio: <b id="rfTD">—</b></div><div>Ad valorem: <b id="rfTA">—</b></div><div>IOF+Adic: <b id="rfTI">—</b></div><div>Recompra: <b id="rfTRC">—</b></div><div>Receita: <b id="rfTR">—</b></div><div id="rfTFbox">Títulos no filtro: <b id="rfTF">—</b></div></div>
         <div class="wrapsc" style="overflow:auto"><table style="min-width:1200px"><thead><tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th class="num">Tít.</th><th class="num">Bruto</th><th class="num">Deságio</th><th class="num">Ad val.</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Despesa</th><th class="num">Recompra</th><th class="num">Juros rec.</th><th class="num">Pendência</th><th class="num">Líquido</th></tr></thead><tbody id="rfRows"><tr><td colspan="15" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
@@ -3138,12 +3142,18 @@ function rxPDF(){if(!RX.rows.length)return;
 
 // ----- Financeiro / Cedente -----
 var RF={rows:[],resumo:null};
-function openRelFin(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfin').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});rfBuscar();}
+function openRelFin(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfin').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+  if(SIT_COB){rfFillCob();rfBuscar();}else loadSitCob(function(){rfFillCob();rfBuscar();});}
+function rfFillCob(){var sel=document.getElementById('rfCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
+function rfSitTxt(){var a=document.getElementById('rfSit'),b=document.getElementById('rfCob');return a.options[a.selectedIndex].textContent+' · '+(b.value?b.options[b.selectedIndex].textContent:'Cobrança: todas');}
 function rfData(b){return document.getElementById('rfPor').value==='emissao'?b.dt_digitacao:b.dt_movimentacao;}
 function rfBuscar(){
   var p=new URLSearchParams();var emp=document.getElementById('rfEmp').value;if(emp)p.set('empresa',emp);
   var q=document.getElementById('rfQ').value.trim();if(q)p.set('q',q);
   var por=document.getElementById('rfPor').value;if(por==='emissao')p.set('por','emissao');
+  p.set('situacao',document.getElementById('rfSit').value);
+  var cob=document.getElementById('rfCob').value;if(cob)p.set('sitcob',cob);
+  if(document.getElementById('rfSac').checked)p.set('sacados','1');
   var de=document.getElementById('rfDe').value;if(de)p.set('de',de);var ate=document.getElementById('rfAte').value;if(ate)p.set('ate',ate);
   var tb=document.getElementById('rfRows');tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
@@ -3152,20 +3162,26 @@ function rfBuscar(){
     document.getElementById('rfTB').textContent='R$ '+fmtM(r.bruto);document.getElementById('rfTD').textContent='R$ '+fmtM(r.desagio);
     document.getElementById('rfTA').textContent='R$ '+fmtM(r.advalorem);document.getElementById('rfTI').textContent='R$ '+fmtM((r.iof_base||0)+(r.iof_adic||0));
     document.getElementById('rfTRC').textContent='R$ '+fmtM(r.recompra);document.getElementById('rfTR').textContent='R$ '+fmtM(r.receita);
+    document.getElementById('rfTF').textContent=(r.qtd_filtro||0).toLocaleString('pt-BR')+' · R$ '+fmtM(r.valor_filtro)+(r.titulos_truncado?' (lista cortada em 20.000)':'');
     document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
-    if(!RF.rows.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô no período.</td></tr>';return;}
-    tb.innerHTML=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>';}).join('');
+    if(!RF.rows.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
+    tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
+// sub-linhas com os sacados (títulos) do borderô, no filtro de situação/cobrança
+function rfSacRows(b,pdf){if(!b.titulos||!b.titulos.length)return '';
+  return b.titulos.map(function(t){
+    if(pdf)return '<tr style="font-size:8px;color:#444"><td></td><td></td><td></td><td colspan="4" style="padding-left:12px">'+esc(relTrunc(t.sacado||'—',40))+'</td><td colspan="2">Doc. '+esc(t.numero_doc||'—')+'</td><td>Venc. '+fmtD(t.dt_vencimento)+'</td><td style="text-align:right">'+relMoedaP(t.valor_titulo)+'</td><td colspan="2">'+esc(t.situacao_label||'')+'</td><td colspan="2">'+esc(t.situacao_cobranca||'—')+'</td></tr>';
+    return '<tr class="rfsac"><td></td><td></td><td></td><td class="ind" colspan="3" title="'+esc(t.sacado||'')+'">↳ '+esc(relTrunc(t.sacado||'—',40))+'</td><td colspan="2">Doc. '+esc(t.numero_doc||'—')+'</td><td colspan="2">Venc. '+fmtD(t.dt_vencimento)+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td colspan="2">'+esc(t.situacao_label||'')+'</td><td colspan="2">'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');}
 function rfPDF(){if(!RF.rows.length)return;
   var de=document.getElementById('rfDe').value,ate=document.getElementById('rfAte').value;
   var baseTxt=document.getElementById('rfPor').value==='emissao'?'emissão':'mov.';
   var periodo=(de||ate)?(baseTxt+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>';}).join('');
+  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('');
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
   relPDF({titulo:'Financeiro / Cedente',landscape:true,
-    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>'+RF.rows.length+'</b> borderô(s) · receita (deságio+ad valorem+despesa) '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · receita (deságio+ad valorem+despesa) '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
     headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad val.</th><th style="text-align:right">IOF</th><th style="text-align:right">IOF adic.</th><th style="text-align:right">Despesa</th><th style="text-align:right">Recompra</th><th style="text-align:right">Juros rec.</th><th style="text-align:right">Pendência</th><th style="text-align:right">Líquido</th></tr>',
     rowsHtml:rows,
     footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td>'+R(r.bruto)+R(r.desagio)+R(r.advalorem)+R(r.iof_base)+R(r.iof_adic)+R(r.despesa)+R(r.recompra)+R(r.recompra_juros)+R(r.pendencias)+R(r.liquido)+'</tr></tfoot>'});
