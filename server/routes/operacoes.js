@@ -1597,10 +1597,16 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
     if (q) where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     // filtros dos títulos (sacados): situação (ativos/N/P/B/C/todos) e cobrança (sitcob).
     // Com filtro, só entram borderôs que têm ao menos um título que atende; os sacados listados seguem o mesmo filtro.
-    const tw = []; const sit = req.query.situacao || 'todos';
-    if (sit === 'ativos') tw.push(`t.situacao in ('N','P')`);
-    else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); tw.push(`t.situacao = $${p.length}`); }
-    if (/^\d+$/.test(String(req.query.sitcob || ''))) { p.push(Number(req.query.sitcob)); tw.push(`t.situacao_cobranca_id = $${p.length}`); }
+    // monta o filtro dos títulos numa lista de parâmetros (a principal e a da lista de sacados têm numeração própria)
+    const sit = req.query.situacao || 'todos';
+    const filtroTit = (prm) => {
+      const w = [];
+      if (sit === 'ativos') w.push(`t.situacao in ('N','P')`);
+      else if (['N', 'P', 'B', 'C'].includes(sit)) { prm.push(sit); w.push(`t.situacao = $${prm.length}`); }
+      if (/^\d+$/.test(String(req.query.sitcob || ''))) { prm.push(Number(req.query.sitcob)); w.push(`t.situacao_cobranca_id = $${prm.length}`); }
+      return w;
+    };
+    const tw = filtroTit(p);
     const twSql = tw.length ? ' and ' + tw.join(' and ') : '';
     if (tw.length) where.push(`exists (select 1 from titulo t where t.bordero_id = b.id${twSql})`);
     const rows = (await query(
@@ -1615,6 +1621,9 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
               coalesce(b.valor_despesa,0) as despesa,
               coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
               coalesce(b.valor_pendencias,0) as pendencias,
+              -- pendências de DÍVIDA abatidas no borderô (juros de prorrogação e dívidas lançadas); adiantamento não entra
+              (select coalesce(sum(pd.valor),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
+                  and pd.tipo='D') as pend_juros,
               coalesce(b.valor_liquido,0) as liquido,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos,
               (select count(*) from titulo t where t.bordero_id=b.id${twSql}) as qtd_filtro,
@@ -1622,18 +1631,27 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
          from bordero b join empresa e on e.id=b.empresa_id left join pessoa c on c.id=b.cedente_id
         where ${where.join(' and ')}
         order by ${dcol} desc nulls last, b.id desc limit 3000`, p)).rows
-      .map(r => { const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0; return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT }; });
+      .map(r => {
+        const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0;
+        // receita do borderô: deságio + ad valorem + despesa + juros de recompra + pendências de dívida;
+        // na NF (empresa 2) o IOF e o IOF adicional também ficam como receita (não é recolhido)
+        const receita = (Number(r.desagio) || 0) + (Number(r.advalorem) || 0) + (Number(r.despesa) || 0)
+          + (Number(r.recompra_juros) || 0) + (Number(r.pend_juros) || 0) + (Number(r.empresa_id) === 2 ? iofT : 0);
+        return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT, pend_juros: Number(r.pend_juros) || 0, receita: Math.round(receita * 100) / 100 };
+      });
     // sacados (títulos) de cada borderô, com o mesmo filtro de situação/cobrança
     let titTrunc = false;
     if (req.query.sacados === '1' && rows.length) {
-      const tp = p.slice(); tp.push(rows.map(r => r.id));
+      // só os parâmetros que esta consulta usa (filtro dos títulos + ids); sobras como data/empresa davam erro
+      const tp = []; const tw2 = filtroTit(tp); const tw2Sql = tw2.length ? ' and ' + tw2.join(' and ') : '';
+      tp.push(rows.map(r => r.id));
       const tits = (await query(
         `select t.bordero_id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.situacao,
                 s.nome as sacado, sc.nome as situacao_cobranca
            from titulo t
            left join pessoa s on s.id = t.sacado_id
            left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
-          where t.bordero_id = any($${tp.length})${twSql}
+          where t.bordero_id = any($${tp.length}::bigint[])${tw2Sql}
           order by t.bordero_id, s.nome, t.dt_vencimento, t.id limit 20000`, tp)).rows;
       titTrunc = tits.length >= 20000;
       const porB = {};
@@ -1645,11 +1663,11 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
       a.iof_base += Number(r.iof_base) || 0; a.iof_adic += Number(r.iof_adic) || 0; a.iof_total += Number(r.iof_total) || 0;
       a.despesa += Number(r.despesa) || 0; a.recompra += Number(r.recompra) || 0; a.recompra_juros += Number(r.recompra_juros) || 0;
       a.pendencias += Number(r.pendencias) || 0; a.liquido += Number(r.liquido) || 0; a.qtd += Number(r.qtd_titulos) || 0;
-      a.qtd_filtro += Number(r.qtd_filtro) || 0; a.valor_filtro += Number(r.valor_filtro) || 0;
+      a.qtd_filtro += Number(r.qtd_filtro) || 0; a.valor_filtro += Number(r.valor_filtro) || 0; a.receita += r.receita; a.pend_juros += r.pend_juros;
       return a;
-    }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0, qtd_filtro: 0, valor_filtro: 0 });
-    const receita = t.desagio + t.advalorem + t.despesa;
-    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
+    }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0, qtd_filtro: 0, valor_filtro: 0, receita: 0, pend_juros: 0 });
+    const receita = Math.round(t.receita * 100) / 100;
+    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -1884,8 +1902,8 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     if (diff > 0.005) {
       const motivo = `Prorrogação do título ${t.numero || id} (venc. ${String(t.venc_atual).slice(0,10)} → ${String(novo).slice(0,10)}, ${dias} dias, taxa ${juros}%)`;
       const pr = (await query(
-        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, motivo, valor, criado_por)
-         values ($1,$2,$3,$4,$5,'C',$6,$7,$8) returning id`,
+        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por)
+         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8) returning id`,
         [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, diff, req.user.id])).rows[0];
       pendencia = { id: pr.id, valor: diff };
     }
@@ -2206,16 +2224,19 @@ router.post('/pendencias', exigeLogin, async (req, res) => {
   try {
     const empresa_id = Number(req.body.empresa_id);
     const cedente_id = Number(req.body.cedente_id);
-    const sentido = (req.body.sentido === 'F') ? 'F' : 'C';
-    const motivo = String(req.body.motivo || '').trim();
+    // tipo: 'D' dívida (vira receita) | 'A' adiantamento (não é receita); os dois = cedente deve
+    const tipo = (req.body.tipo === 'A' || req.body.tipo === 'D') ? req.body.tipo : null;
+    const sentido = tipo ? 'C' : ((req.body.sentido === 'F') ? 'F' : 'C');
+    const motivo = String(req.body.motivo || '').trim() || (tipo === 'A' ? 'Adiantamento' : tipo === 'D' ? 'Dívida' : sentido === 'F' ? 'Factoring deve ao cedente' : '');
     const valor = Number(req.body.valor) || 0;
     if (![1, 2].includes(empresa_id)) return res.status(400).json({ error: 'Escolha a empresa (Negocial ou NF)' });
     if (!cedente_id) return res.status(400).json({ error: 'Escolha o cedente' });
     if (!motivo) return res.status(400).json({ error: 'Informe o motivo' });
+    if (!(valor > 0)) return res.status(400).json({ error: 'Informe o valor' });
     const r = (await query(
-      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, motivo, valor, criado_por)
-       values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, motivo, valor, req.user.id])).rows[0];
+      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, tipo, motivo, valor, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, tipo, motivo, valor, req.user.id])).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

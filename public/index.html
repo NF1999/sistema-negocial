@@ -1070,7 +1070,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="document.getElementById('rfDe').value='';document.getElementById('rfAte').value='';document.getElementById('rfQ').value='';rfBuscar()">Limpar</button>
           <button class="mini on" id="rfPdfBtn" onclick="rfPDF()" disabled>Gerar PDF</button>
         </div>
-        <div class="tot"><div>Borderôs: <b id="rfQtd">—</b></div><div>Bruto: <b id="rfTB">—</b></div><div>Deságio: <b id="rfTD">—</b></div><div>Ad valorem: <b id="rfTA">—</b></div><div>IOF+Adic: <b id="rfTI">—</b></div><div>Recompra: <b id="rfTRC">—</b></div><div>Receita: <b id="rfTR">—</b></div><div id="rfTFbox">Títulos no filtro: <b id="rfTF">—</b></div></div>
         <div class="wrapsc" style="overflow:auto"><table style="min-width:1200px"><thead><tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th class="num">Tít.</th><th class="num">Bruto</th><th class="num">Deságio</th><th class="num">Ad val.</th><th class="num">IOF</th><th class="num">IOF adic.</th><th class="num">Despesa</th><th class="num">Recompra</th><th class="num">Juros rec.</th><th class="num">Pendência</th><th class="num">Líquido</th></tr></thead><tbody id="rfRows"><tr><td colspan="15" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
@@ -2018,8 +2017,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody">
     <div class="field"><label>Empresa</label><select id="pmEmp"><option value="1">Negocial</option><option value="2">NF</option></select></div>
     <div class="field" style="position:relative"><label>Cedente</label><input id="pmCedInput" placeholder="nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="pmCedList"></div></div>
-    <div class="field"><label>Sentido</label><select id="pmSentido"><option value="C">Cedente deve à factoring</option><option value="F">Factoring deve ao cedente</option></select></div>
-    <div class="field"><label>Motivo</label><input id="pmMotivo" placeholder="descreva a pendência…"></div>
+    <div class="field"><label>Tipo</label><div class="seg" id="pmTipo" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="mini on" data-tipo="D" onclick="pmTipoSet('D')" title="O cliente deve (juros, tarifa, diferença…). Entra na receita.">Dívida</button>
+      <button type="button" class="mini" data-tipo="A" onclick="pmTipoSet('A')" title="Dinheiro adiantado ao cliente. Não entra na receita.">Adiantamento</button>
+      <button type="button" class="mini" data-tipo="F" onclick="pmTipoSet('F')" title="A factoring precisa devolver dinheiro ao cliente. Não entra na receita.">Factoring deve ao cedente</button>
+    </div><div class="muted" id="pmTipoInfo" style="font-size:12px;margin-top:6px">Entra na receita do relatório Financeiro / Cedente.</div></div>
+    <div class="field"><label>Motivo (opcional)</label><textarea id="pmMotivo" rows="3" placeholder="se quiser, escreva o motivo do lançamento…" style="width:100%;resize:vertical;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px"></textarea></div>
     <div class="field"><label>Valor (R$)</label><input id="pmValor" type="text" class="money" placeholder="0,00"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="pendSalvar()">Registrar</button></div>
   </div>
@@ -2854,7 +2857,7 @@ function pendBuscar(){
     document.getElementById('pnTotC').textContent='R$ '+fmtM((d.totais||{}).cedente_deve||0);
     document.getElementById('pnTotF').textContent='R$ '+fmtM((d.totais||{}).factoring_deve||0);
     arr.forEach(function(p){var tr=document.createElement('tr');
-      var senL=p.sentido==='F'?'Factoring deve':'Cedente deve';
+      var senL=p.sentido==='F'?'Factoring deve':(p.tipo==='A'?'Adiantamento':(p.tipo==='D'?'Dívida':'Cedente deve'));
       var acao=p.status==='A'
         ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'
         : '<button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante de baixa">⧉ Comprovante</button> <button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
@@ -3163,12 +3166,7 @@ function rfBuscar(){
   var de=document.getElementById('rfDe').value;if(de)p.set('de',de);var ate=document.getElementById('rfAte').value;if(ate)p.set('ate',ate);
   var tb=document.getElementById('rfRows');tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
-    if(d.error){toast('Erro: '+d.error);return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;
-    document.getElementById('rfQtd').textContent=(r.qtd||0).toLocaleString('pt-BR')+(r.truncado?' (3000)':'');
-    document.getElementById('rfTB').textContent='R$ '+fmtM(r.bruto);document.getElementById('rfTD').textContent='R$ '+fmtM(r.desagio);
-    document.getElementById('rfTA').textContent='R$ '+fmtM(r.advalorem);document.getElementById('rfTI').textContent='R$ '+fmtM((r.iof_base||0)+(r.iof_adic||0));
-    document.getElementById('rfTRC').textContent='R$ '+fmtM(r.recompra);document.getElementById('rfTR').textContent='R$ '+fmtM(r.receita);
-    document.getElementById('rfTF').textContent=(r.qtd_filtro||0).toLocaleString('pt-BR')+' · R$ '+fmtM(r.valor_filtro)+(r.titulos_truncado?' (lista cortada em 20.000)':'');
+    if(d.error){toast('Erro: '+d.error);tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Não foi possível buscar. Tente de novo.</td></tr>';return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;if(r.truncado||r.titulos_truncado)toast('Muitos resultados: a lista foi cortada. Use um período menor.');
     document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
     if(!RF.rows.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
     tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('');
@@ -3187,7 +3185,7 @@ function rfPDF(){if(!RF.rows.length)return;
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
   relPDF({titulo:'Financeiro / Cedente',landscape:true,
-    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · receita (deságio+ad valorem+despesa) '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · <b>Receita:</b> '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
     headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad val.</th><th style="text-align:right">IOF</th><th style="text-align:right">IOF adic.</th><th style="text-align:right">Despesa</th><th style="text-align:right">Recompra</th><th style="text-align:right">Juros rec.</th><th style="text-align:right">Pendência</th><th style="text-align:right">Líquido</th></tr>',
     rowsHtml:rows,
     footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td>'+R(r.bruto)+R(r.desagio)+R(r.advalorem)+R(r.iof_base)+R(r.iof_adic)+R(r.despesa)+R(r.recompra)+R(r.recompra_juros)+R(r.pendencias)+R(r.liquido)+'</tr></tfoot>'});
@@ -3809,8 +3807,11 @@ var pmCedId=null;
 function pendNovaAbrir(){pmCedId=null;
   document.getElementById('pmEmp').value=currentEmp;
   document.getElementById('pmCedInput').value='';document.getElementById('pmCedList').innerHTML='';document.getElementById('pmCedList').classList.remove('open');
-  document.getElementById('pmSentido').value='C';document.getElementById('pmMotivo').value='';document.getElementById('pmValor').value='';
+  pmTipoSet('D');document.getElementById('pmMotivo').value='';document.getElementById('pmValor').value='';
   openModal('pendModal');}
+var pmTipo='D';
+function pmTipoSet(t){pmTipo=t;document.querySelectorAll('#pmTipo button').forEach(function(b){b.classList.toggle('on',b.dataset.tipo===t);});
+  document.getElementById('pmTipoInfo').textContent=t==='D'?'Entra na receita do relatório Financeiro / Cedente.':(t==='A'?'Não entra na receita (é dinheiro adiantado ao cliente).':'Pendência nossa: valor a devolver ao cliente. Não entra na receita.');}
 (function(){var tm=null,inp=document.getElementById('pmCedInput');if(!inp)return;
   inp.addEventListener('input',function(){pmCedId=null;clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('pmCedList');
     if(q.length<2){list.classList.remove('open');return;}
@@ -3821,9 +3822,9 @@ function pendNovaAbrir(){pmCedId=null;
 })();
 function pendSalvar(){
   if(!pmCedId){toast('Escolha o cedente na lista');return;}
-  var motivo=document.getElementById('pmMotivo').value.trim();if(!motivo){toast('Informe o motivo');return;}
-  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,
-    sentido:document.getElementById('pmSentido').value,motivo:motivo,valor:Number(document.getElementById('pmValor').value)||0};
+  var motivo=document.getElementById('pmMotivo').value.trim();
+  var valor=Number(document.getElementById('pmValor').value)||0;if(!(valor>0)){toast('Informe o valor');return;}
+  var body={empresa_id:Number(document.getElementById('pmEmp').value),cedente_id:pmCedId,motivo:motivo,valor:valor};if(pmTipo==='F')body.sentido='F';else body.tipo=pmTipo;
   apiPatch('/api/operacoes/pendencias',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pendência registrada');pendBuscar();});}
 function prorScreenBuscar(){
