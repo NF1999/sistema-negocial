@@ -3187,7 +3187,7 @@ function rfPDF(){if(!RF.rows.length)return;
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
   relPDF({titulo:'Financeiro / Cedente',landscape:true,
-    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · receita (deságio+ad valorem+despesa) '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · <b>Receita:</b> '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
     headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad val.</th><th style="text-align:right">IOF</th><th style="text-align:right">IOF adic.</th><th style="text-align:right">Despesa</th><th style="text-align:right">Recompra</th><th style="text-align:right">Juros rec.</th><th style="text-align:right">Pendência</th><th style="text-align:right">Líquido</th></tr>',
     rowsHtml:rows,
     footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td>'+R(r.bruto)+R(r.desagio)+R(r.advalorem)+R(r.iof_base)+R(r.iof_adic)+R(r.despesa)+R(r.recompra)+R(r.recompra_juros)+R(r.pendencias)+R(r.liquido)+'</tr></tfoot>'});

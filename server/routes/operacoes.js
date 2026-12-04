@@ -1615,6 +1615,9 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
               coalesce(b.valor_despesa,0) as despesa,
               coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
               coalesce(b.valor_pendencias,0) as pendencias,
+              -- juros das pendências abatidas no borderô (prorrogação ou motivo com "juros"), cedente devendo
+              (select coalesce(sum(pd.valor),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
+                  and (pd.motivo ilike 'Prorroga%' or pd.motivo ilike '%juros%')) as pend_juros,
               coalesce(b.valor_liquido,0) as liquido,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos,
               (select count(*) from titulo t where t.bordero_id=b.id${twSql}) as qtd_filtro,
@@ -1622,7 +1625,14 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
          from bordero b join empresa e on e.id=b.empresa_id left join pessoa c on c.id=b.cedente_id
         where ${where.join(' and ')}
         order by ${dcol} desc nulls last, b.id desc limit 3000`, p)).rows
-      .map(r => { const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0; return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT }; });
+      .map(r => {
+        const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0;
+        // receita do borderô: deságio + ad valorem + despesa + juros de recompra + juros de pendências;
+        // na NF (empresa 2) o IOF e o IOF adicional também ficam como receita (não é recolhido)
+        const receita = (Number(r.desagio) || 0) + (Number(r.advalorem) || 0) + (Number(r.despesa) || 0)
+          + (Number(r.recompra_juros) || 0) + (Number(r.pend_juros) || 0) + (Number(r.empresa_id) === 2 ? iofT : 0);
+        return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT, pend_juros: Number(r.pend_juros) || 0, receita: Math.round(receita * 100) / 100 };
+      });
     // sacados (títulos) de cada borderô, com o mesmo filtro de situação/cobrança
     let titTrunc = false;
     if (req.query.sacados === '1' && rows.length) {
@@ -1645,11 +1655,11 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
       a.iof_base += Number(r.iof_base) || 0; a.iof_adic += Number(r.iof_adic) || 0; a.iof_total += Number(r.iof_total) || 0;
       a.despesa += Number(r.despesa) || 0; a.recompra += Number(r.recompra) || 0; a.recompra_juros += Number(r.recompra_juros) || 0;
       a.pendencias += Number(r.pendencias) || 0; a.liquido += Number(r.liquido) || 0; a.qtd += Number(r.qtd_titulos) || 0;
-      a.qtd_filtro += Number(r.qtd_filtro) || 0; a.valor_filtro += Number(r.valor_filtro) || 0;
+      a.qtd_filtro += Number(r.qtd_filtro) || 0; a.valor_filtro += Number(r.valor_filtro) || 0; a.receita += r.receita; a.pend_juros += r.pend_juros;
       return a;
-    }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0, qtd_filtro: 0, valor_filtro: 0 });
-    const receita = t.desagio + t.advalorem + t.despesa;
-    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
+    }, { bruto: 0, desagio: 0, advalorem: 0, iof_base: 0, iof_adic: 0, iof_total: 0, despesa: 0, recompra: 0, recompra_juros: 0, pendencias: 0, liquido: 0, qtd: 0, qtd_filtro: 0, valor_filtro: 0, receita: 0, pend_juros: 0 });
+    const receita = Math.round(t.receita * 100) / 100;
+    res.json({ borderos: rows, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
