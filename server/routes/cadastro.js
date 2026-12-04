@@ -3,6 +3,7 @@ const express = require('express');
 const { consultaCnpj } = require('../receita');
 const { normalizaPessoa, maiusc } = require('../formato');
 const { query, pool } = require('../db');
+const { condBusca } = require('../busca');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
@@ -30,12 +31,7 @@ router.get('/pessoas', async (req, res) => {
     if (tipo === 'cedente') where.push('p.eh_cedente');
     else if (tipo === 'sacado') where.push('p.eh_sacado');
     if (q) {
-      const like = '%' + q + '%';
-      const digits = q.replace(/\D/g, '');
-      p.push(like); const i1 = p.length;
-      let c = `p.nome ilike $${i1}`;
-      if (digits) { p.push('%' + digits + '%'); c += ` or regexp_replace(coalesce(p.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
-      where.push('(' + c + ')');
+      where.push(condBusca(q, p, { nomes: ['p.nome', 'p.nome_fantasia'], docs: ['p.cpf_cnpj'] }));
     }
     if (ativos) where.push(ATIVO_CTE);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';

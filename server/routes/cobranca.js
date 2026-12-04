@@ -3,6 +3,7 @@
 // agrupados por sacado, com contatos; dispara e-mail/WhatsApp (link) e registra log de envios.
 const express = require('express');
 const { query, pool } = require('../db');
+const { condBusca } = require('../busca');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const bb = require('../boleto_bradesco');
 const { OCORRENCIAS, criarInstrucao } = require('../instrucoes');
@@ -78,9 +79,7 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
     if (req.query.dispensados === '1') cond.push(`coalesce(t.boleto_dispensado,false) = true`);
     else cond.push(`coalesce(t.boleto_dispensado,false) = false`);
     if (req.query.q) {
-      const like = '%' + String(req.query.q).trim() + '%';
-      params.push(like);
-      cond.push(`(s.nome ilike $${params.length} or ced.nome ilike $${params.length} or t.numero_doc ilike $${params.length} or b.numero::text ilike $${params.length})`);
+      cond.push(condBusca(req.query.q, params, { nomes: ['s.nome', 'ced.nome'], docs: ['s.cpf_cnpj', 'ced.cpf_cnpj'], extras: ['t.numero_doc', 'b.numero::text'] }));
     }
     const rows = (await query(
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento,
@@ -624,9 +623,7 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
     if (req.query.sitcob) add(`t.situacao_cobranca_id = $$`, Number(req.query.sitcob));
     if (req.query.atraso) add(`(current_date - t.dt_vencimento) >= $$`, Number(req.query.atraso));
     if (req.query.q) {
-      const like = '%' + String(req.query.q).trim() + '%';
-      params.push(like);
-      cond.push(`(s.nome ilike $${params.length} or ced.nome ilike $${params.length} or t.numero_doc ilike $${params.length})`);
+      cond.push(condBusca(req.query.q, params, { nomes: ['s.nome', 'ced.nome'], docs: ['s.cpf_cnpj', 'ced.cpf_cnpj'], extras: ['t.numero_doc'] }));
     }
 
     const rows = (await query(
@@ -753,10 +750,7 @@ router.get('/instrucoes/titulos', exigeLogin, async (req, res) => {
     const params = [];
     const cond = [`t.nosso_numero is not null`, `t.nosso_numero<>''`, `coalesce(t.cobranca_remessa,false)=true`];
     if (q) {
-      const like = '%' + q + '%'; const dig = q.replace(/\D/g, '');
-      params.push(like); let c = `(s.nome ilike $${params.length} or t.numero_doc ilike $${params.length} or t.nosso_numero ilike $${params.length}`;
-      if (dig) { params.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
-      c += ')'; cond.push(c);
+      cond.push(condBusca(q, params, { nomes: ['s.nome'], docs: ['s.cpf_cnpj'], extras: ['t.numero_doc', 't.nosso_numero'] }));
     }
     const rows = (await query(
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,

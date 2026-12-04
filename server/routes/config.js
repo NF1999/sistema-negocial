@@ -2,6 +2,7 @@
 // UTILITÁRIOS — configurações do sistema. Começa com Parâmetros da empresa (Negocial e NF).
 const express = require('express');
 const { query } = require('../db');
+const { condBusca } = require('../busca');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
@@ -341,8 +342,7 @@ router.get('/avalistas', exigeLogin, async (req, res) => {
     const q = String(req.query.q || '').trim();
     const args = [];
     let filtro = '';
-    if (q) { args.push('%' + q + '%'); const dq = q.replace(/\D/g, '');
-      filtro = ` and (p.nome ilike $1 or c.nome ilike $1` + (dq.length >= 3 ? ` or regexp_replace(coalesce(p.cpf_cnpj,''),'\\D','','g') like '%${dq}%'` : '') + `)`; }
+    if (q) filtro = ' and ' + condBusca(q, args, { nomes: ['p.nome', 'c.nome'], docs: ['p.cpf_cnpj'] });
     const rows = (await query(
       `select coalesce(nullif(f.tipo_fiador,''), nullif(f.tipo_responsavel,'')) as tipo,
               f.qtd_cota, f.valor_cota,
