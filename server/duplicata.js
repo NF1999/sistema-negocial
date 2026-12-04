@@ -50,7 +50,7 @@ function dadosDestinatario(linhas) {
     d.cep = m[1] + m[2] + m[3];
     const antes = l.slice(0, m.index).trim();
     // "LOGRADOURO, Nº" + bairro (o pdf-parse cola o bairro logo depois do número)
-    const sp = antes.match(/^(.*?,\s*(?:S\/N|SN|\d+))\s*(?:-\s*)?([A-Za-zÀ-ú].*)?$/i);
+    const sp = antes.match(/^(.*?,\s*(?:S\/N|SN|\d+(?:\s[A-Za-zÀ-ú](?=\s))?))\s*(?:-\s*)?([A-Za-zÀ-ú].*)?$/i);
     const prev = iCep > 0 ? sem(linhas[iCep - 1]) : '';
     const prevEhEnd = prev && !/NOME|RAZ[ÃA]O|ENDERE|BAIRRO|MUNIC|CNPJ|CPF/i.test(prev) && !DOC_OCR_RE.test(prev);
     if (sp) { d.logradouro = sp[1].trim(); if (sp[2]) d.bairro = sp[2].trim(); }
@@ -61,7 +61,8 @@ function dadosDestinatario(linhas) {
       const c = sem(linhas[k]); if (/MUNIC|FONE|INSCRI/i.test(c)) continue;
       const cm = c.match(new RegExp('^(.+?)\\s*(\\(?\\d{2}\\)?\\s?\\d{4,5}\\s?-?\\s?\\d{4})?\\s*(' + UFS + ')\\s*([\\d.\\/-]*|ISENTO)\\s*$', 'i'));
       if (!cm) continue;
-      d.cidade = cm[1].trim(); d.uf = cm[3].toUpperCase();
+      d.cidade = cm[1].replace(/\(?\d{2}\)?\s?\d{4,5}\s?-?\s?\d{4}/g, ' ').replace(/\s+/g, ' ').trim(); d.uf = cm[3].toUpperCase();
+      if (!cm[2]) { const t1 = cm[1].match(/\(?\d{2}\)?\s?\d{4,5}\s?-?\s?\d{4}/); if (t1) cm[2] = t1[0]; } // 2 telefones: fica o 1º
       if (cm[2]) { const t = onlyDigits(cm[2]); if (t.length >= 10) d.telefone = t; }
       if (cm[4] && onlyDigits(cm[4]).length >= 5) d.ie = onlyDigits(cm[4]); else if (/ISENTO/i.test(cm[4] || '')) d.ie = 'ISENTO';
       break;
@@ -71,11 +72,38 @@ function dadosDestinatario(linhas) {
   ['logradouro', 'bairro', 'cidade'].forEach(k => { if (d[k]) d[k] = d[k].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
   return d;
 }
+// CNPJ/CPF com um dígito a mais (o OCR às vezes lê "21." como "271."): tenta tirar um dígito e fica
+// com o único resultado de dígito verificador válido
+const DOC_OCR_LARGO_RE = /(\d{2,3}\s?[.,]\s?\d{3}\s?[.,]\s?\d{3,4}\s?\/\s?\d{4,5}\s?-\s?\d{2})/;
+function consertaDoc(txt) {
+  const d = onlyDigits(txt);
+  if (docValido(d)) return d;
+  if (d.length === 15) {
+    const ok = new Set();
+    for (let i = 0; i < 15; i++) { const c = d.slice(0, i) + d.slice(i + 1); if (docValido(c)) ok.add(c); }
+    if (ok.size === 1) return [...ok][0];
+  }
+  return null;
+}
+// chave de acesso (44 dígitos): o OCR pode pôr espaço em qualquer lugar; vale a que tem modelo 55 e
+// dígito verificador certo
+function chaveValida(k) {
+  if (!/^\d{44}$/.test(k)) return false;
+  let s = 0, w = 2; for (let i = 42; i >= 0; i--) { s += +k[i] * w; w = w === 9 ? 2 : w + 1; }
+  const r = s % 11; const dv = r < 2 ? 0 : 11 - r; return dv === +k[43];
+}
+function achaChave(t) {
+  const runs = (t.match(/\d[\d .]{40,80}\d/g) || []).map(onlyDigits).filter(d => d.length >= 44);
+  let fraca = null;
+  for (const d of runs) for (let i = 0; i + 44 <= d.length; i++) {
+    const k = d.slice(i, i + 44); if (k.slice(20, 22) !== '55') continue;
+    if (chaveValida(k)) return k; if (!fraca && d.length === 44) fraca = k;
+  }
+  return fraca;
+}
 function parseDanfe(t) {
   if (!/DANFE/i.test(t) && !/NOTA FISCAL ELETR/i.test(t)) return null;
-  const km = t.match(/(?:\d{4}[ .]?){10}\d{4}/g) || [];
-  const chave = km.map(onlyDigits).find(d => d.length === 44 && /^\d{2}\d{4}\d{14}55/.test(d)) ||
-                km.map(onlyDigits).find(d => d.length === 44);
+  const chave = achaChave(t);
   if (!chave) return null;
   const out = { formato: 'danfe', cedente_doc: chave.slice(6, 20), sacado_doc: null, sacado_nome: '', titulos: [] };
   const nNF = String(parseInt(chave.slice(25, 34), 10) || '');
@@ -87,8 +115,12 @@ function parseDanfe(t) {
     const bloco = t.slice(di, fim > 0 ? di + fim : di + 1500);
     const linhas = bloco.split('\n').map(l => l.trim()).filter(Boolean);
     for (let i = 0; i < linhas.length; i++) {
-      const m = linhas[i].match(DOC_RE) || linhas[i].match(DOC_OCR_RE); if (!m) continue;
-      const doc = onlyDigits(m[1]); if (doc === out.cedente_doc || !docValido(doc)) continue;
+      let m = null, doc = null;
+      for (const re of [DOC_OCR_LARGO_RE, DOC_RE, DOC_OCR_RE]) {
+        const mm = linhas[i].match(re); if (!mm) continue;
+        const dd = consertaDoc(mm[1]); if (dd && dd !== out.cedente_doc) { m = mm; doc = dd; break; }
+      }
+      if (!m) continue;
       out.sacado_doc = doc;
       let nome = linhas[i].slice(0, m.index).trim();
       nome = nome.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
