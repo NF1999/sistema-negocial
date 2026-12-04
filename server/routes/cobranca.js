@@ -551,7 +551,7 @@ router.post('/boletos/cep-lote/processar', exigeLogin, async (req, res) => {
       if (e && e.rateLimited) { rate = true; break; }
       if (e && e.cep && e.cep.length === 8) {
         await query(`update pessoa set cep=$1, cidade=coalesce(nullif($2,''),cidade), uf=coalesce(nullif($3,''),uf) where id=$4`,
-          [e.cep, e.cidade, e.uf, s.id]);
+          [e.cep, String(e.cidade || '').toLocaleUpperCase('pt-BR'), String(e.uf || '').toUpperCase(), s.id]);
         atualizados++;
       } else { falhas++; }
       await new Promise(r => setTimeout(r, 250)); // respeita o limite da BrasilAPI

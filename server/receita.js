@@ -3,6 +3,8 @@
 // Envia só o CNPJ (identificador público da empresa) ao serviço — nenhum dado do usuário.
 // Devolve {cnpj, nome, nome_fantasia, email, telefone, endereco, cep, cidade, uf, situacao}
 // ou {error, status} — nunca lança.
+// textos de cadastro sempre em MAIÚSCULAS (padrão do sistema)
+function up(v) { return String(v || '').toLocaleUpperCase('pt-BR'); }
 async function consultaCnpj(cnpj, timeoutMs) {
   const digits = String(cnpj || '').replace(/\D/g, '');
   if (digits.length !== 14) return { error: 'CNPJ deve ter 14 dígitos', status: 400 };
@@ -24,14 +26,14 @@ async function consultaCnpj(cnpj, timeoutMs) {
     const tel = (d.ddd_telefone_1 || '').toString().trim();
     return {
       cnpj: digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'),
-      nome: d.razao_social || '',
-      nome_fantasia: d.nome_fantasia || '',
+      nome: up(d.razao_social),
+      nome_fantasia: up(d.nome_fantasia),
       email: (d.email || '').toLowerCase(),
       telefone: tel,
-      endereco: end,
+      endereco: up(end),
       cep: String(d.cep || '').replace(/\D/g, '').slice(0, 8),
-      cidade: d.municipio || '',
-      uf: d.uf || '',
+      cidade: up(d.municipio),
+      uf: up(d.uf),
       situacao: d.descricao_situacao_cadastral || d.situacao_cadastral || ''
     };
   } catch (err) {

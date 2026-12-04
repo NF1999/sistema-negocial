@@ -2100,13 +2100,13 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
     const nomeFinal = (rf && rf.nome) || nome || ''; // Receita é a fonte oficial da razão social
     if (!nomeFinal) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
     const pf = digits.length === 11;
-    const docFmt = rf ? rf.cnpj : (digits || null);
+    const docFmt = digits || null; // banco guarda só os dígitos
     const nid = Number((await query(`select coalesce(max(id),0)+1 as n from pessoa`)).rows[0].n);
     const r = (await query(
       `insert into pessoa (id, nome, nome_fantasia, cpf_cnpj, pessoa_fisica, eh_sacado, eh_cedente, status, dt_cadastro,
                            endereco, cep, cidade, uf, email, telefone)
        values ($1,$2,$3,$4,$5,true,false,'N',current_date,$6,$7,$8,$9,$10,$11) returning id, nome`,
-      [nid, nomeFinal, rf ? (rf.nome_fantasia || null) : null, docFmt, pf,
+      [nid, String(nomeFinal).toLocaleUpperCase('pt-BR'), rf ? (rf.nome_fantasia || null) : null, docFmt, pf,
         rf ? (rf.endereco || null) : null, rf ? (rf.cep || null) : null, rf ? (rf.cidade || null) : null,
         rf ? (rf.uf || null) : null, rf ? (rf.email || null) : null, rf ? (rf.telefone || null) : null])).rows[0];
     res.json({ id: r.id, nome: r.nome, novo: true, receita: !!rf });
