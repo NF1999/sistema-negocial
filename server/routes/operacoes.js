@@ -1621,9 +1621,9 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
               coalesce(b.valor_despesa,0) as despesa,
               coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
               coalesce(b.valor_pendencias,0) as pendencias,
-              -- juros das pendências abatidas no borderô (prorrogação ou motivo com "juros"), cedente devendo
+              -- pendências de DÍVIDA abatidas no borderô (juros de prorrogação e dívidas lançadas); adiantamento não entra
               (select coalesce(sum(pd.valor),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
-                  and (pd.motivo ilike 'Prorroga%' or pd.motivo ilike '%juros%')) as pend_juros,
+                  and pd.tipo='D') as pend_juros,
               coalesce(b.valor_liquido,0) as liquido,
               (select count(*) from titulo t where t.bordero_id=b.id) as qtd_titulos,
               (select count(*) from titulo t where t.bordero_id=b.id${twSql}) as qtd_filtro,
@@ -1633,7 +1633,7 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
         order by ${dcol} desc nulls last, b.id desc limit 3000`, p)).rows
       .map(r => {
         const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0;
-        // receita do borderô: deságio + ad valorem + despesa + juros de recompra + juros de pendências;
+        // receita do borderô: deságio + ad valorem + despesa + juros de recompra + pendências de dívida;
         // na NF (empresa 2) o IOF e o IOF adicional também ficam como receita (não é recolhido)
         const receita = (Number(r.desagio) || 0) + (Number(r.advalorem) || 0) + (Number(r.despesa) || 0)
           + (Number(r.recompra_juros) || 0) + (Number(r.pend_juros) || 0) + (Number(r.empresa_id) === 2 ? iofT : 0);
@@ -1902,8 +1902,8 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     if (diff > 0.005) {
       const motivo = `Prorrogação do título ${t.numero || id} (venc. ${String(t.venc_atual).slice(0,10)} → ${String(novo).slice(0,10)}, ${dias} dias, taxa ${juros}%)`;
       const pr = (await query(
-        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, motivo, valor, criado_por)
-         values ($1,$2,$3,$4,$5,'C',$6,$7,$8) returning id`,
+        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por)
+         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8) returning id`,
         [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, diff, req.user.id])).rows[0];
       pendencia = { id: pr.id, valor: diff };
     }
@@ -2224,16 +2224,19 @@ router.post('/pendencias', exigeLogin, async (req, res) => {
   try {
     const empresa_id = Number(req.body.empresa_id);
     const cedente_id = Number(req.body.cedente_id);
-    const sentido = (req.body.sentido === 'F') ? 'F' : 'C';
-    const motivo = String(req.body.motivo || '').trim();
+    // tipo: 'D' dívida (vira receita) | 'A' adiantamento (não é receita); os dois = cedente deve
+    const tipo = (req.body.tipo === 'A' || req.body.tipo === 'D') ? req.body.tipo : null;
+    const sentido = tipo ? 'C' : ((req.body.sentido === 'F') ? 'F' : 'C');
+    const motivo = String(req.body.motivo || '').trim() || (tipo === 'A' ? 'Adiantamento' : tipo === 'D' ? 'Dívida' : '');
     const valor = Number(req.body.valor) || 0;
     if (![1, 2].includes(empresa_id)) return res.status(400).json({ error: 'Escolha a empresa (Negocial ou NF)' });
     if (!cedente_id) return res.status(400).json({ error: 'Escolha o cedente' });
     if (!motivo) return res.status(400).json({ error: 'Informe o motivo' });
+    if (!(valor > 0)) return res.status(400).json({ error: 'Informe o valor' });
     const r = (await query(
-      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, motivo, valor, criado_por)
-       values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, motivo, valor, req.user.id])).rows[0];
+      `insert into pendencia (empresa_id, cedente_id, sacado_id, sentido, tipo, motivo, valor, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+      [empresa_id, cedente_id, req.body.sacado_id ? Number(req.body.sacado_id) : null, sentido, tipo, motivo, valor, req.user.id])).rows[0];
     res.json({ ok: true, id: r.id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
