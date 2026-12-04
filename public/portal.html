@@ -158,13 +158,16 @@ function carregar(){
 var SACADOS=[],SAC_LIMIT=80;
 function renderSacados(mais){
   if(mais)SAC_LIMIT+=120;
-  var q=(document.getElementById('buscaSac').value||'').trim().toLowerCase();
-  var qd=q.replace(/\D/g,'');
+  // cada palavra em qualquer parte do nome, sem acento/maiúscula; CPF/CNPJ com ou sem pontuação
+  var semAc=function(x){return String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();};
+  var q=semAc((document.getElementById('buscaSac').value||'').trim());
+  var ws=q.split(/\s+/).filter(Boolean);
+  var qd=/^[\d.\-\/\s]+$/.test(q)?q.replace(/\D/g,''):'';
   var arr=SACADOS.filter(function(s){
     if(!q)return true;
-    var nome=(s.nome_fantasia||s.nome||'').toLowerCase();
+    var nome=semAc((s.nome_fantasia||'')+' '+(s.nome||''));
     var doc=String(s.cpf_cnpj||'').replace(/\D/g,'');
-    return nome.indexOf(q)>=0 || (qd && doc.indexOf(qd)>=0);
+    return ws.every(function(w){return nome.indexOf(w)>=0;}) || (qd && doc.indexOf(qd)>=0);
   });
   var box=document.getElementById('sacados');box.innerHTML='';
   if(!arr.length){box.innerHTML='<div class="empty">Nenhum sacado encontrado.</div>';document.getElementById('verMais').style.display='none';return;}

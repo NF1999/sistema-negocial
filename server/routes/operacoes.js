@@ -6,6 +6,7 @@ const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados } =
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
+const { condBusca, ordemInicio } = require('../busca');
 const router = express.Router();
 
 // feriados (tabela feriado) em cache de 1 min, usados no vencimento efetivo de todo cálculo de dias
@@ -66,10 +67,8 @@ router.get('/borderos', async (req, res) => {
     if (req.query.de) add('b.dt_movimentacao >= $?', req.query.de);
     if (req.query.ate) add('b.dt_movimentacao <= $?', req.query.ate);
     if (req.query.q) {
-      const like = '%' + String(req.query.q).trim() + '%';
-      p.push(like); const i1 = p.length;
-      p.push(like.replace(/\D/g, '')); const i2 = p.length;
-      where.push(`(p.nome ilike $${i1} or regexp_replace(p.cpf_cnpj,'\\D','','g') like $${i2})`);
+      const c = condBusca(req.query.q, p, { nomes: ['p.nome'], docs: ['p.cpf_cnpj'] });
+      if (c) where.push(c);
     }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
 
@@ -294,11 +293,9 @@ router.get('/cedentes', async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.json({ cedentes: [] });
-    const like = '%' + q + '%';
-    const digits = q.replace(/\D/g, '');
-    const params = [like];
-    let docCond = '';
-    if (digits) { params.push('%' + digits + '%'); docCond = ` or regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
+    const params = [];
+    const cond = condBusca(q, params, { nomes: ['nome'], docs: ['cpf_cnpj'] });
+    const inicio = ordemInicio(q, params, 'nome');
     const rows = (await query(
       `select id, nome, cpf_cnpj,
               coalesce(taxa_fator,0)    as taxa_desagio,
@@ -317,8 +314,8 @@ router.get('/cedentes', async (req, res) => {
                  'float_padrao', tt.float_padrao)), '[]'::json)
                  from pessoa_taxa_tipo tt where tt.pessoa_id = pessoa.id) as taxas_tipo
          from pessoa
-        where eh_cedente and (nome ilike $1${docCond})${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''}
-        order by inativo asc, nome
+        where eh_cedente and ${cond}${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''}
+        order by inativo asc, ${inicio} desc, nome
         limit 20`,
       params
     )).rows;
@@ -1226,14 +1223,12 @@ router.get('/sacados', async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.json({ sacados: [] });
-    const like = '%' + q + '%';
-    const digits = q.replace(/\D/g, '');
-    const params = [like];
-    let docCond = '';
-    if (digits) { params.push('%' + digits + '%'); docCond = ` or regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') like $${params.length}`; }
+    const params = [];
+    const cond = condBusca(q, params, { nomes: ['nome'], docs: ['cpf_cnpj'] });
+    const inicio = ordemInicio(q, params, 'nome');
     const rows = (await query(
       `select id, nome, cpf_cnpj, status from pessoa
-        where eh_sacado and (nome ilike $1${docCond})${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''} order by nome limit 20`, params)).rows;
+        where eh_sacado and ${cond}${req.query.ativos === '1' ? ' and not coalesce(inativo,false)' : ''} order by ${inicio} desc, nome limit 20`, params)).rows;
     res.json({ sacados: rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1449,10 +1444,8 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
     if (ateV) { p.push(ateV); where.push(`${dcol} <= $${p.length}::date`); }
     const q = String(req.query.q || '').trim();
     if (q) {
-      const alvo = por === 'sacado' ? 's' : 'c'; const like = '%' + q + '%'; const dig = q.replace(/\D/g, '');
-      p.push(like); let cond = `${alvo}.nome ilike $${p.length}`;
-      if (dig) { p.push('%' + dig + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
-      where.push('(' + cond + ')');
+      const alvo = por === 'sacado' ? 's' : 'c';
+      where.push(condBusca(q, p, { nomes: [`${alvo}.nome`], docs: [`${alvo}.cpf_cnpj`] }));
     }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
@@ -1484,7 +1477,7 @@ router.get('/relatorios/borderos', exigeLogin, async (req, res) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`b.dt_movimentacao >= $${p.length}::date`); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`b.dt_movimentacao <= $${p.length}::date`); }
     const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    if (q) where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     const rows = (await query(
       `select b.id, b.numero, b.dt_movimentacao::text as dt_movimentacao, b.situacao,
               b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente,
@@ -1505,7 +1498,7 @@ router.get('/relatorios/cedentes', exigeLogin, async (req, res) => {
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
     const cwhere = ['c.eh_cedente = true']; const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } cwhere.push('(' + cc + ')'); }
+    if (q) cwhere.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     const having = req.query.aberto === '1' ? `having count(t.id) filter (where t.situacao in ('N','P')) > 0` : '';
     const rows = (await query(
       `select c.id, c.nome, c.cpf_cnpj, c.status,
@@ -1531,7 +1524,7 @@ router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
     const swhere = ['s.eh_sacado = true']; const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `s.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } swhere.push('(' + cc + ')'); }
+    if (q) swhere.push(condBusca(q, p, { nomes: ['s.nome'], docs: ['s.cpf_cnpj'] }));
     const having = req.query.aberto === '1' ? `having count(t.id) filter (where t.situacao in ('N','P')) > 0` : '';
     const rows = (await query(
       `select s.id, s.nome, s.cpf_cnpj,
@@ -1557,7 +1550,7 @@ router.get('/relatorios/risco', exigeLogin, async (req, res) => {
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
     const cwhere = ['c.eh_cedente = true']; const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let cc = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); cc += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } cwhere.push('(' + cc + ')'); }
+    if (q) cwhere.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     const mostrar = req.query.mostrar || 'expostos';
     const ab = `t.situacao in ('N','P')`;
     const having = mostrar === 'vencidos'
@@ -1601,7 +1594,7 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { p.push(req.query.de); where.push(`${dcol} >= $${p.length}::date`); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { p.push(req.query.ate); where.push(`${dcol} <= $${p.length}::date`); }
     const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    if (q) where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     // filtros dos títulos (sacados): situação (ativos/N/P/B/C/todos) e cobrança (sitcob).
     // Com filtro, só entram borderôs que têm ao menos um título que atende; os sacados listados seguem o mesmo filtro.
     const tw = []; const sit = req.query.situacao || 'todos';
@@ -1670,10 +1663,10 @@ router.get('/relatorios/financeiro-sacado', exigeLogin, async (req, res) => {
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); where.push(`b.empresa_id = $${p.length}`); }
     // sacado em foco (q)
     const q = String(req.query.q || '').trim();
-    if (q) { const like = '%' + q + '%'; const dig = q.replace(/\D/g, ''); p.push(like); let c = `s.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(s.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    if (q) where.push(condBusca(q, p, { nomes: ['s.nome'], docs: ['s.cpf_cnpj'] }));
     // cedente opcional (nome ou cnpj); vazio = todos
     const ced = String(req.query.cedente || '').trim();
-    if (ced) { const like = '%' + ced + '%'; const dig = ced.replace(/\D/g, ''); p.push(like); let c = `c.nome ilike $${p.length}`; if (dig) { p.push('%' + dig + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; } where.push('(' + c + ')'); }
+    if (ced) where.push(condBusca(ced, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     const sit = req.query.situacao || 'ativos';
     if (sit === 'ativos') where.push(`t.situacao in ('N','P')`);
     else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
@@ -1785,13 +1778,8 @@ router.get('/titulos/consulta', async (req, res) => {
     const p = [];
     if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
     if (q) {
-      const like = '%' + q + '%';
-      const digits = q.replace(/\D/g, '');
       const alvo = por === 'sacado' ? 's' : 'c';
-      p.push(like); const i1 = p.length;
-      let cond = `${alvo}.nome ilike $${i1}`;
-      if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(${alvo}.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
-      where.push('(' + cond + ')');
+      where.push(condBusca(q, p, { nomes: [`${alvo}.nome`], docs: [`${alvo}.cpf_cnpj`] }));
     }
     // situação do título (ciclo) e situação de cobrança podem combinar
     if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
@@ -1967,10 +1955,8 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
     // "a pagar" = não pago E com líquido a pagar > 0 (líquido - recompra); zero-líquido já baixa sozinho
     else if (req.query.pago === '0') where.push(`(b.pago is not true and (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)) > 0.005)`);
     if (req.query.q) {
-      const q = String(req.query.q).trim(); const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
-      p.push(like); let c = `c.nome ilike $${p.length}`;
-      if (digits) { p.push('%' + digits + '%'); c += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
-      where.push('(' + c + ')');
+      const c = condBusca(req.query.q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] });
+      if (c) where.push(c);
     }
     where.push(`b.situacao <> 'C'`);
     // Pagamento ao cedente é recurso novo: só borderôs a partir de 01/12/2026 (os antigos não têm
@@ -2196,10 +2182,7 @@ router.get('/pendencias', async (req, res) => {
     if (sentido) { p.push(sentido); where.push(`pe.sentido = $${p.length}`); }
     if (req.query.cedente_id) { p.push(Number(req.query.cedente_id)); where.push(`pe.cedente_id = $${p.length}`); }
     if (q) {
-      const like = '%' + q + '%'; const digits = q.replace(/\D/g, '');
-      p.push(like); let cond = `c.nome ilike $${p.length}`;
-      if (digits) { p.push('%' + digits + '%'); cond += ` or regexp_replace(coalesce(c.cpf_cnpj,''),'\\D','','g') like $${p.length}`; }
-      where.push('(' + cond + ')');
+      where.push(condBusca(q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
     }
     const rows = (await query(
       `select pe.*, pe.dt_criacao::text as criacao, pe.dt_resolucao::text as resolucao,
