@@ -3,6 +3,7 @@
 // Guarda o refresh_token em app_config e cria pastas/arquivos por cedente.
 const express = require('express');
 const { query } = require('../db');
+const { fmtDoc, soDigitos } = require('../formato');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const auth = require('../auth');
 const router = express.Router();
@@ -159,16 +160,53 @@ async function ensureTree() {
   for (const name of ROOT_SUBS) subs[name] = await ensureFolder(name, root.id);
   return { root, subs };
 }
-function labelPessoa(nome, doc) { return doc ? (String(nome) + ' — ' + String(doc)) : String(nome); }
+function labelPessoa(nome, doc) { return doc ? (String(nome) + ' — ' + String(fmtDoc(doc))) : String(nome); }
+// Acha a pasta de uma pessoa sem depender de maiúsculas/acentos nem do formato do CPF/CNPJ
+// (pastas antigas foram criadas com o nome como estava e o documento sem pontos).
+function normNome(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); }
+async function driveSubpastas(parentId) {
+  const tok = await accessToken();
+  const out = [];
+  let page = '';
+  for (let i = 0; i < 20; i++) {
+    const u = new URL(DRIVE + '/files');
+    u.searchParams.set('q', `mimeType='application/vnd.google-apps.folder' and trashed=false and '${parentId}' in parents`);
+    u.searchParams.set('fields', 'nextPageToken,files(id,name)');
+    u.searchParams.set('pageSize', '1000');
+    u.searchParams.set('spaces', 'drive');
+    if (page) u.searchParams.set('pageToken', page);
+    const r = await fetch(u, { headers: { Authorization: 'Bearer ' + tok } });
+    const j = await r.json();
+    out.push(...(j.files || []));
+    if (!j.nextPageToken) break;
+    page = j.nextPageToken;
+  }
+  return out;
+}
+async function achaPastaPessoa(nome, doc, parentId) {
+  const exato = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${String(labelPessoa(nome, doc)).replace(/'/g, "\\'")}' and '${parentId}' in parents`);
+  if (exato.length) return exato[0];
+  const dig = soDigitos(doc);
+  const alvoNome = normNome(nome);
+  const todas = await driveSubpastas(parentId);
+  if (dig.length >= 11) {
+    const porDoc = todas.find(f => { const i = f.name.lastIndexOf(' — '); return i >= 0 && soDigitos(f.name.slice(i + 3)) === dig; });
+    if (porDoc) return porDoc;
+  }
+  return todas.find(f => { const i = f.name.lastIndexOf(' — '); return normNome(i >= 0 ? f.name.slice(0, i) : f.name) === alvoNome && (!dig || i < 0 || soDigitos(f.name.slice(i + 3)) === dig); }) || null;
+}
+async function garantePastaPessoa(nome, doc, parentId) {
+  return (await achaPastaPessoa(nome, doc, parentId)) || driveCreateFolder(labelPessoa(nome, doc), parentId);
+}
 // pasta do cedente dentro de "Documentos dos cedentes"
 async function pastaCedente(nome, doc) {
   const { subs } = await ensureTree();
-  return ensureFolder(labelPessoa(nome, doc), subs['Documentos dos cedentes'].id);
+  return garantePastaPessoa(nome, doc, subs['Documentos dos cedentes'].id);
 }
 // pasta do sacado (consultas do Geraldo) dentro de "Consultas de crédito"
 async function pastaSacado(nome, doc) {
   const { subs } = await ensureTree();
-  return ensureFolder(labelPessoa(nome, doc), subs['Consultas de crédito'].id);
+  return garantePastaPessoa(nome, doc, subs['Consultas de crédito'].id);
 }
 
 // GET /cedente-contrato?nome=&doc= -> procura o contrato já arquivado na pasta do cedente
@@ -186,10 +224,9 @@ router.get('/cedente-contrato', exigeLogin, async (req, res) => {
     // "Documentos dos cedentes" dentro da raiz
     const docCed = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='Documentos dos cedentes' and '${roots[0].id}' in parents`);
     if (!docCed.length) return res.json({ none: true });
-    const label = labelPessoa(nome, doc);
-    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${docCed[0].id}' in parents`);
-    if (!folders.length) return res.json({ none: true });
-    const files = await driveFind(`trashed=false and name contains 'ontrato' and '${folders[0].id}' in parents`);
+    const pasta = await achaPastaPessoa(nome, doc, docCed[0].id);
+    if (!pasta) return res.json({ none: true });
+    const files = await driveFind(`trashed=false and name contains 'ontrato' and '${pasta.id}' in parents`);
     if (!files.length) return res.json({ none: true });
     const f = files[0];
     res.json({ link: 'https://drive.google.com/file/d/' + f.id + '/view', nome: f.name });
@@ -221,10 +258,9 @@ router.get('/cedente-arquivos', exigeLogin, async (req, res) => {
     if (!roots.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
     const docCed = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='Documentos dos cedentes' and '${roots[0].id}' in parents`);
     if (!docCed.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
-    const label = labelPessoa(nome, doc);
-    const folders = await driveFind(`mimeType='application/vnd.google-apps.folder' and trashed=false and name='${esc(label)}' and '${docCed[0].id}' in parents`);
-    if (!folders.length) return res.json({ conectado: true, pasta: null, arquivos: [] });
-    const folderId = folders[0].id;
+    const pasta = await achaPastaPessoa(nome, doc, docCed[0].id);
+    if (!pasta) return res.json({ conectado: true, pasta: null, arquivos: [] });
+    const folderId = pasta.id;
     const raw = await driveListarPasta(folderId);
     const isFolder = m => m === 'application/vnd.google-apps.folder';
     const arquivos = raw.map(f => ({

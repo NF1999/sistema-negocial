@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { consultaCnpj } = require('../receita');
+const { normalizaPessoa, maiusc } = require('../formato');
 const { query, pool } = require('../db');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
@@ -183,12 +184,12 @@ router.get('/cep/:cep', exigeLogin, async (req, res) => {
   let naoAchou = false;
   const b = await cepFetchJson('https://brasilapi.com.br/api/cep/v2/' + cep);
   if (b && !b.naoAchou && (b.city || b.street)) {
-    return res.json({ cep, logradouro: b.street || '', bairro: b.neighborhood || '', cidade: b.city || '', uf: b.state || '' });
+    return res.json({ cep, logradouro: maiusc(b.street || ''), bairro: maiusc(b.neighborhood || ''), cidade: maiusc(b.city || ''), uf: maiusc(b.state || '') });
   }
   if (b && b.naoAchou) naoAchou = true;
   const v = await cepFetchJson('https://viacep.com.br/ws/' + cep + '/json/');
   if (v && !v.naoAchou && !v.erro && (v.localidade || v.logradouro)) {
-    return res.json({ cep, logradouro: v.logradouro || '', bairro: v.bairro || '', cidade: v.localidade || '', uf: v.uf || '' });
+    return res.json({ cep, logradouro: maiusc(v.logradouro || ''), bairro: maiusc(v.bairro || ''), cidade: maiusc(v.localidade || ''), uf: maiusc(v.uf || '') });
   }
   if (naoAchou || (v && (v.erro || v.naoAchou))) return res.status(404).json({ error: 'CEP não encontrado' });
   res.status(502).json({ error: 'Serviço de CEP indisponível no momento' });
@@ -293,7 +294,7 @@ async function salvarTaxasTipo(pessoaId, arr) {
 router.patch('/pessoas/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { sets, vals } = montaUpdate(normalizaNumericos(req.body || {}));
+    const { sets, vals } = montaUpdate(normalizaPessoa(normalizaNumericos(req.body || {})));
     if (!sets.length && req.body.taxas_tipo === undefined) return res.status(400).json({ error: 'Nada para alterar' });
     if (sets.length) {
       vals.push(id);
@@ -308,7 +309,7 @@ router.patch('/pessoas/:id', async (req, res) => {
 // POST /api/cadastro/pessoas -> novo cadastro
 router.post('/pessoas', async (req, res) => {
   try {
-    const b = normalizaNumericos(req.body || {});
+    const b = normalizaPessoa(normalizaNumericos(req.body || {}));
     if (!b.nome || !String(b.nome).trim()) return res.status(400).json({ error: 'Informe o nome' });
     // evita duplicata: não cria novo se já existe cadastro com o mesmo CPF/CNPJ
     const dig = String(b.cpf_cnpj || '').replace(/\D/g, '');
