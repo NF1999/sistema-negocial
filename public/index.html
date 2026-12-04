@@ -608,11 +608,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="opbar">
           <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
+          <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="bxVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"> a <input type="text" class="money" id="bxVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"></span>
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="bxSit" title="situação do título"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
+          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxVmin').value='';document.getElementById('bxVmax').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
           <span class="muted" id="bxCount"></span>
         </div>
         <div id="bxLoteBar" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px">
@@ -3967,6 +3968,8 @@ function baixaBuscar(){
   if(BX_LOTE_EMP!==currentEmp){BX_LOTE={};BX_LOTE_EMP=currentEmp;bxLoteUpd();} // lote nunca mistura Negocial e NF
   var _la=document.getElementById('bxLoteAll');if(_la)_la.checked=false;
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
+  var vmin=document.getElementById('bxVmin').value,vmax=document.getElementById('bxVmax').value;
+  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'');
   fetch(url).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();

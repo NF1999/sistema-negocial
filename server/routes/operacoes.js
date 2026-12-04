@@ -1860,6 +1860,11 @@ router.get('/titulos/consulta', async (req, res) => {
     const ateB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ateb || '') ? req.query.ateb : null;
     if (deB) { p.push(deB); where.push(`t.dt_baixa >= $${p.length}::date`); }
     if (ateB) { p.push(ateB); where.push(`t.dt_baixa <= $${p.length}::date`); }
+    // faixa de valor do título (vmin/vmax, qualquer um pode faltar)
+    const vmin = req.query.vmin != null && req.query.vmin !== '' && isFinite(Number(req.query.vmin)) ? Number(req.query.vmin) : null;
+    const vmax = req.query.vmax != null && req.query.vmax !== '' && isFinite(Number(req.query.vmax)) ? Number(req.query.vmax) : null;
+    if (vmin != null) { p.push(vmin); where.push(`t.valor_titulo >= $${p.length}`); }
+    if (vmax != null) { p.push(vmax); where.push(`t.valor_titulo <= $${p.length}`); }
     // filtro por número de borderô
     if (req.query.bordero) {
       const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
