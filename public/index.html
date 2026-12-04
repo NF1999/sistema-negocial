@@ -2160,6 +2160,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>CEP <span class="muted" style="font-size:10px">(p/ boleto)</span></label><input id="caCep" inputmode="numeric" maxlength="10" placeholder="00.000-000" oninput="this.value=cepFmt(this.value);cepAuto('ca')"><div id="caCepMsg" class="muted" style="font-size:11px;margin-top:3px"></div></div>
       <div class="field"><label>Cidade</label><input id="caCidade" class="up"></div>
       <div class="field"><label>UF</label><input id="caUf" class="up" maxlength="2"></div>
+      <div class="field"><label>Inscrição estadual</label><input id="caIe" class="up" placeholder="nº ou ISENTO"></div>
       <div class="field"><label>Papel</label><div style="display:flex;gap:14px;padding-top:6px"><label class="ck"><input type="checkbox" id="caCed" onchange="if(this.checked)document.getElementById('caSac').checked=true"> Cedente</label><label class="ck"><input type="checkbox" id="caSac"> Sacado</label></div></div>
       <div class="field"><label>Status</label><select id="caStatus"><option value="N">Normal</option><option value="A">Acompanhado</option><option value="B">Bloqueado</option></select></div>
       <div class="field"><label>Restrição</label><select id="caRestr"><option value="">nenhuma</option></select></div>
@@ -5266,7 +5267,7 @@ function cadEditar(id){
     caPickLoad('resp',p.resp_financeiro_id,p.resp_financeiro_link_nome,p.resp_financeiro_link_doc);caPickLoad('fiador',p.fiador_id,p.fiador_link_nome,p.fiador_link_doc);
     ['caTel','caCel'].forEach(function(id){var e=document.getElementById(id);if(e)e.value=foneFmt(e.value);});
     cadSet('caBanco',p.banco_nome);cadSet('caAgencia',p.agencia);cadSet('caConta',p.conta);cadSet('caPix',p.pix_chave);
-    cadSet('caCep',cepFmt(p.cep));document.getElementById('caCepMsg').textContent='';cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);
+    cadSet('caCep',cepFmt(p.cep));document.getElementById('caCepMsg').textContent='';cadSet('caCidade',p.cidade);cadSet('caUf',p.uf);cadSet('caIe',p.inscricao_estadual);
     document.getElementById('caCed').checked=!!p.eh_cedente;document.getElementById('caSac').checked=!!p.eh_sacado;
     document.getElementById('caContratoBtn').style.display=p.eh_cedente?'':'none';
     document.getElementById('caStatus').value=p.status||'N';cadFillRestr(p.restricao_id);
@@ -5371,7 +5372,7 @@ function cadNovo(){
   CAD_RETORNO=null;caId=null;document.getElementById('caTitle').textContent='Novo cadastro';document.getElementById('caSub').textContent='cedente / sacado';
   var _cb=document.getElementById('caContratoBtn');if(_cb)_cb.style.display='none';
   document.getElementById('caOpInfo').innerHTML='';
-  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caNascimento','caCapital','caCotas','caCep','caCidade','caUf'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});document.getElementById('caCepMsg').textContent='';CA_ABERTO=null;caLimiteRef();
+  ['caNome','caFant','caDoc','caEmail','caTel','caCel','caSocio','caEndereco','caBanco','caAgencia','caConta','caPix','caFator','caComissao','caJuros','caProrroga','caFloat','caLimite','caLimiteSac','caPrazoMin','caPrazoMax','caObs','caNacionalidade','caEstadoCivil','caProfissao','caNaturalidade','caRg','caNascimento','caCapital','caCotas','caCep','caCidade','caUf','caIe'].forEach(function(i){var el=document.getElementById(i);if(el)el.value='';});document.getElementById('caCepMsg').textContent='';CA_ABERTO=null;caLimiteRef();
   caPickLimpar('resp');caPickLimpar('fiador');caPFToggle();
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
@@ -5393,7 +5394,7 @@ function cadSalvar(){
     banco_nome:document.getElementById('caBanco').value,agencia:document.getElementById('caAgencia').value,conta:document.getElementById('caConta').value,pix_chave:document.getElementById('caPix').value,
     endereco:endLimpa(document.getElementById('caEndereco').value),
     cep:(document.getElementById('caCep').value||'').replace(/\D/g,'').slice(0,8),
-    cidade:document.getElementById('caCidade').value,uf:(document.getElementById('caUf').value||'').toUpperCase().slice(0,2),
+    cidade:document.getElementById('caCidade').value,uf:(document.getElementById('caUf').value||'').toUpperCase().slice(0,2),inscricao_estadual:(document.getElementById('caIe').value||'').trim(),
     eh_cedente:document.getElementById('caCed').checked,eh_sacado:document.getElementById('caSac').checked,
     status:document.getElementById('caStatus').value,restricao_id:cadNum('caRestr'),inativo:document.getElementById('caInativo').checked,
     taxa_fator:cadNum('caFator'),taxa_comissao:cadNum('caComissao'),taxa_juros:cadNum('caJuros'),taxa_prorroga:cadNum('caProrroga'),
@@ -5669,6 +5670,11 @@ function nbParseXML(txt){
   var out={cedente_doc:(nbXmlText(emit,'CNPJ')||nbXmlText(emit,'CPF')).replace(/\D/g,''),
     sacado_doc:(nbXmlText(dest,'CNPJ')||nbXmlText(dest,'CPF')).replace(/\D/g,''),
     sacado_nome:nbXmlText(dest,'xNome'),titulos:[]};
+  // dados de contato do destinatário: completam o cadastro do sacado (só campos vazios)
+  var ed=dest.getElementsByTagName('enderDest')[0]||dest;
+  out.sacado_dados={logradouro:[nbXmlText(ed,'xLgr'),nbXmlText(ed,'nro'),nbXmlText(ed,'xCpl')].filter(Boolean).join(', '),
+    bairro:nbXmlText(ed,'xBairro'),cidade:nbXmlText(ed,'xMun'),uf:nbXmlText(ed,'UF'),cep:nbXmlText(ed,'CEP').replace(/\D/g,''),
+    telefone:nbXmlText(ed,'fone').replace(/\D/g,''),ie:nbXmlText(dest,'IE'),email:nbXmlText(dest,'email')};
   var dups=inf.getElementsByTagName('dup');
   if(dups.length){for(var di=0;di<dups.length;di++){var du=dups[di];var nDup=nbXmlText(du,'nDup');
     out.titulos.push({numero:(nDup?(nNF?nNF+'-'+nDup:nDup):nNF),valor:parseFloat(nbXmlText(du,'vDup'))||0,venc:(nbXmlText(du,'dVenc')||'').slice(0,10)});}}
@@ -5729,9 +5735,10 @@ async function nbOcrLer(file,ehPdf){
 async function nbApplyParsed(parsed,ctx){
   if(parsed.cedente_doc&&!ctx.cedDoc)ctx.cedDoc=parsed.cedente_doc;
   var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome})}).then(function(r){return r.json();});
+    body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome,dados:parsed.sacado_dados||null})}).then(function(r){return r.json();});
   if(sac.error)throw new Error(sac.error);
   if(sac.novo){ctx.novosSac++;if(sac.receita)ctx.receitaSac++;}
+  else if(sac.completou&&sac.completou.length)ctx.completados++;
   (parsed.titulos||[]).forEach(function(tt){
     nbAddRowData({sacado_id:sac.id,sacado_nome:sac.nome,numero:tt.numero,valor:tt.valor||'',venc:tt.venc||'',float:+nbCedFloat||0});
     ctx.totDup++;
@@ -5742,7 +5749,7 @@ async function nbImportFiles(files){
   if(!files||!files.length)return;
   files=Array.prototype.slice.call(files); // o input é limpo logo depois; a FileList esvaziaria no meio da leitura
   var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
-  var ctx={totDup:0,novosSac:0,receitaSac:0,arqOk:0,ocr:0,cedDoc:null};var erros=[];
+  var ctx={totDup:0,novosSac:0,receitaSac:0,completados:0,arqOk:0,ocr:0,cedDoc:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
   });
@@ -5765,7 +5772,7 @@ async function nbImportFiles(files){
     }catch(e){}
   }
   nbRecalc();
-  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'')+(ctx.ocr?' · '+ctx.ocr+' lido(s) pela imagem: confira número, valor e vencimento':'');
+  var resumo=ctx.arqOk+' arquivo(s) · '+ctx.totDup+' título(s)'+(ctx.novosSac?' · '+ctx.novosSac+' sacado(s) novo(s) cadastrado(s)'+(ctx.receitaSac?' ('+ctx.receitaSac+' com dados da Receita)':''):'')+(ctx.completados?' · '+ctx.completados+' cadastro(s) de sacado completado(s) com dados da nota':'')+(ctx.ocr?' · '+ctx.ocr+' lido(s) pela imagem: confira número, valor e vencimento':'');
   if(erros.length){msg.style.color='#e8a0a0';msg.textContent=resumo+' · '+erros.length+' aviso(s): '+erros.slice(0,2).join(' | ');}
   else{msg.style.color='';msg.textContent=resumo+'. Confira os títulos e grave.';}
   toast('Importação: '+resumo);

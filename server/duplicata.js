@@ -19,6 +19,58 @@ function dmInferIso(dm, emiYear) {
 // DANFE: o emitente sai da chave de acesso (44 dígitos: posições 7-20 = CNPJ, 26-34 = nº da NF),
 // o sacado é o bloco DESTINATÁRIO/REMETENTE e as duplicatas vêm do quadro FATURA/DUPLICATA.
 const DOC_RE = /(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})/;
+// mesmo documento, mas tolerante a erros de leitura pela imagem (OCR): vírgula no lugar do ponto, espaços soltos
+const DOC_OCR_RE = /(\d{2}\s?[.,]\s?\d{3}\s?[.,]\s?\d{3}\s?\/\s?\d{4}\s?-\s?\d{2}|\d{3}\s?[.,]\s?\d{3}\s?[.,]\s?\d{3}\s?-\s?\d{2})/;
+function docValido(d) { // dígitos verificadores de CNPJ/CPF
+  d = onlyDigits(d);
+  if (d.length === 14) {
+    if (/^(\d)\1+$/.test(d)) return false;
+    const dv = (n) => { const w = n === 12 ? [5,4,3,2,9,8,7,6,5,4,3,2] : [6,5,4,3,2,9,8,7,6,5,4,3,2]; let s = 0;
+      for (let i = 0; i < n; i++) s += +d[i] * w[i]; const r = s % 11; return r < 2 ? 0 : 11 - r; };
+    return dv(12) === +d[12] && dv(13) === +d[13];
+  }
+  if (d.length === 11) {
+    if (/^(\d)\1+$/.test(d)) return false;
+    const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+    return dv(9) === +d[9] && dv(10) === +d[10];
+  }
+  return false;
+}
+// Dados de contato do destinatário (para completar o cadastro do sacado): endereço, bairro, CEP,
+// cidade, UF, telefone, inscrição estadual e e-mail. Funciona com o texto colado do pdf-parse
+// ("AV X, 3591PITUBA40280-000" / "SALVADOR(71)2104-6927BA") e com o do OCR (campos separados por espaço).
+const UFS = 'AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO';
+function dadosDestinatario(linhas) {
+  const d = {};
+  const sem = (l) => l.replace(/\d{2}\/\d{2}\/\d{4}/g, ' ').replace(/\d{2}:\d{2}(:\d{2})?/g, ' ').replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const em = linhas.join(' ').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (em) d.email = em[0].toLowerCase();
+  const iCep = linhas.findIndex(l => /\d{2}\.?\d{3}\s?-\s?\d{3}/.test(sem(l)) && !/CNPJ|CPF/i.test(l) && !DOC_OCR_RE.test(l));
+  if (iCep >= 0) {
+    const l = sem(linhas[iCep]); const m = l.match(/(\d{2})\.?(\d{3})\s?-\s?(\d{3})/);
+    d.cep = m[1] + m[2] + m[3];
+    const antes = l.slice(0, m.index).trim();
+    // "LOGRADOURO, Nº" + bairro (o pdf-parse cola o bairro logo depois do número)
+    const sp = antes.match(/^(.*?,\s*(?:S\/N|SN|\d+))\s*(?:-\s*)?([A-Za-zÀ-ú].*)?$/i);
+    const prev = iCep > 0 ? sem(linhas[iCep - 1]) : '';
+    const prevEhEnd = prev && !/NOME|RAZ[ÃA]O|ENDERE|BAIRRO|MUNIC|CNPJ|CPF/i.test(prev) && !DOC_OCR_RE.test(prev);
+    if (sp) { d.logradouro = sp[1].trim(); if (sp[2]) d.bairro = sp[2].trim(); }
+    else if (prevEhEnd) { d.logradouro = prev; if (antes) d.bairro = antes; } // endereço longo quebrou em 2 linhas
+    else if (antes) d.logradouro = antes;
+    // linha da cidade: "CIDADE [fone] UF [IE]"
+    for (let k = iCep + 1; k < Math.min(linhas.length, iCep + 4); k++) {
+      const c = sem(linhas[k]); if (/MUNIC|FONE|INSCRI/i.test(c)) continue;
+      const cm = c.match(new RegExp('^(.+?)\\s*(\\(?\\d{2}\\)?\\s?\\d{4,5}\\s?-?\\s?\\d{4})?\\s*(' + UFS + ')\\s*([\\d.\\/-]*|ISENTO)\\s*$', 'i'));
+      if (!cm) continue;
+      d.cidade = cm[1].trim(); d.uf = cm[3].toUpperCase();
+      if (cm[2]) { const t = onlyDigits(cm[2]); if (t.length >= 10) d.telefone = t; }
+      if (cm[4] && onlyDigits(cm[4]).length >= 5) d.ie = onlyDigits(cm[4]); else if (/ISENTO/i.test(cm[4] || '')) d.ie = 'ISENTO';
+      break;
+    }
+  }
+  if (!d.telefone) { const tm = linhas.map(sem).join(' ').match(/\(\d{2}\)\s?\d{4,5}-?\d{4}/); if (tm) d.telefone = onlyDigits(tm[0]); }
+  ['logradouro', 'bairro', 'cidade'].forEach(k => { if (d[k]) d[k] = d[k].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
+  return d;
+}
 function parseDanfe(t) {
   if (!/DANFE/i.test(t) && !/NOTA FISCAL ELETR/i.test(t)) return null;
   const km = t.match(/(?:\d{4}[ .]?){10}\d{4}/g) || [];
@@ -35,27 +87,32 @@ function parseDanfe(t) {
     const bloco = t.slice(di, fim > 0 ? di + fim : di + 1500);
     const linhas = bloco.split('\n').map(l => l.trim()).filter(Boolean);
     for (let i = 0; i < linhas.length; i++) {
-      const m = linhas[i].match(DOC_RE); if (!m) continue;
-      const doc = onlyDigits(m[1]); if (doc === out.cedente_doc) continue;
+      const m = linhas[i].match(DOC_RE) || linhas[i].match(DOC_OCR_RE); if (!m) continue;
+      const doc = onlyDigits(m[1]); if (doc === out.cedente_doc || !docValido(doc)) continue;
       out.sacado_doc = doc;
       let nome = linhas[i].slice(0, m.index).trim();
+      nome = nome.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
       if (!nome || /NOME|RAZ[ÃA]O|CNPJ/i.test(nome)) nome = '';
       out.sacado_nome = nome;
       break;
     }
+    out.sacado_dados = dadosDestinatario(linhas);
   }
   if (!out.sacado_nome) { // canhoto: "Destinatário: NOME ENDEREÇO..."
     const cm = t.match(/Destinat[áa]rio:\s*\n?\s*([^\n]+)/i);
     if (cm) out.sacado_nome = cm[1].replace(/\s+(AVENIDA|AV\.?|RUA|R\.|ESTRADA|ROD(OVIA)?\.?|PRA[ÇC]A|TRAVESSA|ALAMEDA|LOTEAMENTO)\s.*$/i, '').trim();
   }
-  if (!out.sacado_doc) { const outros = allCnpjs(t).filter(c => c !== out.cedente_doc); out.sacado_doc = outros[0] || null; }
+  if (!out.sacado_doc) { // fora do bloco: só CNPJ com dígito verificador certo e que não seja pedaço da chave
+    const outros = allCnpjs(t).filter(c => c !== out.cedente_doc && chave.indexOf(c) < 0 && docValido(c));
+    out.sacado_doc = outros[0] || null;
+  }
 
   // duplicatas: "<nº><dd/mm/aaaa>[R$] <valor>" repetido (o pdf-parse cola os campos)
   const fi = t.search(/FATURA/i);
   if (fi >= 0) {
     let fim = t.slice(fi).search(/C[ÁA]LCULO DO IMPOSTO/i);
     const bloco = t.slice(fi, fim > 0 ? fi + fim : fi + 1500).replace(/FATURA\s*\/?\s*DUPLICATAS?/ig, ' ')
-      .replace(/N[ÚU]MERO|VENCIMENTO|VALOR|VENC\.?|N[ºo°]\.?/ig, ' ');
+      .replace(/N[ÚU]MERO|VENCIMENTO|VALOR|VENC\.?|N[ºo°]\.?/ig, ' ').replace(/[|\[\]]/g, ' ');
     const re = /([0-9A-Za-z\-\/]*?)\s*(\d{2}\/\d{2}\/\d{4})\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/g; let m;
     while ((m = re.exec(bloco))) {
       const nDup = m[1].replace(/^[-\/]+|[-\/]+$/g, '');
