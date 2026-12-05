@@ -885,10 +885,18 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
         where t.id=$1`, [id])).rows[0];
     if (!r) return res.status(404).json({ error: 'Título não encontrado' });
     // pega o pagamento (específico, ou o último não estornado)
-    const bx = (await query(
+    let bx = (await query(
       `select id, dt_baixa::text as dt_baixa, valor, juros, multa, principal, tipo, coalesce(pagante,'sacado') as pagante
          from baixa_titulo where titulo_id=$1 and estornado=false ${baixaId ? 'and id=$2' : ''}
          order by dt_baixa desc, id desc limit 1`, baixaId ? [id, baixaId] : [id])).rows[0];
+    if (!bx && !baixaId && r.situacao === 'B') {
+      // título baixado sem registro de pagamento (ex.: vindo da Cuper): usa os dados gravados no próprio título
+      bx = (await query(
+        `select null as id, dt_baixa::text as dt_baixa, coalesce(nullif(valor_baixa,0), valor_titulo) as valor,
+                coalesce(juros_boleto,0) as juros, coalesce(multa_boleto,0) as multa, 'total' as tipo,
+                coalesce(baixa_pagante,'sacado') as pagante
+           from titulo where id=$1 and dt_baixa is not null`, [id])).rows[0];
+    }
     if (!bx) return res.status(409).json({ error: 'O título ainda não foi baixado' });
     const parcial = bx.tipo === 'parcial';
     res.json({ comprovante: {
@@ -1467,7 +1475,9 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
     if (sit === 'ativos') where.push(`t.situacao in ('N','P')`);
     else if (['N', 'P', 'B', 'C'].includes(sit)) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
     if (req.query.sitcob) { p.push(Number(req.query.sitcob)); where.push(`t.situacao_cobranca_id = $${p.length}`); }
-    const dcol = req.query.data === 'emissao' ? 't.dt_digitacao' : 't.dt_vencimento';
+    const dcol = req.query.data === 'emissao' ? 't.dt_digitacao' : (req.query.data === 'baixa' ? 't.dt_baixa' : 't.dt_vencimento');
+    const docQ = String(req.query.doc || '').trim();
+    if (docQ) { p.push('%' + docQ.replace(/[\\%_]/g, (m) => '\\' + m) + '%'); where.push(`t.numero_doc ilike $${p.length}`); }
     const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
     const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
     if (deV) { p.push(deV); where.push(`${dcol} >= $${p.length}::date`); }
@@ -1481,6 +1491,7 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, coalesce(nullif(t.valor_liquido,0),t.valor_titulo) as valor_liquido,
               t.dt_vencimento::text as dt_vencimento, t.dt_digitacao::text as dt_emissao, t.situacao, t.nosso_numero,
+              t.dt_baixa::text as dt_baixa, coalesce(t.valor_baixa,0) as valor_baixa,
               b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, sc.nome as situacao_cobranca
          from titulo t
@@ -1491,7 +1502,7 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
          left join tipo_documento td on td.id = t.tipo_doc_id
          left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
          ${wsql}
-         order by t.dt_vencimento nulls last, t.id
+         ${(sit === 'B' || req.query.data === 'baixa') ? 'order by t.dt_baixa desc nulls last, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 3000`, p)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
     const tot = rows.reduce((a, r) => { a.valor += Number(r.valor_titulo) || 0; a.liquido += Number(r.valor_liquido) || 0; return a; }, { valor: 0, liquido: 0 });
     res.json({ titulos: rows, resumo: { qtd: rows.length, valor: tot.valor, liquido: tot.liquido, truncado: rows.length >= 3000 } });
