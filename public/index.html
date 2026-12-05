@@ -215,6 +215,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .opbar input,.opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
 .ph{text-align:center;padding:50px 16px;color:var(--muted)}
 .ph .big{font-family:"Space Grotesk";font-size:20px;color:var(--fg);margin-bottom:6px}
+.panel > .big{margin-bottom:12px}
 
 /* calendar (topo direito, fundo preto) */
 .cal{background:var(--black);border:1px solid var(--line);border-radius:var(--r);padding:13px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
@@ -560,7 +561,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Consulta de títulos</div>
-        <div class="muted" style="margin:4px 0 12px">Mostra as duas empresas juntas (Negocial + NF). A cobrança já vem em "Em carteira"; para prorrogar, use a tela Prorrogação de título.</div>
         <div class="opbar">
           <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
@@ -604,7 +604,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Liquide o título quando o sacado pagar. Em atraso, informe juros e multa: eles somam sozinhos no valor recebido (para baixa parcial, altere o recebido à mão). Dá para estornar. Mostra só a empresa selecionada no topo.</div>
         <div class="opbar">
           <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
@@ -645,7 +644,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big"><span id="nbTitulo">Novo borderô</span> <span id="nbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" id="nbSub" style="margin:4px 0 14px">A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.</div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">
         <div class="ced-wrap" style="position:relative;flex:1 1 320px;max-width:460px">
           <div class="fld"><label>Cedente</label><input id="nbCedInput" placeholder="buscar por nome ou CNPJ/CPF…" autocomplete="off"></div>
@@ -756,7 +754,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Só títulos ativos da empresa selecionada no topo. A prorrogação vale dentro dela.</div>
         <div class="opbar">
           <input id="prQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <select id="prPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
@@ -791,7 +788,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Pendências do cliente</div>
-        <div class="muted" style="margin:4px 0 10px">Pendências do cedente, nos dois sentidos e por qualquer motivo. Mostra só cedentes ativos. Cruza as duas empresas (Negocial e NF).</div>
         <div class="tot"><div class="b">Cedente deve: <b id="pnTotC" class="num">—</b></div><div class="b">Factoring deve: <b id="pnTotF" class="num">—</b></div></div>
         <div class="opbar">
           <input id="pnQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')pendBuscar()">
@@ -823,7 +819,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Pendências por cliente</div>
-        <div class="muted" style="margin:4px 0 10px">Relação de pendências de um cliente (cedente) para enviar quando ele pedir. Cruza Negocial e NF.</div>
         <div class="opbar acbar">
           <input id="rpCedInput" placeholder="cliente — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" autocomplete="off">
           <div class="acdd" id="rpCedList"></div>
@@ -849,7 +844,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Comprovantes de liquidação <span id="dbEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Títulos já baixados da empresa selecionada no topo. Reimprima o comprovante em PDF quando o cliente pedir.</div>
         <div class="opbar">
           <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
           <select id="dbPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
@@ -885,7 +879,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Pagamento ao cedente <span id="pgEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
-        <div class="muted" style="margin:4px 0 12px">Registre o pagamento do líquido do borderô ao cedente (PIX, transferência…). Dá para estornar.</div>
         <div class="opbar">
           <input id="pgQ" placeholder="cedente — nome ou CNPJ…" style="min-width:280px;flex:1" onkeydown="if(event.key==='Enter')pagBuscar()">
           <select id="pgPago"><option value="0" selected>a pagar</option><option value="1">pagos</option><option value="">todos</option></select>
@@ -919,7 +912,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Cadastro de cedentes e sacados</div>
-        <div class="muted" style="margin:4px 0 12px">Cadastro único: quem é cedente também é sacado. Os padrões (taxas, float, despesa) valem no lançamento do borderô.</div>
         <div class="opbar">
           <input id="cadQ" placeholder="nome ou CNPJ/CPF…" onkeydown="if(event.key==='Enter')cadBuscar(true)">
           <select id="cadTipo" onchange="cadBuscar(true)"><option value="">todos</option><option value="cedente">cedentes</option><option value="sacado">sacados</option></select>
@@ -952,7 +944,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #cobvenc .cvtag{display:inline-block;font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--muted);margin-left:6px}
       </style>
       <div class="cvtop">
-        <div><h2>Cobrança de vencidos</h2><div class="cvsub">Títulos vencidos e em aberto das duas empresas (Negocial + NF) juntas — um único aviso. Por sacado, ou por cedente (relação dos sacados vencidos de cada cliente).</div></div>
+        <div><h2>Cobrança de vencidos</h2></div>
       </div>
       <div class="cvfilters">
         <div class="cvf"><label>Cobrar</label><select id="cvAlvo" onchange="cvBuscar()"><option value="sacado">Sacado (devedor)</option><option value="cedente">Cedente (relação p/ o cliente)</option></select></div>
@@ -987,7 +979,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Relatório de títulos</div>
-        <div class="muted" style="margin:4px 0 10px">Lista de títulos com filtros. Os totais saem no PDF do relatório. Para títulos baixados, escolha "Baixados" e clique em Comprovante na linha para gerar o PDF de baixa/liquidação.</div>
         <div class="opbar">
           <select id="rtEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <select id="rtPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
@@ -1025,7 +1016,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relbord">
       <div class="panel">
         <div class="big">Relatório de operações / borderôs</div>
-        <div class="muted" style="margin:4px 0 10px">Borderôs com filtros e totais. Empresa vazia = Negocial + NF. Período pela data de movimentação.</div>
         <div class="opbar">
           <select id="rbEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="rbQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:240px;flex:1" onkeydown="if(event.key==='Enter')rbBuscar()">
@@ -1042,7 +1032,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relrisco">
       <div class="panel">
         <div class="big">Relatório de risco</div>
-        <div class="muted" style="margin:4px 0 10px">Exposição em aberto, atraso por faixa e uso do limite, por cedente. Empresa vazia = Negocial + NF.</div>
         <div class="opbar">
           <select id="rxEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="rxQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:220px;flex:1" onkeydown="if(event.key==='Enter')rxBuscar()">
@@ -1057,7 +1046,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relfin">
       <div class="panel">
         <div class="big">Financeiro / Cedente</div>
-        <div class="muted" style="margin:4px 0 10px">Movimento financeiro: uma linha por borderô com cada taxa somada no rodapé. Empresa vazia = Negocial + NF. A situação e a cobrança escolhem quais sacados aparecem (só entram borderôs com algum título nesse filtro).</div>
         <style>#relfin tr.rfsac td{font-size:12px;color:#c9c9d1;border-bottom:1px dashed rgba(255,255,255,.06);padding:5px 10px}#relfin tr.rfsac td.ind{padding-left:28px}#relfin tr.rfbor td{border-top:1px solid rgba(255,255,255,.14)}</style>
         <div class="opbar">
           <select id="rfEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
@@ -1077,7 +1065,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relfinsac">
       <div class="panel">
         <div class="big">Financeiro / Sacado</div>
-        <div class="muted" style="margin:4px 0 10px">Relação por título do que o sacado deve, com juros de atualização até hoje (taxa editável). Foco no sacado; o cedente pode filtrar (vazio = todos).</div>
         <div class="opbar">
           <select id="fsEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="fsQ" placeholder="sacado — nome ou CNPJ/CPF…" style="min-width:200px;flex:1" onkeydown="if(event.key==='Enter')fsBuscar()">
@@ -1097,7 +1084,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relagentes">
       <div class="panel">
         <div class="big">Agentes e comissões</div>
-        <div class="muted" style="margin:4px 0 10px">Comissão por agente (percentual × volume dos borderôs atribuídos). Módulo básico, pronto para quando você quiser usar — ao atribuir um agente a um borderô, ele passa a somar aqui.</div>
         <div class="opbar">
           <select id="ragEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <span class="perlbl">Mov.: <input type="date" id="ragDe"> a <input type="date" id="ragAte"></span>
@@ -1126,7 +1112,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Contratos e cartas</div>
-        <div class="muted" style="margin:4px 0 12px">Modelos prontos: contrato de fomento mercantil, carta de cessão de crédito, confissão de dívida e carta de endosso. Escolha o tipo e o cedente, revise o texto e gere o PDF (papel timbrado preto/amarelo).</div>
         <div class="opbar">
           <select id="dcTipo" onchange="dcTipoMuda()">
             <option value="cessao">Carta de cessão de crédito</option>
@@ -1177,7 +1162,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Manual do sistema</div>
-        <div class="muted" style="margin:4px 0 12px">O que faz cada botão, menu por menu. Clique num título para abrir. Use a busca para achar uma função pelo nome. O PDF sai em papel timbrado para impressão ou arquivo.</div>
         <div class="opbar">
           <input id="manQ" placeholder="buscar função… (ex.: borderô, boleto, pendência)" oninput="manFiltra()" autocomplete="off">
           <button class="mini" onclick="manToggleAll(true)">Abrir tudo</button>
@@ -1209,7 +1193,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Nota promissória</div>
-        <div class="muted" style="margin:4px 0 12px">Escolha o borderô e emita a promissória: do valor total do borderô (assinada pelo cedente), uma por sacado, ou de um sacado específico. Sai em papel timbrado preto/amarelo.</div>
         <div class="opbar">
           <div class="ced-wrap"><input id="prCedInput" placeholder="cedente — nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="prCedList"></div></div>
           <select id="prBord" onchange="prBordMuda()" style="display:none"></select>
@@ -1247,7 +1230,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Google Drive</div>
-        <div class="muted" style="margin:4px 0 14px">Conexão do sistema com o Google Drive da Negocial (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a pasta de cada cedente abre direto pelo botão <b>Documentos de cedente</b> no cadastro.</div>
         <div class="gcard">
           <div class="gst"><span class="dot off" id="gDot"></span><span id="gStatus">Verificando conexão…</span></div>
           <div id="gActions"></div>
@@ -1275,7 +1257,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Emissão de notas fiscais</div>
-        <div class="muted" style="margin:4px 0 14px">Operações da <b>Negocial</b> no período (a NF é por operação; só a Negocial emite NF). Todas vêm marcadas — tire da lista o que não for emitir. Mostra o cliente e as taxas descontadas no borderô.</div>
         <div class="nfbar">
           <label>Período:</label>
           <input type="date" id="nfDe"> <span class="muted">até</span> <input type="date" id="nfAte">
@@ -1318,7 +1299,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Instruções bancárias</div>
-        <div class="muted" style="margin:4px 0 10px">Instruções enviadas ao banco sobre boletos já registrados (baixa, alteração de vencimento, abatimento, protesto…). Baixas, prorrogações e recompras geram instrução automática. As pendentes entram na próxima Remessa (CNAB).</div>
         <div class="opbar" style="position:relative">
           <button class="mini on" onclick="instrNova()">+ Nova instrução manual</button>
           <select id="inFiltro" onchange="instrLista()"><option value="P">Pendentes</option><option value="E">Enviadas</option><option value="C">Canceladas</option><option value="">Todas</option></select>
@@ -1374,7 +1354,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #boletos .bltab.on{color:var(--accent);border-bottom-color:var(--accent)}
       </style>
       <div class="cvtop">
-        <div><h2>Boletos <span class="muted" style="font-size:13px;font-weight:400">— Bradesco</span></h2><div class="cvsub" id="blSub">Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras. A 2ª via reimprime um boleto já emitido.</div></div>
+        <div><h2>Boletos <span class="muted" style="font-size:13px;font-weight:400">— Bradesco</span></h2></div>
       </div>
       <div class="bltabs">
         <button class="bltab on" id="blTabEmit" onclick="openBoletos('emitir')">Emissão</button>
@@ -1472,7 +1452,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </style>
       <div class="panel">
         <div class="big">Simulador de borderô — cálculo ao vivo</div>
-        <div class="muted" style="margin:4px 0 14px">Escolha o cedente, informe os títulos e veja o líquido na hora. É só simulação (não gera borderô).</div>
         <div class="srow">
           <div class="ced-wrap">
             <label>Cedente</label>
@@ -1520,8 +1499,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #parametros .pf input{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:9px;padding:9px 11px;font:inherit;font-size:13px}
       #parametros .pbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Parâmetros da empresa</h2>
-      <div class="muted" style="margin:4px 0 14px">Dados da Negocial e da NF usados em PDFs, boletos e cartas. Só a Diretoria altera.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Parâmetros da empresa</h2>
       <div class="pcard">
         <div class="ptabs" id="pTabs"></div>
         <div class="pgrid">
@@ -1553,8 +1531,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #usuarios .novo{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px;max-width:760px}
       #usuarios .novo .f{display:flex;flex-direction:column;gap:4px}#usuarios .novo label{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Usuários e permissões</h2>
-      <div class="muted" style="margin:4px 0 14px">Quem acessa o sistema e em que nível. Diretoria vê tudo; Cedente usa o portal. Senha de 8 dígitos, trocada no 1º acesso. Só a Diretoria altera.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Usuários e permissões</h2>
       <div class="novo">
         <div class="f"><label>Login</label><input id="uLogin" placeholder="nome de acesso ou CNPJ"></div>
         <div class="f"><label>Nome</label><input id="uNome"></div>
@@ -1573,8 +1550,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #taxas input.desc{width:200px}
       #taxas .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 12px;font-size:11.5px;cursor:pointer}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Taxas e coeficientes</h2>
-      <div class="muted" style="margin:4px 0 14px">Padrão de cada tipo de documento: taxa, prazo e se emite boleto. A taxa específica de cada cedente continua no cadastro. Só a Diretoria altera.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Taxas e coeficientes</h2>
       <table><thead><tr><th>Tipo de documento</th><th>Taxa padrão (%)</th><th>Prazo (dias)</th><th>Emite boleto</th><th></th></tr></thead><tbody id="txRows"></tbody></table>
     </div>
     <!-- UTILITÁRIOS: Limites e restrições -->
@@ -1589,8 +1565,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #limites .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11.5px;cursor:pointer}
       #limites .tag{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Limites e restrições</h2>
-      <div class="muted" style="margin:4px 0 14px">Tipos de restrição usados no cadastro dos clientes (ex.: Serasa, protesto, cheque devolvido). O limite de crédito de cada cliente é definido no cadastro dele.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Limites e restrições</h2>
       <div class="lcard">
         <div class="novo"><input id="resNova" placeholder="Nova restrição (ex.: Protesto)" style="flex:1"><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px" onclick="resNovo()">Adicionar</button></div>
         <table><thead><tr><th>Restrição</th><th>Em uso</th><th></th></tr></thead><tbody id="resRows"></tbody></table>
@@ -1611,8 +1586,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #bancos .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11px;cursor:pointer}
       #bancos .add{background:var(--accent);color:#0f0f0f;border:0;font-weight:700}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Bancos e portadores</h2>
-      <div class="muted" style="margin:4px 0 14px">Bancos (código, nome, CNAB, conta contábil) e portadores (carteira, acordo, irrecuperáveis). Só a Diretoria altera.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Bancos e portadores</h2>
       <div class="bpwrap">
         <div class="bpcard">
           <h3>Bancos</h3>
@@ -1637,8 +1611,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #feriados td{padding:7px;border-bottom:1px solid var(--line)}
       #feriados .mini{background:#0f0f0f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:5px 10px;font-size:11.5px;cursor:pointer}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Feriados</h2>
-      <div class="muted" style="margin:4px 0 14px">Calendário de feriados usado no cálculo de prazos e vencimentos. <span id="ferAnoLbl"></span></div>
+      <h2 style="font-size:20px;margin:0 0 14px">Feriados</h2>
       <div class="fcard">
         <div class="novo"><div style="display:flex;flex-direction:column;gap:4px"><label style="font-size:10px;text-transform:uppercase;color:var(--muted)">Data</label><input type="date" id="ferData"></div><div style="display:flex;flex-direction:column;gap:4px;flex:1"><label style="font-size:10px;text-transform:uppercase;color:var(--muted)">Descrição</label><input id="ferDesc" placeholder="ex.: Independência" style="width:100%"></div><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px" onclick="ferNovo()">Adicionar</button></div>
         <table><thead><tr><th style="width:120px">Data</th><th>Descrição</th><th style="width:60px"></th></tr></thead><tbody id="ferRows"></tbody></table>
@@ -1705,8 +1678,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #backup .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 20px;font-size:14px;cursor:pointer}
       #backup .big[disabled]{opacity:.6;cursor:default}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Backup dos dados</h2>
-      <div class="muted" style="margin:4px 0 14px">Cópia completa do banco para você guardar fora do Render.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Backup dos dados</h2>
       <div class="bcard">
         <div class="alerta"><b>Importante:</b> o banco roda em plano pago no Render, com recuperação de até 3 dias. Mesmo assim, baixe uma cópia regularmente e guarde fora do Render (Google Drive, computador ou HD externo). O arquivo é um <b>.sql.gz</b> (compactado) restaurável.</div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
@@ -1728,8 +1700,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #avalistas .tag{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
       #avalistas td.n{text-align:right;font-variant-numeric:tabular-nums}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Avalistas e sócios</h2>
-      <div class="muted" style="margin:4px 0 14px">Lista de cadastro dos avalistas e sócios vinculados aos cedentes. O vínculo é feito no cadastro do cedente.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Avalistas e sócios</h2>
       <div class="acard">
         <div class="busca"><input id="avBusca" placeholder="Buscar por nome, CPF/CNPJ ou cedente…" onkeydown="if(event.key==='Enter')avCarrega()"><button class="mini" style="background:var(--accent);color:#0f0f0f;border:0;font-weight:700;padding:8px 16px;border-radius:7px;cursor:pointer" onclick="avCarrega()">Buscar</button></div>
         <table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Telefone</th><th>Tipo</th><th>Cedente vinculado</th><th class="n">Cotas</th></tr></thead><tbody id="avRows"></tbody></table>
@@ -1746,8 +1717,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #contabil .big[disabled]{opacity:.6;cursor:default}
       #contabil ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Integração contábil</h2>
-      <div class="muted" style="margin:4px 0 14px">Exporta os lançamentos do período em planilha Excel (.xlsx) para conciliação contábil e bancária.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Integração contábil</h2>
       <div class="ccard">
         <div class="linha">
           <div><label>De</label><input type="date" id="ctDe"></div>
@@ -1776,8 +1746,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #concilia .drop{border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px;color:var(--muted);text-align:center}
       #concilia ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
       </style>
-      <h2 style="font-size:20px;margin:0 0 2px">Conciliação bancária</h2>
-      <div class="muted" style="margin:4px 0 14px">Gera os 3 arquivos da conciliação (modelo NF 03) a partir do extrato do Bradesco e dos dados do sistema, e salva na pasta <b>Conciliação bancária</b> do Google Drive. Não envia mensagem a ninguém.</div>
+      <h2 style="font-size:20px;margin:0 0 14px">Conciliação bancária</h2>
       <div class="ccard">
         <div class="linha">
           <div><label>De</label><input type="date" id="cbDe"></div>
@@ -4633,13 +4602,6 @@ function openBoletos(modo){
   document.getElementById('blTabEmit').classList.toggle('on',!rem&&!ret);
   document.getElementById('blTabRem').classList.toggle('on',rem);
   document.getElementById('blTabRet').classList.toggle('on',ret);
-  document.getElementById('blSub').textContent=rem
-    ?'Gere o arquivo de remessa CNAB 400 dos boletos emitidos e envie ao Bradesco. Os títulos ficam marcados como enviados.'
-    :ret
-    ?'Carregue o arquivo de retorno do Bradesco. O sistema confere o que o banco pagou/baixou e dá baixa automática nos títulos — mostrando tudo antes de confirmar.'
-    :(BL.modo==='segunda')
-    ?'Reimpressão (2ª via) dos boletos já emitidos por este sistema. Clique em "2ª via" no título para reimprimir.'
-    :'Selecione os títulos em aberto e emita os boletos. O sistema gera o nosso número, a linha digitável e o código de barras.';
   if(ret){blRetHist();return;}
   if(rem){blRemPrevia();blRemHist();return;}
   var q=document.getElementById('blQual');if(q)q.value=(BL.modo==='segunda')?'0':'1';
@@ -5726,11 +5688,6 @@ function openNovoBordero(modo,edicao){
   var sim=nbModo==='simulacao';
   var eb=edicao?nbEditB:null;
   document.getElementById('nbTitulo').textContent=eb?(sim?'Alterar simulação #'+eb.id:'Alterar borderô '+eb.numero):(sim?'Simulador de borderô':'Novo borderô');
-  document.getElementById('nbSub').textContent=eb
-    ?'Mude o que precisar: cedente, data, taxas, títulos (incluir, alterar, tirar), recompra e pendências. Nada muda até clicar em Salvar alterações.'
-    :(sim
-    ?'Monte igual a um borderô (recompra, pendências, importação). Salve a simulação para alterar, excluir ou transformar em borderô depois.'
-    :'A simulação vira um borderô de verdade na empresa do topo. Um tipo de documento por borderô. Cálculo ao vivo.');
   document.getElementById('nbGravarBtn').textContent=eb?'Salvar alterações':(sim?'Salvar simulação':'Gravar borderô');
   var lb=document.getElementById('nbLimparBtn');if(lb){lb.textContent=eb?'Cancelar alteração':'Limpar';}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
