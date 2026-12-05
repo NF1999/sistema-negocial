@@ -1025,7 +1025,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="screen relrep" id="relbord">
       <div class="panel">
         <div class="big">Relatório de operações / borderôs</div>
-        <div class="muted" style="margin:4px 0 10px">Borderôs com filtros e totais. Empresa vazia = Negocial + NF. Período pela data de movimentação.</div>
+        <div class="muted" style="margin:4px 0 10px">Borderôs com filtros (totais no PDF). Empresa vazia = Negocial + NF. Período pela data de movimentação.</div>
         <div class="opbar">
           <select id="rbEmp"><option value="">Empresa: ambas</option><option value="1">Negocial</option><option value="2">NF</option></select>
           <input id="rbQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:240px;flex:1" onkeydown="if(event.key==='Enter')rbBuscar()">
@@ -1035,7 +1035,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="document.getElementById('rbDe').value='';document.getElementById('rbAte').value='';document.getElementById('rbQ').value='';rbBuscar()">Limpar</button>
           <button class="mini on" id="rbPdfBtn" onclick="rbPDF()" disabled>Gerar PDF</button>
         </div>
-        <div class="tot"><div>Borderôs: <b id="rbQtd">—</b></div><div>Valor títulos: <b id="rbTotV">—</b></div><div>Líquido: <b id="rbTotL">—</b></div></div>
         <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Nº</th><th>Data</th><th>Cedente</th><th class="num">Títulos</th><th class="num">Valor</th><th class="num">Líquido</th><th>Situação</th></tr></thead><tbody id="rbRows"><tr><td colspan="8" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
@@ -3182,8 +3181,7 @@ function rbBuscar(){
   var tb=document.getElementById('rbRows');tb.innerHTML='<tr><td colspan="8" class="muted" style="padding:16px">Buscando…</td></tr>';
   fetch('/api/operacoes/relatorios/borderos?'+p.toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}RB.rows=d.borderos||[];RB.resumo=d.resumo||{};
-    document.getElementById('rbQtd').textContent=(RB.resumo.qtd||0).toLocaleString('pt-BR')+(RB.resumo.truncado?' (3000)':'');
-    document.getElementById('rbTotV').textContent='R$ '+fmtM(RB.resumo.valor_titulos);document.getElementById('rbTotL').textContent='R$ '+fmtM(RB.resumo.valor_liquido);
+    if(RB.resumo.truncado)toast('Mostrando só os primeiros 3000 borderôs. Refine os filtros.');
     document.getElementById('rbPdfBtn').disabled=!RB.rows.length;
     if(!RB.rows.length){tb.innerHTML='<tr><td colspan="8" class="muted" style="padding:16px">Nenhum borderô.</td></tr>';return;}
     tb.innerHTML=RB.rows.map(function(b){return '<tr><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+esc(b.cedente||'—')+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td><span class="tag">'+sitBord(b.situacao)+'</span></td></tr>';}).join('');
