@@ -1325,7 +1325,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // série mensal (12 meses) por mês de vencimento: valor em aberto x valor pago (baixado)
     const p_serie = (query(`
       with meses as (
-        select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot
+        select to_char(d,'YYYY-MM') ym, (array['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'])[extract(month from d)::int] rot
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
       ),
       agg as (
@@ -1365,7 +1365,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // guardas contra títulos com valores corrompidos na migração (deságio > valor, taxa/prazo absurdos)
     const p_opSerie = (query(`
       with meses as (
-        select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot
+        select to_char(d,'YYYY-MM') ym, (array['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'])[extract(month from d)::int] rot
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
       ),
       agg as (
@@ -1425,7 +1425,7 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
     // saldo da carteira e vencido no fim de cada mês (snapshot ponto-no-tempo)
     const p_snap = (query(`
       with meses as (
-        select to_char(d,'YYYY-MM') ym, to_char(d,'TMMon') rot,
+        select to_char(d,'YYYY-MM') ym, (array['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'])[extract(month from d)::int] rot,
                least((d + interval '1 month' - interval '1 day')::date, current_date) fim
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
       )
