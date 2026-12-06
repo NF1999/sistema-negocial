@@ -2809,14 +2809,30 @@ function sitCobSelect(t){
   if(!SIT_COB||!SIT_COB.length)return '';
   var opts=SIT_COB.filter(function(s){return s.ativo||s.id==t.situacao_cobranca_id;}).map(function(s){
     return '<option value="'+s.id+'"'+(t.situacao_cobranca_id==s.id?' selected':'')+'>'+esc(s.nome)+'</option>';}).join('');
-  return '<select class="sitSel" onchange="situacaoCobSet('+t.id+',this.value)" title="situação do título">'+opts+'</select>';
+  return '<select class="sitSel" data-ant="'+(t.situacao_cobranca_id||'')+'" onchange="situacaoCobSet('+t.id+',this.value,this)" title="situação do título">'+opts+'</select>';
 }
-function situacaoCobSet(id,sc){
+// grava só o título e atualiza a linha na tela (sem recarregar a consulta inteira)
+function situacaoCobSet(id,sc,sel){
   var nome=(SIT_COB.find(function(s){return s.id==sc;})||{}).nome||'';
-  if(!confirm('Mudar a cobrança deste título para "'+nome+'"?')){consultaBuscar();return;}
+  var volta=function(){if(sel)sel.value=sel.dataset.ant||'';};
+  if(!confirm('Mudar a cobrança deste título para "'+nome+'"?')){volta();return;}
+  if(sel)sel.disabled=true;
   apiPatch('/api/operacoes/titulos/'+id+'/situacao-cobranca',{situacao_cobranca_id:+sc},'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);consultaBuscar();return;}
-    toast('Cobrança: '+nome);consultaBuscar();});
+    if(sel)sel.disabled=false;
+    if(r.error){toast('Erro: '+r.error);volta();return;}
+    toast('Cobrança: '+nome);
+    if(!sel){consultaBuscar();return;}
+    sel.dataset.ant=String(sc);
+    // filtro por outra cobrança: o título sai da lista
+    var f=(document.getElementById('ctSit')||{}).value||'';
+    if(f.charAt(0)==='c'&&f.slice(1)!=String(sc)){
+      var tr=sel.closest('tr');if(tr)tr.remove();
+      if(typeof CT_SEL!=='undefined'&&CT_SEL[id]){delete CT_SEL[id];ctSelRender();}
+      var n=document.getElementById('ctRows').children.length;
+      document.getElementById('ctCount').textContent=n+' título(s)';
+      if(document.getElementById('ctSomaChk').checked)consultaBuscar(); // refaz o somatório
+    }
+  }).catch(function(e){if(sel)sel.disabled=false;volta();toast('Falha: '+e.message);});
 }
 // ===== cadastro de situações (UTILITÁRIOS) =====
 function openSitCad(){openModal('situaModal');sitCadTab('cob');sitCadRender();sitCadSitRender();}
