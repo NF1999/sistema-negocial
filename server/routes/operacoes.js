@@ -1954,7 +1954,7 @@ router.get('/titulos/consulta', async (req, res) => {
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
               (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0) as parcial,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
-              exists(select 1 from aviso_cessao ac where ac.titulo_ids @> array[t.id]::bigint[]) as avisado,
+              (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac)) as avisado, -- 1 leitura só (antes: 1 por linha)
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               b.perc_desagio,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
