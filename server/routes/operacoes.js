@@ -2,7 +2,7 @@
 const express = require('express');
 const { consultaCnpj } = require('../receita');
 const { query, pool } = require('../db');
-const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados } = require('../calc');
+const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados, diaUtil } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
@@ -1299,28 +1299,42 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // Exclui os irrecuperáveis (situação de cobrança 9), que o Leo mandou esconder.
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
+    // Dias úteis (pedido do Leo, 06/12): vencimento em fim de semana/feriado passa para o
+    // próximo dia útil. Só é VENCIDO o título cujo vencimento efetivo já passou, ou seja,
+    // dt_vencimento <= último dia útil antes de hoje (L). Feriados: fixos nacionais + tabela feriado.
+    const hojeS = (await query(`select current_date::text as d`)).rows[0].d;
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const passo = (s, n) => { const x = new Date(s + 'T00:00:00'); do { x.setDate(x.getDate() + n); } while (!diaUtil(x, FER)); return iso(x); };
+    const hojeUtil = diaUtil(new Date(hojeS + 'T00:00:00'), FER);
+    const L = passo(hojeS, -1);            // último dia útil antes de hoje
+    const L2 = passo(L, -1);               // dia útil anterior a L ("vencidos ontem" = (L2, L])
+    const N = passo(hojeS, 1);             // próximo dia útil depois de hoje
+    const vc = `t.dt_vencimento <= '${L}'::date`;                                   // vencido
+    const hj = hojeUtil ? `t.dt_vencimento > '${L}'::date and t.dt_vencimento <= current_date` : 'false';
+    const am = `t.dt_vencimento > '${hojeUtil ? hojeS : L}'::date and t.dt_vencimento <= '${N}'::date`;
+    const on = `t.dt_vencimento > '${L2}'::date and ${vc}`;
     // KPIs: vence hoje, amanhã, carteira em aberto, líquido da carteira, e vencidos
     const p_kpi = (query(`
       select
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento = current_date),0) as hoje_v,
-        count(*) filter (where ${ab} and t.dt_vencimento = current_date) as hoje_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento = current_date+1),0) as amanha_v,
-        count(*) filter (where ${ab} and t.dt_vencimento = current_date+1) as amanha_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${hj}),0) as hoje_v,
+        count(*) filter (where ${ab} and ${hj}) as hoje_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${am}),0) as amanha_v,
+        count(*) filter (where ${ab} and ${am}) as amanha_q,
         coalesce(sum(t.valor_titulo) filter (where ${ab}),0) as carteira_v,
         count(*) filter (where ${ab}) as carteira_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento >= current_date),0) as aberto_v,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) as venc_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date) as venc_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-1),0) as vb0_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-1) as vb0_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-7),0) as vb1_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-7) as vb1_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-15),0) as vb2_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-15) as vb2_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-180),0) as vb3_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-180) as vb3_q,
-        coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365),0) as vb4_v,
-        count(*) filter (where ${ab} and t.dt_vencimento < current_date and t.dt_vencimento >= current_date-365) as vb4_q
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and not (${vc})),0) as aberto_v,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${vc}),0) as venc_v,
+        count(*) filter (where ${ab} and ${vc}) as venc_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${on}),0) as vb0_v,
+        count(*) filter (where ${ab} and ${on}) as vb0_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-7),0) as vb1_v,
+        count(*) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-7) as vb1_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-15),0) as vb2_v,
+        count(*) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-15) as vb2_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-180),0) as vb3_v,
+        count(*) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-180) as vb3_q,
+        coalesce(sum(t.valor_titulo) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-365),0) as vb4_v,
+        count(*) filter (where ${ab} and ${vc} and t.dt_vencimento >= current_date-365) as vb4_q
       from titulo t ${J} where ${aCond} and coalesce(b.simulacao,false)=false${eCond}`)).then(r => r.rows[0]);
     // série mensal (12 meses) por mês de vencimento: valor em aberto x valor pago (baixado)
     const p_serie = (query(`
@@ -1391,9 +1405,9 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // vencidos em aberto (lista) - maiores atrasos recentes
     const p_vencidos = (query(`
       select t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-             (current_date - t.dt_vencimento) as dias_atraso, s.nome as sacado, b.empresa_id
+             (current_date - t.dt_vencimento) as dias_atraso, (${on}) as ontem, s.nome as sacado, b.empresa_id
       from titulo t ${J}
-      where ${ab} and ${aCond} and t.dt_vencimento < current_date and coalesce(b.simulacao,false)=false${eCond}
+      where ${ab} and ${aCond} and ${vc} and coalesce(b.simulacao,false)=false${eCond}
       order by t.dt_vencimento desc limit 12`)).then(r => r.rows);
     // as consultas rodam ao mesmo tempo (antes rodavam uma depois da outra)
     const [kpi, serie, topSac, topCed, topPort, topTipo, opSerie, vencidos] = await Promise.all([
