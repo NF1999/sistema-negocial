@@ -1052,7 +1052,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <input id="rfQ" placeholder="cedente — nome ou CNPJ/CPF…" style="min-width:200px;flex:1" onkeydown="if(event.key==='Enter')rfBuscar()">
           <select id="rfSit" title="situação do título (sacados)"><option value="ativos" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option><option value="C">Cancelados</option><option value="todos">Todas as situações</option></select>
           <select id="rfCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
-          <label class="perlbl" title="lista os sacados (títulos) de cada borderô"><input type="checkbox" id="rfSac" checked onchange="rfBuscar()"> Mostrar sacados</label>
+          <label class="perlbl" title="lista os sacados (títulos) de cada borderô"><input type="checkbox" id="rfSac" onchange="rfBuscar()"> Mostrar sacados</label>
           <select id="rfPor" title="base do período"><option value="mov">Período: movimentação</option><option value="emissao">Período: emissão</option></select>
           <span class="perlbl"><input type="date" id="rfDe"> a <input type="date" id="rfAte"></span>
           <button class="mini" onclick="rfBuscar()">Buscar</button>
@@ -3209,7 +3209,7 @@ function rxPDF(){if(!RX.rows.length)return;
 
 // ----- Financeiro / Cedente -----
 var RF={rows:[],resumo:null};
-function openRelFin(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfin').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
+function openRelFin(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfin').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});document.getElementById('rfSac').checked=false;
   if(SIT_COB){rfFillCob();rfBuscar();}else loadSitCob(function(){rfFillCob();rfBuscar();});}
 function rfFillCob(){var sel=document.getElementById('rfCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
 function rfSitTxt(){var a=document.getElementById('rfSit'),b=document.getElementById('rfCob');return a.options[a.selectedIndex].textContent+' · '+(b.value?b.options[b.selectedIndex].textContent:'Cobrança: todas');}
