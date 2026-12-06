@@ -7,6 +7,7 @@ const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
 const { condBusca, ordemInicio } = require('../busca');
+const arqBord = require('../bordero_arquivos');
 const router = express.Router();
 
 // feriados (tabela feriado) em cache de 1 min, usados no vencimento efetivo de todo cálculo de dias
@@ -555,19 +556,57 @@ router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, re
     if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
     if (!b.simulacao) { await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já está efetivado.' }); }
     const numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [b.empresa_id])).rows[0].n);
-    const dtMov = String(b.dt_movimentacao).slice(0, 10);
     await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [id, numero]);
     // baixa automática se o líquido a pagar for zero (igual ao borderô novo)
     const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
     if (net <= 0.005) {
-      await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, id]);
+      await client.query(`update bordero set pago=true, dt_pagamento=dt_movimentacao, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$1`, [id]);
     }
     await client.query('commit');
     res.json({ ok: true, bordero_id: id, numero });
+    arqBord.sincronizaDepois(id); // arquivos que esperavam na simulação vão agora para a pasta do borderô
   } catch (err) {
     try { await client.query('rollback'); } catch (e) {}
     res.status(500).json({ error: String(err.message || err) });
   } finally { client.release(); }
+});
+
+// ----- Arquivos lidos no lançamento (foto/PDF/XML) -> Google Drive, pasta do nº do borderô -----
+// POST /borderos/:id/arquivos (corpo = bytes do arquivo; nome em X-Nome-Arquivo, codificado)
+router.post('/borderos/:id/arquivos', exigeLogin, exigeDiretoria,
+  express.raw({ type: () => true, limit: '25mb' }),
+  async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const b = (await query(`select id, simulacao from bordero where id=$1`, [id])).rows[0];
+      if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!buf.length) return res.status(400).json({ error: 'Arquivo vazio' });
+      let nome = 'arquivo';
+      try { nome = decodeURIComponent(String(req.get('X-Nome-Arquivo') || 'arquivo')); } catch (e) {}
+      nome = nome.replace(/[\\/]+/g, ' ').slice(0, 200) || 'arquivo';
+      const mime = String(req.get('Content-Type') || 'application/octet-stream').split(';')[0];
+      const r = (await query(`insert into bordero_arquivo(bordero_id,nome,mime,tamanho,conteudo) values ($1,$2,$3,$4,$5) returning id`,
+        [id, nome, mime, buf.length, buf])).rows[0];
+      res.json({ ok: true, id: r.id, aguardando: !!b.simulacao });
+      if (!b.simulacao) arqBord.sincronizaDepois(id);
+    } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+  });
+// GET /borderos/:id/arquivos -> lista os arquivos e o link da pasta no Drive
+router.get('/borderos/:id/arquivos', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(`select simulacao, drive_pasta_id from bordero where id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const arquivos = (await query(
+      `select id, nome, mime, tamanho, drive_link, enviado_em, erro, criado_em from bordero_arquivo where bordero_id=$1 order by id`, [id])).rows;
+    res.json({ simulacao: !!b.simulacao, pasta_link: b.drive_pasta_id ? 'https://drive.google.com/drive/folders/' + b.drive_pasta_id : null, arquivos });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+// POST /borderos/:id/arquivos/enviar -> tenta de novo enviar ao Drive o que ficou pendente
+router.post('/borderos/:id/arquivos/enviar', exigeLogin, async (req, res) => {
+  try { res.json(await arqBord.sincroniza(Number(req.params.id))); }
+  catch (err) { res.status(400).json({ error: String(err.message || err) }); }
 });
 
 // POST /borderos/:id/excluir -> exclui simulação (apaga) ou cancela borderô real; estorna recompra/pendências

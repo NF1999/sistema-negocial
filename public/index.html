@@ -532,7 +532,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
-          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="if(curBordero)nbAbrirAlteracao(curBordero.id)">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
+          <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="if(curBordero)nbAbrirAlteracao(curBordero.id)">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini" id="btnArqBord" onclick="bdArqAbrir()" style="display:none">📁 Arquivos</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
           <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
@@ -1805,6 +1805,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 </div></div>
 
 <!-- MODAL: confirmação de ação (reutilizável) -->
+<div class="modal" id="bdArqModal"><div class="sheet" style="max-width:680px">
+      <div class="mh"><div><div class="nm2">Arquivos lidos</div><div class="rl">Fotos, PDFs e XMLs dos títulos deste borderô</div></div><button class="x" data-close>×</button></div>
+      <div class="mbody" id="bdArqBody" style="overflow:auto"></div>
+    </div></div>
 <div class="modal" id="confirmModal"><div class="sheet" style="max-width:460px">
   <div class="mh"><div><div class="nm2" id="cfTitle">Confirmar</div></div><button class="x" id="cfNo">×</button></div>
   <div class="mbody"><div id="cfMsg" style="font-size:14px;line-height:1.55;white-space:pre-line;padding:4px 2px"></div></div>
@@ -2467,6 +2471,7 @@ function openBorderoDetail(id){
     document.getElementById('opDetAcH').style.display=bordEdit?'':'none';
     var _isSim=!!b.simulacao;
     document.getElementById('btnEfetivar').style.display=_isSim?'':'none';
+    bdArqCarrega(b.id);
     var _bex=document.getElementById('btnExcluirBord');_bex.style.display='';_bex.textContent=_isSim?'🗑 Descartar simulação':'🗑 Excluir borderô';
     var _al=[];
     if(b.cedente_status==='B')_al.push('Cedente BLOQUEADO');else if(b.cedente_status==='A')_al.push('Cedente em acompanhamento');
@@ -2700,7 +2705,8 @@ function efetivarSimulacao(){
   toast('Efetivando…');
   apiPatch('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
-    toast('Virou o borderô '+r.numero);openBorderoDetail(curBordero.id);
+    toast('Virou o borderô '+r.numero+'. Arquivos lidos indo para o Google Drive');openBorderoDetail(curBordero.id);
+    var _bid=curBordero.id;setTimeout(function(){if(curBordero&&curBordero.id===_bid)bdArqCarrega(_bid);},8000);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function excluirBordero(){
@@ -3498,6 +3504,7 @@ var MAN_DATA=[
  {k:'OPERAÇÕES',itens:[
    ['Novo borderô','Lança uma nova operação: escolhe o cedente, adiciona os títulos, e as taxas (deságio e ad valorem) são calculadas ao lançar cada título, como na Cuper.'],
    ['Movimentação de borderô','Abre um borderô já lançado para alterar: baixar taxa para NF, corrigir ou cancelar título.'],
+   ['📁 Arquivos (no borderô)','As fotos, PDFs e XMLs lidos ao lançar os títulos ficam guardados no Google Drive, em Negocial — Sistema › Borderôs › Negocial ou NF › nº do borderô — cedente. Na simulação eles esperam e só vão para a pasta quando ela vira borderô. O botão mostra os arquivos, abre a pasta e permite anexar mais.'],
    ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). O PDF fica em Comprovante de liquidação.'],
    ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
    ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
@@ -5842,6 +5849,46 @@ function nbImpRender(){
 }
 ['input','change'].forEach(function(ev){document.addEventListener(ev,function(){if(NB_IMP)nbImpRender();});});
 document.addEventListener('click',function(){if(NB_IMP)setTimeout(nbImpRender,0);});
+// Arquivos lidos (foto/PDF/XML) do borderô em lançamento: ao gravar sobem para o servidor;
+// borderô -> Google Drive "Borderôs/<Negocial|NF>/<nº> — <cedente>"; simulação -> esperam virar borderô.
+var nbArqs=[];
+async function nbEnviaArquivos(bid,arqs,sim){
+  if(!arqs||!arqs.length)return;var ok=0,falha=0;
+  for(var i=0;i<arqs.length;i++){var f=arqs[i];
+    try{var r=await fetch('/api/operacoes/borderos/'+bid+'/arquivos',{method:'POST',
+      headers:{'Content-Type':f.type||'application/octet-stream','X-Nome-Arquivo':encodeURIComponent(f.name)},body:f}).then(function(x){return x.json();});
+      if(r&&r.ok)ok++;else falha++;}catch(e){falha++;}}
+  if(falha)toast(falha+' arquivo(s) lido(s) não foram guardados. Anexe de novo em "Arquivos" no borderô.');
+  else toast(ok+' arquivo(s) lido(s) guardado(s)'+(sim?'; vão para o Google Drive quando a simulação virar borderô':' e indo para o Google Drive, na pasta do borderô'));
+  if(curBordero&&String(curBordero.id)===String(bid))bdArqCarrega(bid);
+}
+function bdArqCarrega(id){var bt=document.getElementById('btnArqBord');if(!bt)return;bt.style.display='none';
+  fetch('/api/operacoes/borderos/'+id+'/arquivos').then(function(r){return r.json();}).then(function(d){
+    if(!curBordero||String(curBordero.id)!==String(id))return;
+    var n=(d.arquivos||[]).length;bt.dataset.n=n;bt.textContent='📁 Arquivos ('+n+')';bt.style.display='';}).catch(function(){});}
+function bdArqAbrir(){if(!curBordero)return;var id=curBordero.id;
+  fetch('/api/operacoes/borderos/'+id+'/arquivos').then(function(r){return r.json();}).then(function(d){
+    var arr=d.arquivos||[];
+    var lin=arr.map(function(a){var st=a.drive_link?'<a href="'+esc(a.drive_link)+'" target="_blank" rel="noopener">abrir no Drive</a>'
+        :(d.simulacao?'<span class="muted">aguardando virar borderô</span>':(a.erro?'<span style="color:#e8a0a0">não enviado: '+esc(a.erro)+'</span>':'<span class="muted">enviando…</span>'));
+      return '<tr><td>'+esc(a.nome)+'</td><td class="num">'+(a.tamanho?Math.max(1,Math.round(a.tamanho/1024))+' KB':'')+'</td><td>'+st+'</td></tr>';}).join('');
+    var pend=arr.some(function(a){return !a.drive_link;});
+    var h='<div class="muted" style="margin-bottom:10px">'+(d.simulacao?'Simulação: os arquivos ficam guardados e vão para o Google Drive, na pasta com o número do borderô, quando ela virar borderô.':'Pasta no Google Drive: Borderôs › '+esc(curBordero.empresa||'')+' › '+esc(curBordero.numero)+' — '+esc(curBordero.cedente||''))+'</div>'+
+      (arr.length?'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Arquivo</th><th class="num">Tamanho</th><th style="text-align:left">Drive</th></tr></thead><tbody>'+lin+'</tbody></table>':'<div class="muted">Nenhum arquivo lido neste '+(d.simulacao?'simulação':'borderô')+'.</div>')+
+      '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'+
+      (d.pasta_link?'<a class="mini on" href="'+esc(d.pasta_link)+'" target="_blank" rel="noopener" style="text-decoration:none">Abrir pasta no Drive</a>':'')+
+      '<button class="mini" onclick="document.getElementById(\'bdArqFile\').click()">+ Anexar arquivo</button>'+
+      (pend&&!d.simulacao?'<button class="mini" onclick="bdArqReenviar()">Enviar pendentes ao Drive</button>':'')+
+      '</div><input type="file" id="bdArqFile" multiple accept=".xml,.pdf,.jpg,.jpeg,.png,.webp,image/*" style="display:none" onchange="bdArqAnexar(this.files);this.value=\'\'">';
+    bdArqModal(h);
+  }).catch(function(e){toast('Falha: '+e.message);});}
+function bdArqModal(html){document.getElementById('bdArqBody').innerHTML=html;document.getElementById('bdArqModal').classList.add('open');}
+async function bdArqAnexar(files){if(!curBordero||!files||!files.length)return;var arr=Array.prototype.slice.call(files);
+  toast('Guardando '+arr.length+' arquivo(s)…');await nbEnviaArquivos(curBordero.id,arr,!!curBordero.simulacao);setTimeout(bdArqAbrir,1500);}
+function bdArqReenviar(){if(!curBordero)return;toast('Enviando ao Drive…');
+  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/arquivos/enviar',{},'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}if(r.erro){toast(r.erro);return;}
+    toast((r.enviados||0)+' enviado(s)'+(r.falhas?' · '+r.falhas+' falha(s)':''));bdArqAbrir();bdArqCarrega(curBordero.id);});}
 async function nbImportFiles(files){
   if(!files||!files.length)return;
   files=Array.prototype.slice.call(files); // o input é limpo logo depois; a FileList esvaziaria no meio da leitura
@@ -5857,6 +5904,7 @@ async function nbImportFiles(files){
       else if(/^image\//.test(f.type)||/^(jpe?g|png|webp)$/.test(ext)){parsed=await nbOcrLer(f,false);}
       else{parsed=nbParseXML(await f.text());}
       var linhas=await nbApplyParsed(parsed,ctx);
+      if(linhas.length)nbArqs.push(f); // vai para o Google Drive, na pasta do nº do borderô, ao gravar
       if(parsed.ocr)ctx.ocr++;
       // some quando todos os títulos deste arquivo tiverem vencimento (ou forem removidos)
       if(parsed.sem_vencimento||linhas.some(function(tr){return !tr.querySelector('.nbVenc').value;}))
@@ -6104,7 +6152,7 @@ function nbLimparConfirma(){
     msg:'Apagar todos os dados digitados ('+(nbModo==='simulacao'?'simulação':'borderô')+', cedente, títulos, recompra e pendências marcadas)?\n\nNada foi gravado ainda; esta ação não pode ser desfeita.',
     onOk:nbLimpar});
 }
-function nbLimpar(){nbImpMsgLimpa();document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
+function nbLimpar(){nbImpMsgLimpa();nbArqs=[];document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};nbPendNet=0;nbCedFloat=0;nbRecTaxaJuros=0;
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
@@ -6201,7 +6249,7 @@ function nbGravar(){
     apiPatch('/api/operacoes/borderos/'+eid+'/completo',body,'PUT').then(function(r){
       if(r.error){toast('Erro: '+r.error);return;}
       toast((sim?'Simulação #'+eid:'Borderô '+r.numero)+' alterado · líquido a pagar R$ '+fmtM(r.liquido_a_pagar));
-      nbSairEdicao();openBorderoDetail(eid);
+      var _arqs=nbArqs.slice();nbSairEdicao();openBorderoDetail(eid);nbEnviaArquivos(eid,_arqs,sim);
     }).catch(function(e){toast('Falha: '+e.message);});
     return;
   }
@@ -6209,7 +6257,7 @@ function nbGravar(){
   apiPatch('/api/operacoes/borderos',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     toast(sim?('Simulação #'+r.bordero_id+' salva'):('Borderô '+r.numero+' gravado'+(r.recompra>0?' · recompra baixada':'')));
-    nbLimpar();openBorderoDetail(r.bordero_id);
+    var _arqs=nbArqs.slice();nbLimpar();openBorderoDetail(r.bordero_id);nbEnviaArquivos(r.bordero_id,_arqs,sim);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 (function(){var inp=document.getElementById('nbCedInput');if(!inp)return;var t=null;
