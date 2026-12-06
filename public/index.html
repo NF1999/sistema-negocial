@@ -7126,7 +7126,7 @@ function renderVencidos(){
   if(!DASH||!DASH.vencidos)return;
   var h3=Array.prototype.filter.call(document.querySelectorAll('#home h3'),function(h){return /vencidos/i.test(h.textContent);})[0];
   if(!h3)return;var tb=h3.closest('.panel').querySelector('tbody');if(!tb)return;
-  var lista=DASH.vencidos.filter(function(t){return (+t.dias_atraso||0)<=vencTabDias;});
+  var lista=DASH.vencidos.filter(function(t){if(vencTabDias===1&&t.ontem!==undefined)return !!t.ontem;return (+t.dias_atraso||0)<=vencTabDias;});
   if(!lista.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px">Nenhum título vencido em aberto neste período.</td></tr>';return;}
   tb.innerHTML=lista.map(function(t){var at=+t.dias_atraso||0;
     return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td class="r tnum">R$ '+fmtM(t.valor_titulo)+'</td><td class="r"><span class="tag late">'+at+' d</span></td><td class="r"><button class="mini" data-avisar="'+esc(t.sacado||'')+'">Avisar</button></td></tr>';}).join('');
