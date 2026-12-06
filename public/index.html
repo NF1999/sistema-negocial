@@ -558,6 +558,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #consulta .muted{color:#9a9aa5}
       #consulta .sitSel{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:5px 7px;font:inherit;font-size:12px}
       #consulta .tag.I{color:#e8a0a0;border-color:#a44}
+      #consulta td.ctv{cursor:pointer;border-radius:6px}
+      #consulta td.ctv:hover{outline:1px dashed var(--accent)}
+      #consulta td.ctv.sel{background:var(--accent);color:#000;font-weight:700}
       </style>
       <div class="panel">
         <div class="big">Consulta de títulos</div>
@@ -581,6 +584,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <span class="muted" id="ctCount"></span>
         </div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
+        <div id="ctSel" style="display:none;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
       </div>
     </div>
@@ -2745,6 +2749,7 @@ function openConsulta(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
+  CT_SEL={};ctSelRender();
   var sk=document.getElementById('ctSomaChk');if(sk&&sk.checked){sk.checked=false;document.getElementById('ctSoma').style.display='none';if(document.getElementById('ctRows').children.length)consultaBuscar();}
   if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
   else if(!document.getElementById('ctRows').children.length)consultaBuscar();
@@ -2767,12 +2772,30 @@ function consultaBuscar(){
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td style="white-space:nowrap">'+esc(t.numero_doc||'—')+(t.avisado?' <span title="Aviso de cessão enviado a este título" style="opacity:.65;font-size:12px;cursor:help">📣</span>':'')+(t.nosso_numero?' <span title="Boleto emitido — nº '+esc(t.nosso_numero)+'" style="opacity:.55;font-size:11px;cursor:help">🧾</span>':'')+'</td>'+
         '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
-        '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td>'+
+        '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num ctv'+(CT_SEL[t.id]?' sel':'')+'" title="Clique para somar" onclick="ctSelToggle(this,'+t.id+','+(+t.valor_titulo||0)+','+(+t.empresa_id||0)+',\''+esc(t.empresa||'').replace(/'/g,'')+'\')">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+'</td>'+
         '<td style="white-space:nowrap">'+sitCobSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+// Clique no valor do título: soma os selecionados (vale entre buscas; limpa ao reabrir a tela)
+var CT_SEL={};
+function ctSelToggle(td,id,valor,empId,emp){
+  if(CT_SEL[id]){delete CT_SEL[id];td.classList.remove('sel');}
+  else{CT_SEL[id]={valor:valor,empresa_id:empId,empresa:emp};td.classList.add('sel');}
+  ctSelRender();
+}
+function ctSelLimpar(){CT_SEL={};document.querySelectorAll('#ctRows td.ctv.sel').forEach(function(td){td.classList.remove('sel');});ctSelRender();}
+function ctSelRender(){
+  var box=document.getElementById('ctSel');if(!box)return;
+  var por={},qtd=0,val=0;
+  Object.keys(CT_SEL).forEach(function(k){var x=CT_SEL[k];var g=por[x.empresa_id]||(por[x.empresa_id]={empresa:x.empresa,qtd:0,valor:0});g.qtd++;g.valor+=x.valor;qtd++;val+=x.valor;});
+  if(!qtd){box.style.display='none';box.innerHTML='';return;}
+  var ids=Object.keys(por).sort();
+  var partes=ids.map(function(k){var g=por[k];return '<span class="emp e'+k+'">'+esc(g.empresa)+'</span> '+g.qtd+' título(s) · <b>R$ '+fmtM(Math.round(g.valor*100)/100)+'</b>';});
+  box.innerHTML='<b style="color:var(--accent)">Selecionados</b> &nbsp; '+partes.join(' &nbsp;|&nbsp; ')+(ids.length>1?' &nbsp;|&nbsp; Total: '+qtd+' título(s) · <b>R$ '+fmtM(Math.round(val*100)/100)+'</b>':'')+' &nbsp; <button class="mini" onclick="ctSelLimpar()">Limpar seleção</button>';
+  box.style.display='';
 }
 // "Valor dos títulos": soma de todos os filtrados (servidor), separada por empresa
 function ctSomaRender(arr){
