@@ -1376,13 +1376,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
 
       <div id="blRemPanel" style="display:none">
-        <div class="blbar" id="blCepBar" style="display:none;border-left-color:#e8a047">
-          <div id="blCepTxt">—</div>
-          <button class="cvbtn2" id="blCepBtn" onclick="blCepLote('carteira')" style="border-color:#e8a047;color:#e8a047">Preencher CEP em lote (Receita)</button>
-        </div>
-        <div class="blbar" id="blCepTodosBar" style="display:none;border-left-color:#8bd0e0">
-          <div id="blCepTodosTxt">—</div>
-          <button class="cvbtn2" id="blCepTodosBtn" onclick="blCepLote('todos')" style="border-color:#8bd0e0;color:#8bd0e0">Preencher CEP de TODOS os sacados (Receita)</button>
+        <div class="blbar" id="blCepFaltaBar" style="display:none;border-left-color:#e8a047;flex-direction:column;align-items:stretch;gap:8px">
+          <div id="blCepFaltaTxt" style="color:#e8a047"></div>
+          <div id="blCepFaltaLista" style="font-size:12.5px"></div>
         </div>
         <div class="blbar"><div id="blRemResumo">—</div>
           <button class="cvbtn2" id="blRemRetirarBtn" onclick="blRemRetirar()" style="border-color:#a44;color:#e8a0a0;display:none">Retirar do envio (0)</button>
@@ -4702,38 +4698,17 @@ function blRemRetomar(id){
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function blCepPendentes(){
-  fetch('/api/cobranca/boletos/cep-lote/pendentes?escopo=carteira').then(function(r){return r.json();}).then(function(d){
-    var bar=document.getElementById('blCepBar');var n=d.restantes||0;
-    if(n>0){bar.style.display='';document.getElementById('blCepTxt').innerHTML='<b style="color:#e8a047">'+n+'</b> sacado(s) sem CEP com título a emitir. Posso buscar o CEP, cidade e UF pela Receita automaticamente.';}
-    else{bar.style.display='none';}
-  }).catch(function(){});
-  // escopo TODOS os sacados PJ sem CEP
+  // Sacados PJ ainda sem CEP, para o Leo corrigir à mão no cadastro do sacado.
   fetch('/api/cobranca/boletos/cep-lote/pendentes?escopo=todos').then(function(r){return r.json();}).then(function(d){
-    var bar=document.getElementById('blCepTodosBar');var n=d.restantes||0;
-    if(n>0){bar.style.display='';document.getElementById('blCepTodosTxt').innerHTML='<b style="color:#8bd0e0">'+n.toLocaleString('pt-BR')+'</b> sacado(s) PJ sem CEP no total. Preenche CEP/cidade/UF de todos pela Receita (roda em blocos; pode levar um tempo).';}
-    else{bar.style.display='none';}
+    var bar=document.getElementById('blCepFaltaBar');var n=d.restantes||0;var itens=d.itens||[];
+    if(!n){bar.style.display='none';return;}
+    bar.style.display='';
+    document.getElementById('blCepFaltaTxt').innerHTML='⚠ <b>'+n.toLocaleString('pt-BR')+'</b> sacado(s) sem CEP. Corrija o CEP no cadastro de cada um (COBRANÇA só gera boleto com CEP correto):';
+    document.getElementById('blCepFaltaLista').innerHTML=itens.map(function(s){
+      var loc=[s.cidade,s.uf].filter(Boolean).join('/');
+      return '<div style="padding:3px 0;border-top:1px solid rgba(255,255,255,.06)"><b>'+esc(s.nome||'—')+'</b> · '+esc(fmtDoc(s.cpf_cnpj))+(loc?' · '+esc(loc):'')+'</div>';
+    }).join('')+(n>itens.length?'<div class="muted" style="padding-top:4px">… e mais '+(n-itens.length)+'</div>':'');
   }).catch(function(){});
-}
-function blCepLote(escopo){
-  escopo=(escopo==='todos')?'todos':'carteira';var isTodos=(escopo==='todos');
-  var btn=document.getElementById(isTodos?'blCepTodosBtn':'blCepBtn');
-  var txt=document.getElementById(isTodos?'blCepTodosTxt':'blCepTxt');
-  if(BL.cepRodando)return;BL.cepRodando=true;
-  document.getElementById('blCepBtn').disabled=true;document.getElementById('blCepTodosBtn').disabled=true;
-  var tot={at:0,fa:0};
-  function passo(){
-    apiPatch('/api/cobranca/boletos/cep-lote/processar',{escopo:escopo,limite:20},'POST').then(function(r){
-      if(r.error){toast('Erro: '+r.error);BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;return;}
-      tot.at+=r.atualizados;tot.fa+=r.falhas;
-      txt.innerHTML='Buscando na Receita… <b>'+tot.at.toLocaleString('pt-BR')+'</b> preenchido(s), '+tot.fa+' sem retorno · <b>'+(r.restantes||0).toLocaleString('pt-BR')+'</b> restante(s)';
-      if(r.rate_limited){txt.innerHTML+=' <span style="color:#e8a047">(Receita limitou, aguardando…)</span>';setTimeout(passo,8000);return;}
-      if(r.restantes>0&&r.processados>0){setTimeout(passo,400);return;}
-      BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;
-      toast('CEP em lote: '+tot.at+' preenchido(s)');
-      blCepPendentes();blRemPrevia();
-    }).catch(function(e){toast('Falha: '+e.message);BL.cepRodando=false;document.getElementById('blCepBtn').disabled=false;document.getElementById('blCepTodosBtn').disabled=false;});
-  }
-  passo();
 }
 function blInstrDet(i){
   if(i.ocorrencia==='06')return 'novo venc. '+blData(i.nova_data);
