@@ -167,6 +167,18 @@ router.post('/send', exigeLogin, async (req, res) => {
   } catch (err) { res.status(502).json({ error: traduzErro(err) }); }
 });
 
+// POST /teste {acct,to} -> e-mail de teste mínimo (só texto, sem anexo), pelo mesmo caminho dos envios do sistema.
+// Serve para separar problema da conta/servidor de problema do conteúdo (anexo, HTML).
+router.post('/teste', exigeLogin, async (req, res) => {
+  const to = String(req.body.to || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return res.status(400).json({ error: 'Informe um e-mail válido' });
+  try {
+    const r = await enviar(req.body.acct, { to, subject: 'Teste do sistema Negocial',
+      text: 'Teste de envio do sistema Negocial (sem anexo). Pode apagar.' });
+    res.json({ ok: true, conta: r.conta, aceitos: r.aceitos, resposta: r.resposta });
+  } catch (err) { res.status(502).json({ error: String(err.message || err) }); }
+});
+
 function traduzErro(err) {
   const m = String((err && err.message) || err || '');
   if (/auth|credential|login|invalid.*password|AUTHENTICATIONFAILED/i.test(m)) return 'Falha de autenticação — confira usuário e senha de app no Render.';

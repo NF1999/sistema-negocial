@@ -4683,7 +4683,8 @@ function ecRender(){
       return '<div>✓ '+ecDH(v.dt_envio)+' para <b>'+esc(v.email_para||'')+'</b>'+(v.email_cco?' · Cco '+esc(v.email_cco):'')+(v.criado_por?' · por '+esc(v.criado_por):'')+
         (v.aceitos&&v.aceitos.length?'<div class="muted" style="font-size:11px;margin-left:14px">aceito pelo servidor para: '+esc(v.aceitos.join(', '))+(v.recusados&&v.recusados.length?' · <span style="color:#e8a0a0">recusado: '+esc(v.recusados.join(', '))+'</span>':'')+'</div>':'')+
         (v.enviados&&String(v.enviados).indexOf('não gravou')===0?' <span style="color:#e8a0a0">('+esc(v.enviados)+')</span>':'')+'</div>';}).join('')+'</div></div>'):'';
-  el.innerHTML=(c.falha?'<div class="avnote" id="ecResultado" style="border-color:#a44;color:#f0b4b4">✗ O e-mail NÃO foi enviado: '+esc(c.falha)+'</div>':'')+
+  el.innerHTML=(c.falha?'<div class="avnote" id="ecResultado" style="border-color:#a44;color:#f0b4b4">✗ O e-mail NÃO foi enviado: '+esc(c.falha)+
+      '<div style="margin-top:8px;color:var(--fg)">'+(c.teste?esc(c.teste):'<button class="avlink" style="font-size:12px;color:#F5C518" onclick="ecTeste()">Enviar um e-mail de teste simples (só texto, sem anexo) para o Cco, ou para o Para se o Cco estiver vazio</button>')+'</div></div>':'')+
     (c.ultimo?'<div class="avnote" id="ecResultado" style="border-color:#2e5531;color:#9fe0a0">✓ E-mail enviado para <b>'+esc(c.ultimo.para)+'</b>'+(c.ultimo.cco?' e com cópia oculta para <b>'+esc(c.ultimo.cco)+'</b>':'')+' com o anexo '+esc((c.ultimo.anexos||[]).join(', '))+'. '+
       ((c.ultimo.aceitos||[]).length?'O servidor de e-mail aceitou entregar para: '+esc(c.ultimo.aceitos.join(', '))+'. ':'')+(c.ultimo.copia_enviados?'Cópia gravada em '+esc(c.ultimo.pasta_enviados||'Enviados')+'.':'<span style="color:#e8a0a0">A cópia em Enviados não foi gravada: '+esc(c.ultimo.erro_enviados||'')+'</span>')+'</div>':'')+
     '<div class="avnote">O e-mail sai direto do sistema pela conta escolhida, com o borderô em PDF anexado, e fica uma cópia em <b>Enviados</b>.</div>'+
@@ -4715,6 +4716,16 @@ async function ecEnviar(){
   }catch(e){c.enviando=false;c.ultimo=null;c.falha=e.message;
     c.envios.unshift({ok:false,dt_envio:new Date().toISOString(),email_para:c.to,erro:e.message});
     ecRender();ecMostraResultado();toast('E-mail não enviado: '+e.message);}
+}
+// teste mínimo: separa problema da conta/servidor (falha também) de problema do conteúdo (teste passa)
+async function ecTeste(){
+  var c=EC;if(!c)return;
+  var para=String(c.bcc||c.to||'').split(/[,;]/)[0].trim();if(!para){toast('Ponha seu e-mail no Cco');return;}
+  c.teste='Enviando o teste para '+para+'…';ecRender();
+  try{var r=await fetch('/api/mail/teste',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acct:c.acct,to:para})}).then(function(x){return x.json();});
+    c.teste=r.ok?('✓ Teste ENVIADO para '+para+' (sem anexo). Confira a caixa de entrada.'):('✗ O teste também falhou: '+(r.error||''));}
+  catch(e){c.teste='✗ O teste também falhou: '+e.message;}
+  ecRender();ecMostraResultado();
 }
 // leva a tela até o quadro do resultado (fica no topo; o botão Enviar fica lá embaixo)
 function ecMostraResultado(){var r=document.getElementById('ecResultado');if(r)r.scrollIntoView({behavior:'smooth',block:'center'});}
