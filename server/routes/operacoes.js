@@ -1333,9 +1333,10 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // ?rapido=1 -> devolve só os últimos números gravados (instantâneo)
     if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
-    const ab = `t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1) <> 9`;
-    // Gráficos/INÍCIO enxergam só cedentes e sacados ativos (e títulos em carteira+ativos).
-    // Exclui os irrecuperáveis (situação de cobrança 9), que o Leo mandou esconder.
+    // Gráficos/INÍCIO enxergam só cedentes e sacados ativos e só títulos "Ativos" (N/P)
+    // com cobrança "Em carteira" (id 1), o mesmo padrão dos filtros do sistema (pedido do
+    // Leo, 07/12): Acordo jurídico, Irrecuperável, Cartório etc. saem dos números.
+    const ab = `t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1) = 1`;
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
     // Dias úteis (pedido do Leo, 06/12): vencimento em fim de semana/feriado passa para o
@@ -1483,8 +1484,8 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
       )
       select m.ym, m.rot,
-        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9),0) carteira,
-        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9 and t.dt_vencimento < m.fim),0) vencido
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) = 1),0) carteira,
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) = 1 and t.dt_vencimento < m.fim),0) vencido
       from meses m
       join bordero b on coalesce(b.simulacao,false)=false${eCond}
       join titulo t on t.bordero_id = b.id
