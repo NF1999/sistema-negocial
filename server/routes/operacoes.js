@@ -1315,6 +1315,16 @@ router.get('/sacados', async (req, res) => {
 //   aberto×pagos, concentração por sacado e por cedente, e vencidos em aberto.
 // Últimos números gravados dos gráficos (por empresa). A tela mostra estes na hora
 // e pede o cálculo novo em segundo plano; cada cálculo novo regrava o registro.
+// Situações de cobrança que contam no INÍCIO/gráficos (Leo, 07/12): Em carteira, Acordo
+// financeiro, Cheque reapresentado, Cheque devolvido e Retirado da Serasa. Ficam de fora
+// Acordo jurídico, Cartório / protesto, Negativado na Serasa e Irrecuperável.
+// (ids lidos por nome; vira uma lista fixa "in (1,2,...)", que funciona dentro de filter ())
+async function cobAtiva() {
+  const ids = (await query(`select id from situacao_cobranca where nome in
+    ('Em carteira','Acordo financeiro','Cheque reapresentado','Cheque devolvido','Retirado da Serasa')`)).rows
+    .map(r => Number(r.id)).filter(Number.isInteger);
+  return `coalesce(t.situacao_cobranca_id,1) in (${ids.length ? ids.join(',') : 1})`;
+}
 async function lerCacheGrafico(chave) {
   const r = (await query('select dados, atualizado_em from dashboard_cache where chave=$1', [chave])).rows[0];
   return r ? Object.assign({}, r.dados, { atualizado_em: r.atualizado_em }) : null;
@@ -1333,9 +1343,10 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     // ?rapido=1 -> devolve só os últimos números gravados (instantâneo)
     if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
-    const ab = `t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1) <> 9`;
-    // Gráficos/INÍCIO enxergam só cedentes e sacados ativos (e títulos em carteira+ativos).
-    // Exclui os irrecuperáveis (situação de cobrança 9), que o Leo mandou esconder.
+    // Gráficos/INÍCIO enxergam só cedentes e sacados ativos e só títulos "Ativos" (N/P)
+    // cuja situação de cobrança conta como carteira ativa (pedido do Leo, 07/12).
+    const COB_ATIVA = await cobAtiva();
+    const ab = `t.situacao in ('N','P') and ${COB_ATIVA}`;
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
     // Dias úteis (pedido do Leo, 06/12): vencimento em fim de semana/feriado passa para o
@@ -1472,6 +1483,7 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
     const chave = 'carteira-' + (emp || 0);
     if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
+    const COB_ATIVA = await cobAtiva();
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
@@ -1483,8 +1495,8 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
         from generate_series(date_trunc('month',current_date) - interval '11 month', date_trunc('month',current_date), interval '1 month') d
       )
       select m.ym, m.rot,
-        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9),0) carteira,
-        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and coalesce(t.situacao_cobranca_id,1) <> 9 and t.dt_vencimento < m.fim),0) vencido
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and ${COB_ATIVA}),0) carteira,
+        coalesce(sum(t.valor_titulo) filter (where t.dt_digitacao <= m.fim and (t.dt_baixa is null or t.dt_baixa > m.fim) and t.situacao <> 'C' and ${COB_ATIVA} and t.dt_vencimento < m.fim),0) vencido
       from meses m
       join bordero b on coalesce(b.simulacao,false)=false${eCond}
       join titulo t on t.bordero_id = b.id
