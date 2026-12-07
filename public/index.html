@@ -976,7 +976,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div><h2>Cobrança de vencidos</h2></div>
       </div>
       <div class="cvfilters">
-        <div class="cvf"><label>Cobrar</label><select id="cvAlvo" onchange="cvBuscar()"><option value="sacado">Sacado (devedor)</option><option value="cedente">Cedente (relação p/ o cliente)</option></select></div>
+        <div class="cvf"><label>Cobrar</label><select id="cvAlvo" onchange="cvBuscar()"><option value="cedente" selected>Cedente (relação p/ o cliente)</option><option value="sacado">Sacado (devedor)</option></select></div>
         <div class="cvf"><label>Situação do título</label><select id="cvCiclo"><option value="ativos">Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option></select></div>
         <div class="cvf"><label>Vencimento de</label><input type="date" id="cvDe"></div>
         <div class="cvf"><label>até</label><input type="date" id="cvAte"></div>
@@ -4908,6 +4908,9 @@ function openCobVenc(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('cobvenc').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
+  // COBRAR abre sempre com "Cedente" marcado (pedido do Leo 07/12)
+  var alvo=document.getElementById('cvAlvo');
+  if(alvo&&alvo.value!=='cedente'){alvo.value='cedente';document.getElementById('cvBody').innerHTML='';}
   var sel=document.getElementById('cvSit');
   if(sel&&sel.options.length<=1){
     fetch('/api/operacoes/situacoes-cobranca?todas=1').then(function(r){return r.json();}).then(function(d){
@@ -5028,7 +5031,7 @@ function cvSalvarModelo(){var m=document.getElementById('cvModelo').value;
   apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function cvEnviar(i,canal){
   var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(sac);
-  if(canal==='whatsapp'){var f=cvFone(sac);if(!f){toast('Sacado sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
+  if(canal==='whatsapp'){var f=cvFone(sac);if(!f){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
   else{if(!sac.email){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem e-mail');return;}var assunto=(COB.alvo==='cedente')?'Relação de títulos vencidos':'Cobrança de títulos em aberto';window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(msg),'_blank');}
   cvMarcar(i,canal,true);
 }
