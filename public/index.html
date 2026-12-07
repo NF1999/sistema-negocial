@@ -577,7 +577,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="todos">Situação: todas</option>
           </select>
           <select id="ctSit" title="Situação de cobrança"><option value="">Cobrança: todas</option></select>
-          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="ctDe" title="vencimento de" onchange="consultaBuscar()"> a <input type="date" id="ctAte" title="vencimento até" onchange="consultaBuscar()"></span>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="ctDe" title="vencimento de" onchange="dtBusca(this,consultaBuscar)"> a <input type="date" id="ctAte" title="vencimento até" onchange="dtBusca(this,consultaBuscar)"></span>
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';consultaBuscar()">Limpar</button>
           <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
@@ -605,12 +605,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #baixa .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
       #baixa .tag.N{color:var(--accent)}#baixa .tag.P{color:#8bd0e0}#baixa .tag.B{color:#9fe0a0;border-color:#2e5531}
       #baixa .muted{color:#9a9aa5}#baixa .atraso{color:#e8a0a0}
+      #baixa td.bxSac{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#baixa td.bxCed{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       </style>
       <div class="panel">
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
           <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
-          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="baixaBuscar()"> a <input type="date" id="bxAte" title="vencimento até" onchange="baixaBuscar()"></span>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="dtBusca(this,baixaBuscar)"> a <input type="date" id="bxAte" title="vencimento até" onchange="dtBusca(this,baixaBuscar)"></span>
           <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="bxVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"> a <input type="text" class="money" id="bxVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"></span>
           <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
@@ -624,7 +625,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="bxLoteLimpar()">Desmarcar</button>
           <button class="mini on" onclick="bxLoteAbrir()">Baixar marcados</button>
         </div>
-        <div class="wrapsc"><table><thead><tr><th style="width:28px"><input type="checkbox" id="bxLoteAll" title="marcar todos os títulos em aberto da lista" onchange="bxLoteTodos(this.checked)"></th><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="bxRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th style="width:28px"><input type="checkbox" id="bxLoteAll" title="marcar todos os títulos em aberto da lista" onchange="bxLoteTodos(this.checked)"></th><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="bxRows"></tbody></table></div>
       </div>
     </div>
 
@@ -766,7 +767,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
           </select>
-          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="prDe" title="vencimento de" onchange="prorScreenBuscar()"> a <input type="date" id="prAte" title="vencimento até" onchange="prorScreenBuscar()"></span>
+          <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="prDe" title="vencimento de" onchange="dtBusca(this,prorScreenBuscar)"> a <input type="date" id="prAte" title="vencimento até" onchange="dtBusca(this,prorScreenBuscar)"></span>
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('prDe').value='';document.getElementById('prAte').value='';document.getElementById('prQ').value='';prorScreenBuscar()">Limpar</button>
           <span class="muted" id="prCount"></span>
@@ -852,10 +853,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <input id="dbQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
           <select id="dbPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <input id="dbBord" placeholder="nº borderô" style="width:110px" onkeydown="if(event.key==='Enter')docBaixaBuscar()">
-          <label class="dbf">baixa de<input type="date" id="dbDeB" onchange="docBaixaBuscar()"></label>
-          <label class="dbf">a<input type="date" id="dbAteB" onchange="docBaixaBuscar()"></label>
-          <label class="dbf">venc. de<input type="date" id="dbDeV" onchange="docBaixaBuscar()"></label>
-          <label class="dbf">a<input type="date" id="dbAteV" onchange="docBaixaBuscar()"></label>
+          <label class="dbf">baixa de<input type="date" id="dbDeB" onchange="dtBusca(this,docBaixaBuscar)"></label>
+          <label class="dbf">a<input type="date" id="dbAteB" onchange="dtBusca(this,docBaixaBuscar)"></label>
+          <label class="dbf">venc. de<input type="date" id="dbDeV" onchange="dtBusca(this,docBaixaBuscar)"></label>
+          <label class="dbf">a<input type="date" id="dbAteV" onchange="dtBusca(this,docBaixaBuscar)"></label>
           <button class="mini" onclick="docBaixaBuscar()">Buscar</button>
           <button class="mini" onclick="docBaixaLimpar()">Limpar</button>
           <span class="muted" id="dbCount"></span>
@@ -2763,7 +2764,7 @@ function consultaBuscar(){
   var somar=document.getElementById('ctSomaChk').checked;
   var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+(somar?'&soma=1':'');
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
-  fetch(url).then(function(r){return r.json();}).then(function(d){
+  buscaUltima('ct',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     if(somar&&document.getElementById('ctSomaChk').checked)ctSomaRender(d.soma||[]);
     var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
@@ -3932,7 +3933,7 @@ function prorScreenBuscar(){
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('prDe').value,ate=document.getElementById('prAte').value;
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
-  fetch(url).then(function(r){return r.json();}).then(function(d){
+  buscaUltima('pr',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
@@ -3962,15 +3963,36 @@ function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){t
     toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado e recalculado');
     (prorOnSalvo||consultaBuscar)();});}
 
+// Busca que só aceita a resposta da ÚLTIMA requisição de cada tela (evita lista "voltar" quando uma resposta antiga chega depois)
+var _BUSCA_SEQ={},_BUSCA_CTRL={};
+function buscaUltima(k,url){var seq=(_BUSCA_SEQ[k]||0)+1;_BUSCA_SEQ[k]=seq;
+  try{if(_BUSCA_CTRL[k])_BUSCA_CTRL[k].abort();}catch(e){}
+  var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;_BUSCA_CTRL[k]=ctrl;
+  return fetch(url,ctrl?{signal:ctrl.signal}:undefined).then(function(r){return r.json();}).then(function(d){
+    if(_BUSCA_SEQ[k]!==seq)return new Promise(function(){});return d;},
+    function(e){if(_BUSCA_SEQ[k]!==seq||(e&&e.name==='AbortError'))return new Promise(function(){});throw e;});}
+// Campo de data com busca: espera terminar de digitar (o Chrome dispara a cada dígito do ano: 0002, 0020, 0202, 2026)
+var _DT_TMR={};
+function dtBusca(inp,fn){var v=inp.value;if(v&&+v.slice(0,4)<1900)return;
+  clearTimeout(_DT_TMR[inp.id]);_DT_TMR[inp.id]=setTimeout(fn,350);}
 // ===== BAIXA / LIQUIDAÇÃO =====
 function openBaixa(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('baixa').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   BX_LOTE={};var _la=document.getElementById('bxLoteAll');if(_la)_la.checked=false;bxLoteUpd();
-  if(SIT_COB)bxFillCob();else loadSitCob(bxFillCob);
-  if(!document.getElementById('bxRows').children.length)baixaBuscar();
+  var vazio=!document.getElementById('bxRows').children.length;
+  if(vazio)bxFiltroRestaura();
+  if(SIT_COB)bxFillCob();else loadSitCob(function(){bxFillCob();if(vazio)baixaBuscar();});
+  if(vazio&&SIT_COB)baixaBuscar();
 }
-function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
+// O filtro da Baixa fica guardado até fechar o navegador (sobrevive a sair da tela e a recarregar a página)
+var BX_FILTRO_CAMPOS=['bxCob','bxDe','bxAte','bxVmin','bxVmax','bxQ','bxPor','bxSit'];
+function bxFiltroGuarda(){try{var o={};BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e)o[id]=e.value;});sessionStorage.setItem('bxFiltro',JSON.stringify(o));}catch(e){}}
+function bxFiltroLido(){try{return JSON.parse(sessionStorage.getItem('bxFiltro')||'null');}catch(e){return null;}}
+function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e&&id!=='bxCob'&&o[id]!=null)e.value=o[id];});}
+function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;
+  var o=bxFiltroLido();if(sel.dataset.pre!=='1'&&o&&o.bxCob!=null){sel.value=o.bxCob;sel.dataset.pre='1';}
+  cobPreCarteira(sel);}
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
   var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
@@ -3979,10 +4001,11 @@ function baixaBuscar(){
   var cob=(document.getElementById('bxCob')||{}).value||'';
   if(BX_LOTE_EMP!==currentEmp){BX_LOTE={};BX_LOTE_EMP=currentEmp;bxLoteUpd();} // lote nunca mistura Negocial e NF
   var _la=document.getElementById('bxLoteAll');if(_la)_la.checked=false;
+  bxFiltroGuarda();
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   var vmin=document.getElementById('bxVmin').value,vmax=document.getElementById('bxVmax').value;
   url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'');
-  fetch(url).then(function(r){return r.json();}).then(function(d){
+  buscaUltima('bx',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
@@ -3999,9 +4022,10 @@ function baixaBuscar(){
       var ck=aberto?'<input type="checkbox" class="bxLoteChk" data-id="'+t.id+'" data-saldo="'+saldo+'" data-doc="'+esc(t.numero_doc||'—')+'" data-sac="'+sacEsc+'"'+(BX_LOTE[t.id]?' checked':'')+' onchange="bxLoteMarca(this)">':'';
       tr.innerHTML='<td>'+ck+'</td><td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
-        '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td class="bxSac" title="'+esc(t.sacado||'')+'">'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td class="num">'+valCell+'</td>'+
         '<td class="'+(atraso?'atraso':'')+'">'+fmtD(t.dt_vencimento)+(atraso?' ⚠':'')+'</td>'+
+        '<td class="bxCed" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td>'+
         '<td>'+sitTag+'</td>'+
         '<td>'+acao+'</td>';
       tb.appendChild(tr);});
@@ -4124,7 +4148,7 @@ function docBaixaBuscar(){
   var dev=(document.getElementById('dbDeV')||{}).value||'',atev=(document.getElementById('dbAteV')||{}).value||'';
   var lbl=document.getElementById('dbEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao=B&ordem=recente&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(bord?'&bordero='+encodeURIComponent(bord):'')+(deb?'&deb='+deb:'')+(ateb?'&ateb='+ateb:'')+(dev?'&de='+dev:'')+(atev?'&ate='+atev:'');
-  fetch(url).then(function(r){return r.json();}).then(function(d){
+  buscaUltima('db',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('dbRows');tb.innerHTML='';var arr=d.titulos||[];
     arr.forEach(function(t){var tr=document.createElement('tr');
