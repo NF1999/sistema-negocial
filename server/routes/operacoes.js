@@ -55,6 +55,14 @@ const SIT_TITULO = { B: 'Baixado', N: 'Em carteira', C: 'Cancelado', P: 'Prorrog
 const SIT_BORDERO = { N: 'Normal', C: 'Cancelado', T: 'Transferido' };
 const STATUS_TIT = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 const labelTitulo = (c) => SIT_TITULO[c] || c || '—';
+// Juros pendentes do título (de baixas de juros): gerados − pagos − levados para pendência de prorrogação.
+// a = alias da tabela titulo na consulta.
+const JPEND_SQL = (a) => `greatest(0, coalesce((select sum(jx.jpend_gerado - jx.jpend_pago) from baixa_titulo jx where jx.titulo_id=${a}.id and jx.estornado=false),0)
+  - coalesce((select sum(px.jpend_titulo) from pendencia px where px.titulo_id=${a}.id and px.jpend_titulo > 0),0))`;
+async function jurosPendentes(exec, id) {
+  const r = (await exec(`select ${JPEND_SQL('t')} as v from titulo t where t.id=$1`, [id])).rows[0];
+  return Math.round((Number(r && r.v) || 0) * 100) / 100;
+}
 
 // GET /api/operacoes/borderos  -> lista de borderôs com filtros
 //   empresa (1|2), q (nome/cnpj do cedente), de, ate (AAAA-MM-DD), limit, offset
@@ -435,8 +443,9 @@ router.get('/cedentes/:id/recompra', async (req, res) => {
               b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               s.nome as sacado,
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor, coalesce(t.valor_baixa,0) as valor_baixa,
-              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0) as parcial,
-              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
+              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa,
+              ${JPEND_SQL('t')} as juros_pendentes
          from titulo t
          join bordero b on b.id = t.bordero_id
          join empresa e on e.id = b.empresa_id
@@ -469,7 +478,7 @@ async function aplicarVinculos(client, o) {
   const recVals = (o.recVals && typeof o.recVals === 'object') ? o.recVals : {};
   const recDet = (o.recDet && typeof o.recDet === 'object') ? o.recDet : {};
   const quem = (o.user && o.user.nome) || null;
-  let recompraTotal = 0, detJuros = 0, detTaxas = 0, temDet = false;
+  let recompraTotal = 0, detJuros = 0, detTaxas = 0, temDet = false, detJurosPend = 0;
   if (recompraIds.length) {
     const rows = (await client.query(
       `select id, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, bordero_id from titulo
@@ -488,11 +497,14 @@ async function aplicarVinculos(client, o) {
       // juros negativo = deságio por antecipação (título a vencer): devolve ao cedente, nunca mais que o valor recomprado
       const jur = det ? Math.max(-val, Math.round((Number(det.juros) || 0) * 100) / 100) : null;
       const tar = det ? Math.max(0, Math.round((Number(det.taxa) || 0) * 100) / 100) : null;
-      if (det) { temDet = true; detJuros += jur; detTaxas += tar; }
+      // juros pendentes de baixa de juros anterior: entram sempre na recompra, somados aos juros
+      const jpend = await jurosPendentes((sql, prm) => client.query(sql, prm), r.id);
+      if (det) { temDet = true; detJuros += jur + jpend; detTaxas += tar; }
+      else if (jpend > 0) detJurosPend += jpend;
       await client.query(
-        `insert into baixa_titulo (titulo_id, dt_baixa, valor, principal, pagante, tipo, origem, criado_por, bordero_id, rec_juros, rec_tarifa)
-         values ($1,$2::date,$3,$3,'cedente',$4,'recompra',$5,$6,$7,$8)`,
-        [r.id, dtMov, val, totalRec ? 'total' : 'parcial', quem, bId, jur, tar]);
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, principal, pagante, tipo, origem, criado_por, bordero_id, rec_juros, rec_tarifa, jpend_pago)
+         values ($1,$2::date,$3,$3,'cedente',$4,'recompra',$5,$6,$7,$8,$9)`,
+        [r.id, dtMov, val, totalRec ? 'total' : 'parcial', quem, bId, jur != null ? r2(jur + jpend) : (jpend > 0 ? jpend : null), tar, jpend]);
       await client.query(`update titulo set recompra_bordero_id=$2, recompra_situacao_ant=coalesce(recompra_situacao_ant,situacao) where id=$1`, [r.id, bId]);
       await recalcTituloBaixas(client, r.id);
       recompraTotal += val;
@@ -505,7 +517,7 @@ async function aplicarVinculos(client, o) {
     for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
   }
   // juros de atualização + tarifas: por título quando veio o detalhe; senão os totais enviados
-  const recompraJuros = temDet ? detJuros : Math.max(0, Number(o.recompraJuros) || 0);
+  const recompraJuros = temDet ? detJuros + detJurosPend : Math.max(0, Number(o.recompraJuros) || 0) + detJurosPend;
   const recompraTaxas = temDet ? detTaxas : Math.max(0, Number(o.recompraTaxas) || 0);
   const recompraEncargos = Math.round((recompraJuros + recompraTaxas) * 100) / 100;
   const recompraComJuros = Math.round((recompraTotal + recompraEncargos) * 100) / 100;
@@ -908,18 +920,21 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     const multa = Math.max(0, Number(req.body.multa) || 0);
     const tarifa = Math.max(0, r2(Number(req.body.tarifa) || 0));
     const saldo = Number(t.saldo);
+    // juros pendentes de baixa de juros anterior: somam ao esperado e são pagos antes do principal
+    const jpend = await jurosPendentes(query, id);
     const recebido = req.body.valor_baixa != null && req.body.valor_baixa !== ''
-      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa + tarifa);
+      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa + tarifa + jpend);
+    let jpendPago = Math.min(jpend, Math.max(0, r2(recebido - juros - multa - tarifa)));
     // parte que abate o saldo (não deixa passar do saldo)
-    let principal = r2(recebido - juros - multa - tarifa);
+    let principal = r2(recebido - juros - multa - tarifa - jpendPago);
     if (principal < 0) principal = 0;
     if (principal > saldo) principal = saldo;
     if (recebido <= 0) return res.status(400).json({ error: 'Informe um valor a receber' });
     // "Gerar pendência da diferença": o que faltou vira pendência (Dívida) do cedente e o título quita inteiro
-    const difPend = r2(saldo + juros + multa + tarifa - recebido);
+    const difPend = r2(saldo + juros + multa + tarifa + jpend - recebido);
     const gerarPend = !!req.body.gerar_pendencia && difPend > 0.005;
     if (gerarPend && (!t.cedente_id || !t.empresa_id)) return res.status(409).json({ error: 'Título sem borderô/cedente: não dá para gerar pendência' });
-    if (gerarPend) principal = saldo;
+    if (gerarPend) { principal = saldo; jpendPago = jpend; }
     const novoSaldo = r2(saldo - principal);
     const total = novoSaldo <= 0.005;
     const pagante = req.body.pagante === 'cedente' ? 'cedente' : 'sacado';
@@ -927,9 +942,9 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     try {
       await cli.query('begin');
       const bx = (await cli.query(
-        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa)
-         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9,$10) returning id, dt_baixa::text as dt`,
-        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null, tarifa])).rows[0];
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa, jpend_pago)
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9,$10,$11) returning id, dt_baixa::text as dt`,
+        [id, dt, recebido, r2(juros + jpendPago), multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null, tarifa, jpendPago])).rows[0];
       let pendenciaId = null;
       if (gerarPend) {
         const motivo = String(req.body.motivo_pendencia || '').trim().toUpperCase()
@@ -950,16 +965,59 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// POST /titulos/:id/baixa-juros {dt_baixa, juros, multa, tarifa, valor_baixa, pagante}
+// Baixa de juros (pedido do Leo, 07/12/2026): o valor recebido abate só os juros (e multa/tarifa, se houver);
+// o principal continua em aberto e os juros voltam a contar a partir desta data.
+// O que faltou dos juros (juros do período + pendentes anteriores − pago) fica pendente no título.
+router.post('/titulos/:id/baixa-juros', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const t = (await query(`select bordero_id, situacao from titulo where id=$1`, [id])).rows[0];
+    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
+    if (!['N', 'P'].includes(t.situacao)) return res.status(409).json({ error: 'Só dá para baixar juros de título em carteira ou prorrogado' });
+    const dt = req.body.dt_baixa && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_baixa) ? req.body.dt_baixa : null;
+    const ult = (await query(`select max(dt_baixa)::text as d from baixa_titulo where titulo_id=$1 and estornado=false`, [id])).rows[0].d;
+    if (dt && ult && dt < ult) return res.status(400).json({ error: 'A data não pode ser anterior à última baixa (' + ult.split('-').reverse().join('/') + ')' });
+    const juros = Math.max(0, r2(req.body.juros));
+    const multa = Math.max(0, r2(req.body.multa));
+    const tarifa = Math.max(0, r2(req.body.tarifa));
+    const recebido = Math.max(0, r2(req.body.valor_baixa));
+    if (recebido <= 0) return res.status(400).json({ error: 'Informe o valor recebido' });
+    const jpend = await jurosPendentes(query, id);
+    const devido = r2(juros + jpend);
+    const pagoJuros = r2(recebido - multa - tarifa);
+    if (pagoJuros < 0) return res.status(400).json({ error: 'O valor recebido não cobre a multa e a tarifa' });
+    if (pagoJuros > devido + 0.005) {
+      return res.status(400).json({ error: 'O valor recebido passa dos juros (R$ ' + devido.toFixed(2).replace('.', ',') + '). Para abater o título use Liquidar.' });
+    }
+    const resta = Math.max(0, r2(devido - pagoJuros));
+    const pagante = req.body.pagante === 'cedente' ? 'cedente' : 'sacado';
+    const cli = await pool.connect();
+    try {
+      await cli.query('begin');
+      const bx = (await cli.query(
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa, jpend_pago, jpend_gerado)
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,0,$6,'juros','juros',$7,$8,$9,$10) returning id`,
+        [id, dt, recebido, pagoJuros, multa, pagante, (req.user && req.user.nome) || null, tarifa, jpend, resta])).rows[0];
+      const st = await recalcTituloBaixas(cli, id);
+      await cli.query('commit');
+      await recalcBordero(t.bordero_id);
+      res.json({ ok: true, baixa_id: bx.id, juros_pagos: pagoJuros, juros_pendentes: resta, saldo: st.saldo });
+    } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /titulos/:id/baixas -> histórico de pagamentos do título
 router.get('/titulos/:id/baixas', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const t = (await query(`select valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, situacao from titulo where id=$1`, [id])).rows[0];
+    const t = (await query(`select valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, situacao, ${JPEND_SQL('titulo')} as juros_pendentes from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     const rows = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, pagante, tipo, origem, criado_por, estornado
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, pagante, tipo, origem, criado_por, estornado,
+              coalesce(jpend_gerado,0) as jpend_gerado, coalesce(jpend_pago,0) as jpend_pago
          from baixa_titulo where titulo_id=$1 order by estornado, dt_baixa, id`, [id])).rows;
-    res.json({ valor_titulo: t.valor_titulo, saldo_devedor: t.saldo, situacao: t.situacao, baixas: rows });
+    res.json({ valor_titulo: t.valor_titulo, saldo_devedor: t.saldo, situacao: t.situacao, juros_pendentes: Number(t.juros_pendentes) || 0, baixas: rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -976,6 +1034,12 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
       await cli.query('begin');
       let afetou;
       if (baixaId) {
+        // baixa de juros com pagamento depois dela (que pode ter quitado os juros pendentes): estorna o mais novo primeiro
+        const depois = (await cli.query(
+          `select 1 from baixa_titulo b where b.titulo_id=$2 and b.estornado=false and b.id<>$1
+              and exists (select 1 from baixa_titulo j where j.id=$1 and j.origem='juros' and (b.dt_baixa > j.dt_baixa or (b.dt_baixa = j.dt_baixa and b.id > j.id)))
+            limit 1`, [baixaId, id])).rows[0];
+        if (depois) { await cli.query('rollback'); return res.status(409).json({ error: 'Há pagamento lançado depois desta baixa de juros. Estorne primeiro o pagamento mais recente.' }); }
         afetou = (await cli.query(`update baixa_titulo set estornado=true, estornado_em=now(), estornado_por=$3
                                    where id=$1 and titulo_id=$2 and estornado=false`, [baixaId, id, quem])).rowCount;
         if (!afetou) { await cli.query('rollback'); return res.status(409).json({ error: 'Pagamento não encontrado ou já estornado' }); }
@@ -1123,7 +1187,9 @@ router.get('/borderos/:id/vinculos', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.tipo_doc_id, td.descricao as tipo_doc,
               s.nome as sacado, bo.numero as bordero_numero, bo.empresa_id, e.nome_fantasia as empresa,
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_atual,
-              sum(bt.valor) as valor, sum(bt.rec_juros) as juros, sum(bt.rec_tarifa) as taxa, bool_and(bt.rec_juros is null) as sem_det,
+              sum(bt.valor) as valor, sum(bt.rec_juros) - coalesce(sum(bt.jpend_pago),0) as juros, sum(bt.rec_tarifa) as taxa,
+              bool_and(bt.rec_juros is null) as sem_det, coalesce(sum(bt.jpend_pago),0) as jpend,
+              ${JPEND_SQL('t')} + coalesce(sum(bt.jpend_pago),0) as juros_pendentes,
               (select max(x.dt_baixa)::text from baixa_titulo x where x.titulo_id=t.id and x.estornado=false
                   and not (x.origem='recompra' and (x.bordero_id=$1 or x.bordero_id is null))) as ult_baixa_outra
          from baixa_titulo bt join titulo t on t.id=bt.titulo_id
@@ -1256,7 +1322,12 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
         await client.query(
           `update titulo set sacado_id=$2, tipo_doc_id=$3, numero_doc=$4, valor_titulo=$5, valor_f_compra=$6, valor_comissao=$7,
              valor_iof=$8, valor_despesa=$9, valor_liquido=$10, qtd_dias=$11, float_dias=$12, dt_vencimento=$13::date,
-             saldo_devedor=case when coalesce(valor_baixa,0)>0 then saldo_devedor else $5 end
+             saldo_devedor=case
+               when exists (select 1 from baixa_titulo bx where bx.titulo_id=$1 and bx.estornado=false and bx.principal > 0)
+                 then greatest(0, $5::numeric - (select sum(bx.principal) from baixa_titulo bx where bx.titulo_id=$1 and bx.estornado=false))
+               when coalesce(valor_baixa,0)>0 and not exists (select 1 from baixa_titulo bx where bx.titulo_id=$1 and bx.estornado=false)
+                 then saldo_devedor
+               else $5 end
             where id=$1`,
           [Number(t.id), sacadoId, tipoDocId, numero, valor, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias, floatD, venc]);
       } else {
@@ -2048,7 +2119,7 @@ function filtroConsulta(qs) {
     if (!isNaN(bnum)) { p.push(bnum); where.push(`b.numero = $${p.length}`); }
   }
   // só títulos com baixa parcial (em aberto mas com valor já recebido)
-  if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0`);
+  if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005`);
   // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
   // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
   if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
@@ -2072,12 +2143,13 @@ router.get('/titulos/consulta', async (req, res) => {
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
-              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0) as parcial,
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
               (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac)) as avisado, -- 1 leitura só (antes: 1 por linha)
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               b.perc_desagio, c.taxa_juros as ced_taxa_juros,
               (select max(bt.dt_baixa)::text from baixa_titulo bt where bt.titulo_id = t.id and bt.estornado = false) as ult_baixa_dt,
+              (case when t.situacao in ('N','P') then ${JPEND_SQL('t')} else 0 end) as juros_pendentes,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
 ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
@@ -2105,7 +2177,9 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
               b.empresa_id, b.cedente_id, b.perc_desagio, b.perc_comissao, b.perc_iof,
               coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional,
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo, coalesce(t.valor_baixa,0) as vb,
-              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa
+              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as ult_baixa,
+              (select max(dt_baixa)::text from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false and bt.origem='juros') as ult_juros,
+              ${JPEND_SQL('t')} as juros_pendentes
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     // taxa de juros da prorrogação: usa a do borderô, mas pode ser alterada só para esta prorrogação
@@ -2125,7 +2199,14 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const liqAntigo = Number(t.valor_liquido) || 0;
     const calc = j => calcTitulo(baseValor, dias, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     const r2 = v => Math.round(v * 100) / 100;
-    const custo = j => r2(liqAntigo - calc(j).liquido); // juros que vão para a pendência
+    // Depois de uma baixa de juros (após o vencimento), os juros até aquela data já foram tratados:
+    // a prorrogação cobra só da data da baixa de juros até o novo vencimento.
+    const venc0 = String(t.venc_atual || '').slice(0, 10);
+    const desdeJuros = (!parcial && t.ult_juros && t.base_mov && t.ult_juros > venc0) ? t.ult_juros : null;
+    const liqRef = j => desdeJuros
+      ? calcTitulo(baseValor, diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00')), j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
+      : liqAntigo;
+    const custo = j => r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
     // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
     let jurosValor = null;
     const jvIn = req.body.juros_valor;
@@ -2154,12 +2235,14 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
       if (!isFinite(tarifa) || tarifa < 0) return res.status(400).json({ error: 'Tarifa inválida' });
     }
     const c = calc(juros);
-    const diffCalc = Math.max(0, r2(liqAntigo - c.liquido));
+    const diffCalc = Math.max(0, custo(juros));
     const jurosPend = jurosValor != null ? jurosValor : diffCalc;
+    // juros pendentes de baixa de juros anterior: vão junto para a pendência da prorrogação
+    const jpendTit = r2(t.juros_pendentes);
     // só simulação: mostra na tela os juros em R$ antes de gravar
     if (req.body.simular) {
       return res.json({ ok: true, simulacao: true, taxa: juros, dias, base: baseValor, parcial, juros_valor: jurosPend,
-        tarifa_sugerida: tarifaSug, tarifa, total: r2(jurosPend + tarifa) });
+        tarifa_sugerida: tarifaSug, tarifa, juros_pendentes: jpendTit, desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
@@ -2171,17 +2254,18 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     await criarInstrucao(query, { titulo_id: id, ocorrencia: '06', nova_data: String(novo).slice(0, 10),
       origem: 'prorrogacao', obs: `Prorrogação para ${String(novo).slice(0, 10)}`, criado_por: req.user && req.user.nome });
     // Pendência do cedente: juros da prorrogação (custo extra) + tarifa do título
-    const total = r2(jurosPend + tarifa);
+    const total = r2(jurosPend + tarifa + jpendTit);
     let pendencia = null;
     if (total > 0.005) {
       const fm = v => Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
       const taxaTxt = String(juros).replace('.', ',');
-      const motivo = `Prorrogação do título ${t.numero_doc || t.numero || id} (venc. ${String(t.venc_atual).slice(0,10).split('-').reverse().join('/')} → ${String(novo).slice(0,10).split('-').reverse().join('/')}, ${dias} dias, taxa ${taxaTxt}%): juros R$ ${fm(jurosPend)}` + (tarifa > 0 ? ` + tarifa R$ ${fm(tarifa)}` : '');
+      const motivo = `Prorrogação do título ${t.numero_doc || t.numero || id} (venc. ${String(t.venc_atual).slice(0,10).split('-').reverse().join('/')} → ${String(novo).slice(0,10).split('-').reverse().join('/')}, ${dias} dias, taxa ${taxaTxt}%): juros R$ ${fm(jurosPend)}` + (tarifa > 0 ? ` + tarifa R$ ${fm(tarifa)}` : '')
+        + (jpendTit > 0 ? ` + juros pendentes R$ ${fm(jpendTit)}` : '');
       const pr = (await query(
-        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento)
-         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,current_date) returning id`,
-        [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, total, req.user.id])).rows[0];
-      pendencia = { id: pr.id, valor: total, juros: jurosPend, tarifa };
+        `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento, jpend_titulo)
+         values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,current_date,$9) returning id`,
+        [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, total, req.user.id, jpendTit])).rows[0];
+      pendencia = { id: pr.id, valor: total, juros: jurosPend, tarifa, juros_pendentes: jpendTit };
     }
     res.json({ ok: true, taxa: juros, dias, liquido: c.liquido, juros_valor: jurosPend, tarifa, pendencia });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
