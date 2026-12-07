@@ -602,6 +602,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';consultaBuscar()">Limpar</button>
           <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
+          <button class="mini" onclick="ctLoteAbrir()" title="Muda a cobrança de vários títulos em aberto de uma vez (os selecionados ou todos os filtrados)">Mudar cobrança em lote</button>
           <span class="muted" id="ctCount"></span>
         </div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
@@ -2308,6 +2309,24 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 </div></div>
 
 <!-- MODAL: situação do título -->
+<div class="modal" id="ctLoteModal"><div class="sheet" style="max-width:620px">
+  <div class="mh"><div><div class="nm2">Mudar cobrança em lote</div><div class="rl">títulos em aberto (em carteira e prorrogados)</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:13px">
+      <label class="ck" id="ctLoteOpSel" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="radio" name="ctLoteQuais" value="sel" onchange="ctLotePrevia()"> <span>Só os títulos selecionados (<b id="ctLoteNSel">0</b>)</span></label>
+      <label class="ck" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="radio" name="ctLoteQuais" value="filtro" checked onchange="ctLotePrevia()"> <span>Todos os títulos da busca atual (inclusive além dos 300 mostrados)</span></label>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+      <span style="font-size:13px;color:var(--soft)">Nova cobrança:</span>
+      <select id="ctLoteSit" style="flex:1;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit" onchange="ctLotePrevia()"></select>
+    </div>
+    <div id="ctLotePrev" class="note" style="min-height:60px">—</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="mini" onclick="closeModal()">Cancelar</button>
+      <button class="mini on" id="ctLoteOk" disabled onclick="ctLoteGravar()">Gravar</button>
+    </div>
+  </div>
+</div></div>
 <div class="modal" id="situaModal"><div class="sheet" style="max-width:560px">
   <div class="mh"><div><div class="nm2">Cadastro de título</div><div class="rl">cobrança e situação do título</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
@@ -2799,14 +2818,18 @@ function openConsulta(){
   if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
   else if(!document.getElementById('ctRows').children.length)consultaBuscar();
 }
-function consultaBuscar(){
+// filtros da tela em querystring (a busca e a mudança em lote usam os mesmos)
+function ctFiltroQS(){
   var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value;
   var ciclo=document.getElementById('ctCiclo').value,cob=document.getElementById('ctSit').value;
   var extra=cicloParam(ciclo);
   if(cob&&cob.charAt(0)==='c')extra+='&sitcob='+cob.slice(1);
   var de=document.getElementById('ctDe').value,ate=document.getElementById('ctAte').value;
+  return 'por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('ctQ');
+}
+function consultaBuscar(){
   var somar=document.getElementById('ctSomaChk').checked;
-  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+(somar?'&soma=1':'')+pessoaSugPid('ctQ');
+  var url='/api/operacoes/titulos/consulta?'+ctFiltroQS()+(somar?'&soma=1':'');
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
   buscaUltima('ct',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -2878,6 +2901,64 @@ function situacaoCobSet(id,sc,sel){
       if(document.getElementById('ctSomaChk').checked)consultaBuscar(); // refaz o somatório
     }
   }).catch(function(e){if(sel)sel.disabled=false;volta();toast('Falha: '+e.message);});
+}
+// ===== mudar cobrança em lote (pedido do Leo, 07/12/2026) =====
+var CT_LOTE={qtd:null,corpo:null};
+function ctLoteEmp(id,nome){var c=id==2?'#8bd0e0':'var(--accent)';return '<span style="display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px;color:'+c+';border:1px solid '+c+'">'+esc(nome)+'</span>';}
+function ctLoteCorpo(){
+  var sc=+document.getElementById('ctLoteSit').value;
+  var quais=(document.querySelector('input[name=ctLoteQuais]:checked')||{}).value;
+  var corpo={situacao_cobranca_id:sc};
+  if(quais==='sel')corpo.ids=Object.keys(CT_SEL).map(Number);
+  else{var f={};new URLSearchParams(ctFiltroQS()).forEach(function(v,k){f[k]=v;});corpo.filtro=f;}
+  return corpo;
+}
+function ctLoteAbrir(){
+  var go=function(){
+    var sel=document.getElementById('ctLoteSit');
+    var atual=sel.value;
+    sel.innerHTML='<option value="">— escolha —</option>'+SIT_COB.filter(function(s){return s.ativo;}).map(function(s){return '<option value="'+s.id+'">'+esc(s.nome)+'</option>';}).join('');
+    if(atual)sel.value=atual;
+    var n=Object.keys(CT_SEL).length;
+    document.getElementById('ctLoteNSel').textContent=n;
+    var rs=document.getElementById('ctLoteOpSel');rs.style.opacity=n?'':'.45';rs.querySelector('input').disabled=!n;
+    document.querySelector('input[name=ctLoteQuais][value='+(n?'sel':'filtro')+']').checked=true;
+    openModal('ctLoteModal');ctLotePrevia();
+  };
+  if(!SIT_COB)loadSitCob(go);else go();
+}
+function ctLotePrevia(){
+  var box=document.getElementById('ctLotePrev'),ok=document.getElementById('ctLoteOk');
+  ok.disabled=true;CT_LOTE.qtd=null;
+  var corpo=ctLoteCorpo();
+  if(!corpo.situacao_cobranca_id){box.innerHTML='Escolha a nova cobrança para ver quantos títulos serão alterados.';return;}
+  box.innerHTML='Contando…';
+  corpo.previa=true;
+  apiPatch('/api/operacoes/titulos/situacao-cobranca-lote',corpo,'POST').then(function(d){
+    if(d.error){box.innerHTML='<span style="color:#e57373">'+esc(d.error)+'</span>';return;}
+    if(!d.qtd){box.innerHTML='Nenhum título em aberto para mudar (os da busca já estão em “'+esc(d.situacao)+'” ou não estão em aberto).';return;}
+    var tot=0;d.por_empresa.forEach(function(x){tot+=+x.valor||0;});
+    var h='<div style="margin-bottom:8px"><b>'+d.qtd+' título(s)</b> vão para <b style="color:var(--accent)">'+esc(d.situacao)+'</b>:</div>';
+    h+=d.por_empresa.map(function(x){return '<div>'+ctLoteEmp(x.empresa_id,x.empresa)+' '+x.qtd+' título(s) · <b>R$ '+fmtM(x.valor)+'</b></div>';}).join('');
+    if(d.por_empresa.length>1)h+='<div style="margin-top:4px">Total: <b>R$ '+fmtM(Math.round(tot*100)/100)+'</b></div>';
+    if(d.por_cedente&&d.por_cedente.length){
+      h+='<div style="margin-top:10px;color:var(--soft)">Por cedente:</div><div style="max-height:150px;overflow:auto">'+d.por_cedente.map(function(x){return '<div>'+esc(x.cedente||'—')+' '+ctLoteEmp(x.empresa_id,x.empresa_id==2?'NF':'Negocial')+' '+x.qtd+' · R$ '+fmtM(x.valor)+'</div>';}).join('')+'</div>';
+    }
+    if(d.situacao_atual&&d.situacao_atual.length)h+='<div style="margin-top:8px;color:var(--soft)">Hoje estão em: '+d.situacao_atual.map(function(x){return esc(x.situacao)+' ('+x.qtd+')';}).join(', ')+'</div>';
+    box.innerHTML=h;CT_LOTE.qtd=d.qtd;ok.disabled=false;
+  }).catch(function(e){box.innerHTML='Falha: '+esc(e.message);});
+}
+function ctLoteGravar(){
+  if(CT_LOTE.qtd==null)return;
+  var corpo=ctLoteCorpo();corpo.confirma_qtd=CT_LOTE.qtd;
+  var nome=(SIT_COB.find(function(s){return s.id==corpo.situacao_cobranca_id;})||{}).nome||'';
+  if(!confirm('Mudar a cobrança de '+CT_LOTE.qtd+' título(s) para "'+nome+'"?'))return;
+  var ok=document.getElementById('ctLoteOk');ok.disabled=true;
+  apiPatch('/api/operacoes/titulos/situacao-cobranca-lote',corpo,'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);ctLotePrevia();return;}
+    toast(r.alterados+' título(s) agora em '+r.situacao);
+    closeModal();ctSelLimpar();consultaBuscar();
+  }).catch(function(e){ok.disabled=false;toast('Falha: '+e.message);});
 }
 // ===== cadastro de situações (UTILITÁRIOS) =====
 function openSitCad(){openModal('situaModal');sitCadTab('cob');sitCadRender();sitCadSitRender();}

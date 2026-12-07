@@ -1894,54 +1894,61 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// Filtros da Consulta de títulos (usados na busca e na mudança de cobrança em lote)
+function filtroConsulta(qs) {
+  const req = { query: qs || {} };
+  const q = String(req.query.q || '').trim();
+  const por = req.query.por === 'sacado' ? 'sacado' : 'cedente';
+  const sit = req.query.situacao ? String(req.query.situacao) : null; // ciclo: N/P/B/C/aberto
+  const sitcob = req.query.sitcob ? Number(req.query.sitcob) : null;   // situação de cobrança (id)
+  const incluirEsc = req.query.incluir_escondidos === '1';
+  const empresa = req.query.empresa ? Number(req.query.empresa) : null; // 1 Negocial, 2 NF
+  const where = [];
+  const p = [];
+  if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
+  const pid = /^\d+$/.test(String(req.query.pid || '')) ? Number(req.query.pid) : null; // pessoa escolhida na lista de sugestões
+  if (pid) {
+    p.push(pid); where.push(por === 'sacado' ? `t.sacado_id = $${p.length}` : `b.cedente_id = $${p.length}`);
+  } else if (q) {
+    const alvo = por === 'sacado' ? 's' : 'c';
+    where.push(condBusca(q, p, { nomes: [`${alvo}.nome`, `${alvo}.nome_fantasia`], docs: [`${alvo}.cpf_cnpj`] }));
+  }
+  // situação do título (ciclo) e situação de cobrança podem combinar
+  if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
+  else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
+  if (sitcob) { p.push(sitcob); where.push(`t.situacao_cobranca_id = $${p.length}`); }
+  // período por vencimento (de/até)
+  const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
+  const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
+  if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
+  if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
+  // período por data de baixa/pagamento (deb/ateb)
+  const deB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.deb || '') ? req.query.deb : null;
+  const ateB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ateb || '') ? req.query.ateb : null;
+  if (deB) { p.push(deB); where.push(`t.dt_baixa >= $${p.length}::date`); }
+  if (ateB) { p.push(ateB); where.push(`t.dt_baixa <= $${p.length}::date`); }
+  // faixa de valor do título (vmin/vmax, qualquer um pode faltar)
+  const vmin = req.query.vmin != null && req.query.vmin !== '' && isFinite(Number(req.query.vmin)) ? Number(req.query.vmin) : null;
+  const vmax = req.query.vmax != null && req.query.vmax !== '' && isFinite(Number(req.query.vmax)) ? Number(req.query.vmax) : null;
+  if (vmin != null) { p.push(vmin); where.push(`t.valor_titulo >= $${p.length}`); }
+  if (vmax != null) { p.push(vmax); where.push(`t.valor_titulo <= $${p.length}`); }
+  // filtro por número de borderô
+  if (req.query.bordero) {
+    const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
+    if (!isNaN(bnum)) { p.push(bnum); where.push(`b.numero = $${p.length}`); }
+  }
+  // só títulos com baixa parcial (em aberto mas com valor já recebido)
+  if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0`);
+  // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
+  // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
+  if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
+  return { where, p };
+}
+
 // GET /titulos/consulta?q=&por=cedente|sacado&situacao= -> títulos das DUAS empresas juntas
 router.get('/titulos/consulta', async (req, res) => {
   try {
-    const q = String(req.query.q || '').trim();
-    const por = req.query.por === 'sacado' ? 'sacado' : 'cedente';
-    const sit = req.query.situacao ? String(req.query.situacao) : null; // ciclo: N/P/B/C/aberto
-    const sitcob = req.query.sitcob ? Number(req.query.sitcob) : null;   // situação de cobrança (id)
-    const incluirEsc = req.query.incluir_escondidos === '1';
-    const empresa = req.query.empresa ? Number(req.query.empresa) : null; // 1 Negocial, 2 NF
-    const where = [];
-    const p = [];
-    if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
-    const pid = /^\d+$/.test(String(req.query.pid || '')) ? Number(req.query.pid) : null; // pessoa escolhida na lista de sugestões
-    if (pid) {
-      p.push(pid); where.push(por === 'sacado' ? `t.sacado_id = $${p.length}` : `b.cedente_id = $${p.length}`);
-    } else if (q) {
-      const alvo = por === 'sacado' ? 's' : 'c';
-      where.push(condBusca(q, p, { nomes: [`${alvo}.nome`, `${alvo}.nome_fantasia`], docs: [`${alvo}.cpf_cnpj`] }));
-    }
-    // situação do título (ciclo) e situação de cobrança podem combinar
-    if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
-    else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
-    if (sitcob) { p.push(sitcob); where.push(`t.situacao_cobranca_id = $${p.length}`); }
-    // período por vencimento (de/até)
-    const deV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '') ? req.query.de : null;
-    const ateV = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '') ? req.query.ate : null;
-    if (deV) { p.push(deV); where.push(`t.dt_vencimento >= $${p.length}::date`); }
-    if (ateV) { p.push(ateV); where.push(`t.dt_vencimento <= $${p.length}::date`); }
-    // período por data de baixa/pagamento (deb/ateb)
-    const deB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.deb || '') ? req.query.deb : null;
-    const ateB = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ateb || '') ? req.query.ateb : null;
-    if (deB) { p.push(deB); where.push(`t.dt_baixa >= $${p.length}::date`); }
-    if (ateB) { p.push(ateB); where.push(`t.dt_baixa <= $${p.length}::date`); }
-    // faixa de valor do título (vmin/vmax, qualquer um pode faltar)
-    const vmin = req.query.vmin != null && req.query.vmin !== '' && isFinite(Number(req.query.vmin)) ? Number(req.query.vmin) : null;
-    const vmax = req.query.vmax != null && req.query.vmax !== '' && isFinite(Number(req.query.vmax)) ? Number(req.query.vmax) : null;
-    if (vmin != null) { p.push(vmin); where.push(`t.valor_titulo >= $${p.length}`); }
-    if (vmax != null) { p.push(vmax); where.push(`t.valor_titulo <= $${p.length}`); }
-    // filtro por número de borderô
-    if (req.query.bordero) {
-      const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
-      if (!isNaN(bnum)) { p.push(bnum); where.push(`b.numero = $${p.length}`); }
-    }
-    // só títulos com baixa parcial (em aberto mas com valor já recebido)
-    if (req.query.parcial === '1') where.push(`t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0`);
-    // por padrão esconde as cobranças "esconde" (irrecuperáveis): só aparecem se pedir aquela
-    // cobrança (sitcob) ou incluir_escondidos=1. Assim não aparecem em Prorrogação/Baixa.
-    if (!incluirEsc && !sitcob) where.push(`coalesce(sc.esconde,false) = false`);
+    const { where, p } = filtroConsulta(req.query);
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const fromSql = `         from titulo t
          join bordero b on b.id = t.bordero_id
@@ -2164,6 +2171,66 @@ router.post('/titulos/:id/situacao-cobranca', exigeLogin, async (req, res) => {
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /titulos/situacao-cobranca-lote — muda a cobrança de VÁRIOS títulos de uma vez.
+// body: { situacao_cobranca_id, ids?:[...] (selecionados) | filtro?:{...mesmos filtros da Consulta},
+//         previa:true -> só conta (por empresa e por cedente); confirma_qtd -> grava se a contagem bater }
+// Só títulos em aberto (N/P) e que ainda não estão na situação escolhida.
+router.post('/titulos/situacao-cobranca-lote', exigeLogin, async (req, res) => {
+  const cli = await pool.connect();
+  try {
+    const sc = Number(req.body.situacao_cobranca_id);
+    if (!sc) return res.status(400).json({ error: 'Informe a situação' });
+    const scRow = (await cli.query('select id, nome from situacao_cobranca where id=$1 and ativo', [sc])).rows[0];
+    if (!scRow) return res.status(400).json({ error: 'Situação inválida' });
+    let where, p;
+    if (Array.isArray(req.body.ids) && req.body.ids.length) {
+      const ids = req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0);
+      if (!ids.length) return res.status(400).json({ error: 'Nenhum título' });
+      p = [ids]; where = ['t.id = any($1::int[])'];
+    } else if (req.body.filtro && typeof req.body.filtro === 'object') {
+      const qs = {};
+      Object.keys(req.body.filtro).forEach(k => { if (req.body.filtro[k] != null) qs[k] = String(req.body.filtro[k]); });
+      // trava: nunca a carteira inteira — precisa de cedente/sacado, período, cobrança ou borderô
+      if (!['q', 'pid', 'de', 'ate', 'sitcob', 'bordero'].some(k => qs[k] && qs[k].trim()))
+        return res.status(400).json({ error: 'Filtre a consulta antes (cedente/sacado, período ou cobrança)' });
+      ({ where, p } = filtroConsulta(qs));
+    } else return res.status(400).json({ error: 'Informe os títulos' });
+    where.push(`t.situacao in ('N','P')`);
+    p.push(sc); where.push(`coalesce(t.situacao_cobranca_id,0) <> $${p.length}`);
+    const fromSql = `from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join pessoa s on s.id = t.sacado_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+        where ${where.join(' and ')}`;
+    const porEmp = (await cli.query(
+      `select b.empresa_id, e.nome_fantasia as empresa, count(*)::int as qtd,
+              coalesce(sum(t.valor_titulo),0) as valor, coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)),0) as saldo
+         ${fromSql} group by b.empresa_id, e.nome_fantasia order by b.empresa_id`, p)).rows;
+    const qtd = porEmp.reduce((a, x) => a + x.qtd, 0);
+    if (req.body.previa) {
+      const porCed = (await cli.query(
+        `select c.nome as cedente, b.empresa_id, count(*)::int as qtd, coalesce(sum(t.valor_titulo),0) as valor
+           ${fromSql} group by c.nome, b.empresa_id order by c.nome, b.empresa_id limit 40`, p)).rows;
+      const porSit = (await cli.query(
+        `select coalesce(sc.nome,'(sem)') as situacao, count(*)::int as qtd
+           ${fromSql} group by 1 order by 2 desc`, p)).rows;
+      return res.json({ previa: true, situacao: scRow.nome, qtd, por_empresa: porEmp, por_cedente: porCed, situacao_atual: porSit });
+    }
+    if (Number(req.body.confirma_qtd) !== qtd)
+      return res.status(409).json({ error: `A quantidade mudou (agora são ${qtd} títulos). Confira de novo.`, qtd });
+    await cli.query('begin');
+    const r = await cli.query(
+      `update titulo t set situacao_cobranca_id = $${p.length} where t.id in (select t.id ${fromSql})`, p);
+    await cli.query('commit');
+    res.json({ ok: true, alterados: r.rowCount, situacao: scRow.nome, por_empresa: porEmp });
+  } catch (err) {
+    try { await cli.query('rollback'); } catch (_) {}
+    res.status(500).json({ error: String(err.message || err) });
+  } finally { cli.release(); }
 });
 
 // Cadastro das situações (UTILITÁRIOS) — Diretoria
