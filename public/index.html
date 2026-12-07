@@ -355,6 +355,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .avnote{font-size:12px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-bottom:12px}
 .avfield{margin-bottom:14px}.avfield label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
 .avfield textarea{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:10px 12px;font-family:inherit;font-size:12.5px;line-height:1.45;resize:vertical}
+.avfield input:not([type=checkbox]):not([type=file]),.avfield select{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:9px;padding:9px 12px;font-family:inherit;font-size:13px}
+.avfield .avck{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg);margin:0}
 .avsac{border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-bottom:11px}
 .avsach{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .avsach b{font-size:13.5px}
@@ -4552,7 +4554,7 @@ function avRender(){
   sacs.forEach(function(sac){var n=avSelTit(sac).length;totSel+=n;if(n)sacsComSel++;});
   var resumo='<div class="avresumo"><b>'+totSel+'</b> título(s) marcado(s) · <b>'+sacsComSel+'</b> sacado(s) receberá(ão) aviso <span class="muted">(1 aviso por sacado, só com os títulos marcados)</span></div>';
   if(AVISO.cedente_bcc)resumo+='<div class="avresumo" style="font-size:12px">✉ Os e-mails vão com cópia oculta (Cco) para o cedente: <b>'+esc(AVISO.cedente_bcc)+'</b></div>';
-  var head='<div class="avnote">Marque em cada título quais serão avisados. O sistema agrupa os marcados por sacado e gera um aviso para cada um. Em cada sacado dá para <b>gerar os boletos</b> dos títulos marcados e <b>anexar a NF</b> — a carta em PDF sai com os boletos juntos e as NFs ficam listadas para anexar ao envio. O envio abre o WhatsApp ou o e-mail já com a carta pronta e registra o sacado como avisado.</div>'+
+  var head='<div class="avnote">Marque em cada título quais serão avisados. O sistema agrupa os marcados por sacado e gera um aviso para cada um. Em cada sacado dá para <b>gerar os boletos</b> dos títulos marcados e <b>anexar a NF</b> — o <b>E-mail</b> sai direto do sistema (conta da Negocial) com a carta em PDF, os boletos e a NF/pedido do borderô anexados (a NF lida no lançamento vem sozinha do Google Drive). O WhatsApp abre com a carta pronta. Cada envio registra o sacado como avisado.</div>'+
     '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
     '<textarea id="avModelo" rows="9" oninput="AVISO.modelo=this.value;avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
     (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>'+resumo;
@@ -4574,7 +4576,7 @@ function avRender(){
       anexos='<div class="avanexos" style="margin:6px 0 2px;font-size:12px;color:#9a9aa5">📎 Anexos: '+
         (bols.length?('<b style="color:var(--accent)">'+bols.length+' boleto(s)</b>'):'')+
         (bols.length&&nfs.length?' · ':'')+
-        (nfs.length?('<b style="color:var(--accent)">'+nfs.length+' NF</b> ('+nfs.map(function(f){return esc(f);}).join(', ')+')'):'')+'</div>';
+        (nfs.length?('<b style="color:var(--accent)">'+nfs.length+' NF</b> ('+nfs.map(function(f){return esc(f.name);}).join(', ')+')'):'')+'</div>';
     }
     return '<div class="avsac'+(semSel?' off':'')+'" data-i="'+i+'">'+
       '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+'</div></div></div>'+
@@ -4602,18 +4604,19 @@ function avGerarBoletos(i){
   toast('Gerando boletos…');
   apiPatch('/api/cobranca/boletos/emitir',{empresa:1,titulo_ids:ids},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
-    var bols=r.boletos||[];AVISO.boletos[i]=bols;
+    var bols=r.boletos||[];AVISO.boletos[i]=bols;if(r.conta)AVISO.conta=r.conta;
     // marca nos títulos para o indicador aparecer
     bols.forEach(function(b){var t=(sac.titulos||[]).filter(function(x){return x.numero_doc===b.numero_doc;})[0];if(t)t.nosso_numero=b.nosso_numero;});
-    avRender();
+    if(AVISO.compor&&AVISO.compor.i===i){AVISO.compor.boletos=true;avComporRender();}else avRender();
     if(!bols.length)toast('Nenhum boleto gerado (só títulos da Negocial geram boleto).');
     else toast(bols.length+' boleto(s) gerado(s) e prontos para anexar.');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function avAnexarNF(i,files){
   if(!files||!files.length)return;
-  AVISO.nf[i]=(AVISO.nf[i]||[]).concat(Array.prototype.map.call(files,function(f){return f.name;}));
-  avRender();toast(files.length+' arquivo(s) anexado(s) à carta deste sacado.');
+  AVISO.nf[i]=(AVISO.nf[i]||[]).concat(Array.prototype.slice.call(files));
+  if(AVISO.compor&&AVISO.compor.i===i){avComporRender();}else avRender();
+  toast(files.length+' arquivo(s) anexado(s) ao aviso deste sacado.');
 }
 function avSalvarModelo(){var modelo=document.getElementById('avModelo').value;
   apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
@@ -4621,23 +4624,111 @@ function avEnviar(i,canal){
   var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título deste sacado');return;}var msg=avMensagem(sac);
   if(canal==='whatsapp'){var f=avFone(sac);if(!f){toast('Sacado sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
   else{if(!sac.email){toast('Sacado sem e-mail');return;}
-    // cópia oculta ao cedente quando marcado no cadastro dele
-    var bcc=AVISO.cedente_bcc?'&bcc='+encodeURIComponent(AVISO.cedente_bcc):'';
-    window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent('Aviso de cessão de títulos')+bcc+'&body='+encodeURIComponent(msg),'_blank');}
+    // e-mail sai pelo servidor (conta da Negocial), com carta, boletos e NF anexados — ver avCompor
+    avCompor(i);return;}
   avMarcar(i,canal,true);
+}
+// ----- Envio do aviso por e-mail pelo servidor (SMTP da Negocial), com anexos -----
+// Antes abria o mailto: numa aba nova — sem programa de e-mail registrado no PC a aba ficava em branco,
+// e o mailto não anexa arquivo nenhum. Agora a mensagem sai direto do sistema, com cópia em Enviados.
+function avCompor(i){
+  var sac=AVISO.sacados[i];var sel=avSelTit(sac);
+  var contas=AVISO.contas_email||[];
+  var def=(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'';
+  var arqSel={};(sac.arquivos||[]).forEach(function(a){arqSel[a.id]=!!a.disponivel;});
+  AVISO.compor={i:i,acct:def,to:sac.email||'',bcc:AVISO.cedente_bcc||'',
+    assunto:'Aviso de cessão de títulos'+(AVISO.cedente?' — '+AVISO.cedente:''),
+    texto:avMensagem(sac),carta:true,boletos:true,arq:arqSel,nfSel:{},enviando:false,carregandoBol:false};
+  (AVISO.nf[i]||[]).forEach(function(f,k){AVISO.compor.nfSel[k]=true;});
+  avComporRender();
+  // boletos já emitidos destes títulos (2ª via) entram sozinhos como anexo
+  if(!(AVISO.boletos[i]||[]).length){
+    var comBol=sel.filter(function(t){return t.nosso_numero;});
+    if(comBol.length){AVISO.compor.carregandoBol=true;avComporRender();
+      Promise.all(comBol.map(function(t){return fetch('/api/cobranca/boletos/'+t.id+'/dados').then(function(r){return r.json();}).catch(function(){return {};});}))
+      .then(function(rs){var bols=[];rs.forEach(function(d){if(d&&d.boleto){bols.push(d.boleto);AVISO.conta=AVISO.conta||d.conta;}});
+        AVISO.boletos[i]=bols;if(AVISO.compor&&AVISO.compor.i===i){AVISO.compor.carregandoBol=false;avComporRender();}});
+    }
+  }
+}
+function avComporCampo(k,v){if(AVISO.compor)AVISO.compor[k]=v;}
+function avComporRender(){
+  var c=AVISO.compor;if(!c)return;var i=c.i,sac=AVISO.sacados[i];
+  var el=document.getElementById('avBody');
+  var contas=AVISO.contas_email||[];
+  var bols=AVISO.boletos[i]||[];var nfs=AVISO.nf[i]||[];var arqs=sac.arquivos||[];
+  var ck=function(on,fn,dis){return '<input type="checkbox" '+(on?'checked ':'')+(dis?'disabled ':'')+'onchange="'+fn+'">';};
+  var linhas=[];
+  linhas.push('<label class="avck">'+ck(c.carta,'avComporCampo(\'carta\',this.checked)')+' <span>📄 Carta de aviso de cessão (PDF)</span></label>');
+  if(c.carregandoBol)linhas.push('<div class="muted" style="font-size:12px">🧾 Buscando os boletos já emitidos…</div>');
+  else if(bols.length)linhas.push('<label class="avck">'+ck(c.boletos,'avComporCampo(\'boletos\',this.checked)')+' <span>🧾 Boletos (PDF) — '+bols.length+' boleto(s): '+bols.map(function(b){return esc(b.numero_doc||'');}).join(', ')+'</span></label>');
+  else linhas.push('<div class="muted" style="font-size:12px">🧾 Sem boleto gerado para os títulos marcados. <button class="avlink" onclick="avGerarBoletos('+i+')">Gerar boletos agora</button></div>');
+  arqs.forEach(function(a){
+    linhas.push('<label class="avck">'+ck(c.arq[a.id],'AVISO.compor.arq['+a.id+']=this.checked',!a.disponivel)+' <span>📎 '+esc(a.nome)+' <span class="muted">(NF/pedido do borderô'+(a.disponivel?', Google Drive':' — arquivo não disponível')+')</span></span></label>');});
+  nfs.forEach(function(f,k){
+    linhas.push('<label class="avck">'+ck(c.nfSel[k],'AVISO.compor.nfSel['+k+']=this.checked')+' <span>📎 '+esc(f.name)+' <span class="muted">(anexado agora; fica guardado na pasta do borderô)</span></span></label>');});
+  var selConta=contas.length?('<select id="avcAcct" onchange="avComporCampo(\'acct\',this.value)">'+contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>')
+    :'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>';
+  el.innerHTML='<div style="margin-bottom:10px"><button class="avlink" onclick="avComporVoltar()">← voltar aos sacados</button></div>'+
+    '<div class="avnote">E-mail do aviso para <b>'+esc(sac.nome||'')+'</b>. Sai direto do sistema pela conta escolhida, com os anexos marcados, e fica uma cópia em <b>Enviados</b> (aparece no Thunderbird).</div>'+
+    '<div class="avfield"><label>De</label>'+selConta+'</div>'+
+    '<div class="avfield"><label>Para</label><input id="avcTo" value="'+esc(c.to)+'" oninput="avComporCampo(\'to\',this.value)"></div>'+
+    '<div class="avfield"><label>Cco (cópia oculta)</label><input id="avcBcc" value="'+esc(c.bcc)+'" oninput="avComporCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
+    '<div class="avfield"><label>Assunto</label><input id="avcAssunto" value="'+esc(c.assunto)+'" oninput="avComporCampo(\'assunto\',this.value)"></div>'+
+    '<div class="avfield"><label>Mensagem</label><textarea id="avcTexto" rows="10" oninput="avComporCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
+    '<div class="avfield"><label>Anexos</label><div style="display:flex;flex-direction:column;gap:6px">'+linhas.join('')+'</div>'+
+    '<div style="margin-top:8px"><label class="btnghost" style="cursor:pointer;display:inline-flex;width:auto">+ Anexar outro arquivo<input type="file" accept="application/pdf,image/*,.xml" multiple style="display:none" onchange="avAnexarNF('+i+',this.files);this.value=\'\'"></label></div></div>'+
+    '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
+    '<button class="btnghost" onclick="avComporVoltar()">Cancelar</button></div>';
+}
+function avComporVoltar(){AVISO.compor=null;avRender();}
+async function avComporEnviar(){
+  var c=AVISO.compor;if(!c||c.enviando)return;var i=c.i,sac=AVISO.sacados[i];
+  if(!String(c.to||'').trim()){toast('Informe o e-mail do sacado');return;}
+  c.enviando=true;avComporRender();
+  try{
+    // arquivos anexados agora: guarda no borderô (vai para a pasta dele no Drive) e anexa pelo id
+    var nfs=AVISO.nf[i]||[];var novos=[];
+    for(var k=0;k<nfs.length;k++){if(!c.nfSel[k])continue;var f=nfs[k];
+      var r=await fetch('/api/operacoes/borderos/'+AVISO.id+'/arquivos',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream',
+        'X-Nome-Arquivo':encodeURIComponent(f.name),'X-Sacados':encodeURIComponent(JSON.stringify([sac.sacado_id])),
+        'X-Docs':encodeURIComponent(JSON.stringify(avSelTit(sac).map(function(t){return t.numero_doc;})))},body:f}).then(function(x){return x.json();});
+      if(!r||!r.ok)throw new Error('não consegui guardar o anexo "'+f.name+'"'+(r&&r.error?' ('+r.error+')':''));
+      novos.push(r.id);(sac.arquivos=sac.arquivos||[]).push({id:r.id,nome:f.name,disponivel:true});}
+    var arqIds=Object.keys(c.arq).filter(function(id){return c.arq[id];}).map(Number).concat(novos);
+    var bols=AVISO.boletos[i]||[];
+    var body={sacado_id:sac.sacado_id,titulo_ids:avSelTit(sac).map(function(t){return t.id;}),acct:c.acct,to:c.to,bcc:c.bcc,
+      assunto:c.assunto,texto:c.texto,arquivo_ids:arqIds,
+      carta_html:c.carta?avCartaHtml(i,true,c.texto):null,
+      boletos_html:(c.boletos&&bols.length&&AVISO.conta)?boletoHtml(bols,AVISO.conta):null};
+    var res=await fetch('/api/operacoes/borderos/'+AVISO.id+'/aviso-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(x){return x.json();});
+    if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
+    // os anexados agora já foram enviados e guardados
+    AVISO.nf[i]=[];
+    sac.avisado={ultimo:new Date().toISOString(),canais:'email'};
+    AVISO.compor=null;avRender();
+    toast('E-mail enviado para '+body.to+' com '+(res.anexos||[]).length+' anexo(s)'+(res.copia_enviados?' · cópia em Enviados':''));
+    // a lista de arquivos do sacado muda (os novos entram) — recarrega na próxima abertura
+  }catch(e){c.enviando=false;avComporRender();toast('E-mail não enviado: '+e.message);}
 }
 function avCopiar(i){if(!avSelTit(AVISO.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=avMensagem(AVISO.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
 // imprime a carta formatada (preto/amarelo) para salvar em PDF
 function avCarta(i){
   var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título');return;}
-  var msg=avMensagem(sac);var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  var w=window.open('','_blank');if(!w){toast('Libere pop-ups');return;}
+  w.document.write(avCartaHtml(i,false));w.document.close();
+}
+// HTML da carta (preto/amarelo). soCarta=true: só a carta (o e-mail leva os boletos e as NFs como anexos próprios)
+function avCartaHtml(i,soCarta,msgEditada){
+  var sac=AVISO.sacados[i];
+  var msg=msgEditada!=null?msgEditada:avMensagem(sac);
   var corpo=esc(msg).replace(/\n/g,'<br>');
   var emp=esc(AVISO.empresa.nome||'');
   var pix=AVISO.empresa.pix?('PIX '+esc(AVISO.empresa.pix)):'';
   var rodape=[emp,pix].filter(Boolean).join('   ·   ');
   // anexo: boletos gerados + relação de NFs anexadas
-  var bols=AVISO.boletos[i]||[];var nfs=AVISO.nf[i]||[];
+  var bols=soCarta?[]:(AVISO.boletos[i]||[]);var nfs=soCarta?[]:(AVISO.nf[i]||[]).map(function(f){return f.name;});
   var anexoHtml='';
   if(bols.length){
     var brows=bols.map(function(b){return '<tr><td>'+esc(b.numero_doc||'—')+'</td><td>'+esc(b.nosso_numero||'—')+'</td><td>'+avFmtData(b.dt_vencimento||b.vencimento)+'</td><td style="text-align:right">R$ '+avMoeda(b.valor_boleto||b.valor)+'</td></tr>'+(b.linha_digitavel?'<tr><td colspan="4" style="font-family:monospace;font-size:12px;color:#333;padding-top:0">'+esc(b.linha_digitavel)+'</td></tr>':'');}).join('');
@@ -4681,7 +4772,7 @@ function avCarta(i){
     '</div></div>'+
     anexoHtml+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
-  w.document.write(html);w.document.close();
+  return html;
 }
 function avMarcar(i,canal,silencioso){
   var sac=AVISO.sacados[i];var sel=avSelTit(sac);if(!sel.length){toast('Marque ao menos um título');return;}
@@ -5281,6 +5372,10 @@ function i2of5svg(num){
 }
 function boletoAbrir(boletos,conta){
   var w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver os boletos');return;}
+  w.document.write(boletoHtml(boletos,conta));w.document.close();
+}
+// HTML dos boletos (tela de impressão e PDF anexado ao aviso de cessão)
+function boletoHtml(boletos,conta){
   function m(v){return blMoeda(v);} function d(s){return blData(s);}
   var bancoLinha='237-2';
   var ag=conta.agencia+(conta.agencia_dv?'-'+conta.agencia_dv:'');
@@ -5355,7 +5450,7 @@ function boletoAbrir(boletos,conta){
     fichas+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
     '</body></html>';
-  w.document.write(html);w.document.close();
+  return html;
 }
 
 // ===== PAGAMENTO AO CEDENTE =====
@@ -6074,8 +6169,12 @@ var nbArqs=[];
 async function nbEnviaArquivos(bid,arqs,sim){
   if(!arqs||!arqs.length)return;var ok=0,falha=0;
   for(var i=0;i<arqs.length;i++){var f=arqs[i];
-    try{var r=await fetch('/api/operacoes/borderos/'+bid+'/arquivos',{method:'POST',
-      headers:{'Content-Type':f.type||'application/octet-stream','X-Nome-Arquivo':encodeURIComponent(f.name)},body:f}).then(function(x){return x.json();});
+    // de quais títulos/sacados o arquivo veio: o aviso de cessão usa isso para anexar a NF certa ao sacado
+    var docs=[],sacs=[];(f._linhas||[]).forEach(function(tr){var n=tr.querySelector('.nbNum');if(n&&n.value.trim())docs.push(n.value.trim());
+      if(tr.dataset.sacadoId&&sacs.indexOf(tr.dataset.sacadoId)<0)sacs.push(tr.dataset.sacadoId);});
+    try{var h={'Content-Type':f.type||'application/octet-stream','X-Nome-Arquivo':encodeURIComponent(f.name)};
+      if(docs.length)h['X-Docs']=encodeURIComponent(JSON.stringify(docs));if(sacs.length)h['X-Sacados']=encodeURIComponent(JSON.stringify(sacs));
+      var r=await fetch('/api/operacoes/borderos/'+bid+'/arquivos',{method:'POST',headers:h,body:f}).then(function(x){return x.json();});
       if(r&&r.ok)ok++;else falha++;}catch(e){falha++;}}
   if(falha)toast(falha+' arquivo(s) lido(s) não foram guardados. Anexe de novo em "Arquivos" no borderô.');
   else toast(ok+' arquivo(s) lido(s) guardado(s)'+(sim?'; vão para o Google Drive quando a simulação virar borderô':' e indo para o Google Drive, na pasta do borderô'));
@@ -6123,7 +6222,7 @@ async function nbImportFiles(files){
       else if(/^image\//.test(f.type)||/^(jpe?g|png|webp)$/.test(ext)){parsed=await nbOcrLer(f,false);}
       else{parsed=nbParseXML(await f.text());}
       var linhas=await nbApplyParsed(parsed,ctx);
-      if(linhas.length)nbArqs.push(f); // vai para o Google Drive, na pasta do nº do borderô, ao gravar
+      if(linhas.length){f._linhas=linhas;nbArqs.push(f);} // vai para o Google Drive, na pasta do nº do borderô, ao gravar
       if(parsed.ocr)ctx.ocr++;
       // some quando todos os títulos deste arquivo tiverem vencimento (ou forem removidos)
       if(parsed.sem_vencimento||linhas.some(function(tr){return !tr.querySelector('.nbVenc').value;}))

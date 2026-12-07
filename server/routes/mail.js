@@ -175,4 +175,41 @@ function traduzErro(err) {
   return m || 'Erro ao falar com o servidor de e-mail';
 }
 
+// Envia por SMTP e guarda uma cópia na pasta Enviados da própria conta (IMAP), para aparecer
+// no Thunderbird como se tivesse saído de lá. msg: { to, cc, bcc, subject, text, html, attachments }
+async function enviar(acctId, msg) {
+  const acct = acctById(acctId) || accounts()[0];
+  if (!acct) throw new Error('Nenhuma conta de e-mail configurada no servidor (MAIL_LOCAWEB_* ou MAIL_YAHOO_* no Render).');
+  const MailComposer = require('nodemailer/lib/mail-composer');
+  const dominio = dom(acct.user) || 'negocialfactoring.com.br';
+  const mail = Object.assign({}, msg, {
+    from: acct.nome,
+    messageId: '<' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2) + '@' + dominio + '>',
+    date: new Date()
+  });
+  const tx = nodemailer.createTransport({
+    host: acct.smtp.host, port: acct.smtp.port, secure: acct.smtp.secure,
+    auth: { user: acct.user, pass: acct.pass }
+  });
+  let info;
+  try { info = await tx.sendMail(mail); } catch (err) { throw new Error(traduzErro(err)); }
+  // cópia em Enviados (falhar aqui não desfaz o envio)
+  let copiaEnviados = false;
+  try {
+    const raw = await new Promise((ok, ko) => {
+      const c = new MailComposer(Object.assign({}, mail)).compile(); c.keepBcc = true;
+      c.build((e, m) => e ? ko(e) : ok(m));
+    });
+    await withImap(acct, async (client) => {
+      const boxes = await client.list();
+      const sent = boxes.find(b => b.specialUse === '\\Sent') ||
+        boxes.find(b => /^(sent|enviad|itens enviados|sent items|sent messages)/i.test(b.name || b.path));
+      if (sent) { await client.append(sent.path, raw, ['\\Seen']); copiaEnviados = true; }
+    });
+  } catch (e) { console.error('[mail] cópia em Enviados falhou:', e.message); }
+  return { ok: true, id: info.messageId, conta: acct.nome, copiaEnviados };
+}
+
 module.exports = router;
+module.exports.accounts = accounts;
+module.exports.enviar = enviar;
