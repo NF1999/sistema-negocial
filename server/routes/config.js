@@ -385,7 +385,7 @@ router.get('/contabil', exigeLogin, exigeDiretoria, async (req, res) => {
     const liq = (await query(
       `select bt.dt_baixa as data, b.numero as bordero, e.nome_fantasia as empresa,
               ced.nome as cedente, sac.nome as sacado, t.numero_doc as titulo,
-              bt.valor, bt.principal, bt.juros, bt.multa, bt.origem, bt.pagante
+              bt.valor, bt.principal, bt.juros, bt.multa, coalesce(bt.tarifa,0) as tarifa, bt.origem, bt.pagante
          from baixa_titulo bt
          join titulo t on t.id = bt.titulo_id
          join bordero b on b.id = t.bordero_id
@@ -436,11 +436,11 @@ router.get('/contabil', exigeLogin, exigeDiretoria, async (req, res) => {
       { h: 'Data', k: 'data', w: 12 }, { h: 'Nº borderô', k: 'bordero', w: 12 }, { h: 'Empresa', k: 'empresa', w: 12 },
       { h: 'Cedente', k: 'cedente', w: 28 }, { h: 'Sacado', k: 'sacado', w: 28 }, { h: 'Título', k: 'titulo', w: 14 },
       { h: 'Valor baixa', k: 'valor', w: 14, money: 1 }, { h: 'Principal', k: 'prin', w: 13, money: 1 },
-      { h: 'Juros', k: 'juros', w: 12, money: 1 }, { h: 'Multa', k: 'multa', w: 12, money: 1 },
+      { h: 'Juros', k: 'juros', w: 12, money: 1 }, { h: 'Multa', k: 'multa', w: 12, money: 1 }, { h: 'Tarifa', k: 'tarifa', w: 12, money: 1 },
       { h: 'Origem', k: 'origem', w: 14 }, { h: 'Pagante', k: 'pagante', w: 18 },
     ], liq.map(l => ({
       data: d10(l.data), bordero: l.bordero, empresa: l.empresa, cedente: l.cedente, sacado: l.sacado, titulo: l.titulo,
-      valor: +l.valor || 0, prin: +l.principal || 0, juros: +l.juros || 0, multa: +l.multa || 0, origem: l.origem, pagante: l.pagante,
+      valor: +l.valor || 0, prin: +l.principal || 0, juros: +l.juros || 0, multa: +l.multa || 0, tarifa: +l.tarifa || 0, origem: l.origem, pagante: l.pagante,
     })));
 
     addSheet('Pagamentos ao cedente', [
