@@ -8,6 +8,9 @@ const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
 const { condBusca, ordemInicio } = require('../busca');
 const arqBord = require('../bordero_arquivos');
+const mail = require('./mail');
+const googleRt = require('./google');
+const { htmlsParaPdf } = require('../pdf_html');
 const router = express.Router();
 
 // feriados (tabela feriado) em cache de 1 min, usados no vencimento efetivo de todo cálculo de dias
@@ -212,7 +215,7 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
     const titulos = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-              td.descricao as tipo_doc, t.sacado_id,
+              td.descricao as tipo_doc, t.sacado_id, t.nosso_numero,
               s.nome as sacado, s.email, s.celular, s.telefone, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco
          from titulo t left join pessoa s on s.id=t.sacado_id
          left join tipo_documento td on td.id=t.tipo_doc_id
@@ -231,8 +234,18 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
         celular: t.celular || '', telefone: t.telefone || '', sacado_doc: t.sacado_doc || '',
         endereco: t.sacado_endereco || '', avisado: avMap[k] || null, titulos: []
       };
-      grupos[k].titulos.push({ id: t.id, numero_doc: t.numero_doc, valor_titulo: t.valor_titulo, dt_vencimento: t.dt_vencimento, tipo_doc: t.tipo_doc });
+      grupos[k].titulos.push({ id: t.id, numero_doc: t.numero_doc, valor_titulo: t.valor_titulo, dt_vencimento: t.dt_vencimento, tipo_doc: t.tipo_doc, nosso_numero: t.nosso_numero || null });
     }
+    // arquivos lidos no lançamento (NF/pedido) de cada sacado -> anexos automáticos do e-mail
+    const arqs = (await query(
+      `select id, nome, mime, tamanho, docs, sacado_ids, drive_id, drive_link, (conteudo is not null) as tem_bytes
+         from bordero_arquivo where bordero_id=$1 order by id`, [id])).rows;
+    const sacs = Object.values(grupos);
+    sacs.forEach(g => {
+      g.arquivos = arquivosDoSacado(arqs, g, sacs.length).map(a => ({
+        id: a.id, nome: a.nome, tamanho: a.tamanho, drive_link: a.drive_link, disponivel: !!(a.drive_id || a.tem_bytes)
+      }));
+    });
     const modelo = ((await query(`select valor from app_config where chave='aviso_cessao_modelo'`)).rows[0] || {}).valor || '';
     const isNF = !b.oficial;
     res.json({
@@ -240,8 +253,80 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
       empresa: { nome: isNF ? 'NF' : (b.nome_fantasia || 'Negocial'), pix: (!isNF && b.oficial) ? (b.cnpj || '') : '' },
       cedente: b.cedente || '', cedente_doc: b.cedente_doc || '', modelo,
       cedente_bcc: (b.cessao_bcc && b.cedente_email) ? String(b.cedente_email).trim() : '',
-      sacados: Object.values(grupos)
+      contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })),
+      sacados: sacs
     });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// Quais arquivos do borderô são deste sacado:
+// 1) o arquivo diz de que sacado veio; 2) diz de que títulos veio; 3) arquivos antigos (sem essa
+// informação): o nº da NF dos títulos aparece no nome do arquivo; ou o borderô só tem esse sacado.
+function baseDoc(n) { return String(n || '').trim().replace(/[-\/ ]+[A-Z0-9]{1,3}$/i, '').replace(/\D/g, '').replace(/^0+/, ''); }
+function arquivosDoSacado(arqs, g, nSacados) {
+  const meusDocs = new Set(g.titulos.map(t => String(t.numero_doc || '').trim().toUpperCase()));
+  const bases = new Set(g.titulos.map(t => baseDoc(t.numero_doc)).filter(x => x.length >= 3));
+  return arqs.filter(a => {
+    if (a.sacado_ids && a.sacado_ids.length) return a.sacado_ids.map(String).includes(String(g.sacado_id));
+    if (a.docs && a.docs.length) return a.docs.some(d => meusDocs.has(String(d).trim().toUpperCase()) || bases.has(baseDoc(d)));
+    const nums = (String(a.nome).match(/\d+/g) || []).map(x => x.replace(/^0+/, ''));
+    if (nums.some(x => bases.has(x))) return true;
+    return nSacados === 1;
+  });
+}
+async function bytesDoArquivo(a) {
+  if (a.conteudo) return a.conteudo;
+  if (!a.drive_id) throw new Error('o arquivo "' + a.nome + '" não está guardado');
+  const tok = await googleRt.accessToken();
+  const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(a.drive_id) + '?alt=media',
+    { headers: { Authorization: 'Bearer ' + tok } });
+  if (!r.ok) throw new Error('não consegui baixar "' + a.nome + '" do Google Drive (' + r.status + ')');
+  return Buffer.from(await r.arrayBuffer());
+}
+function nomeArquivo(s) { return String(s || 'arquivo').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'arquivo'; }
+
+// POST /borderos/:id/aviso-email -> envia o aviso de cessão ao sacado pelo servidor (SMTP da Negocial),
+// com a carta e os boletos em PDF e as NFs/pedidos do borderô anexados; registra como avisado.
+// { sacado_id, titulo_ids, acct, to, bcc, assunto, texto, carta_html, boletos_html, arquivo_ids }
+router.post('/borderos/:id/aviso-email', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const sacadoId = Number(req.body.sacado_id);
+    if (!sacadoId) return res.status(400).json({ error: 'Sacado inválido' });
+    const to = String(req.body.to || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+(\s*[,;]\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$/.test(to)) return res.status(400).json({ error: 'E-mail do sacado inválido' });
+    const bcc = String(req.body.bcc || '').trim();
+    const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    const texto = String(req.body.texto || '');
+    const anexos = [];
+    // carta e boletos: HTML -> PDF
+    const htmls = [];
+    if (req.body.carta_html) htmls.push({ nome: 'Aviso de cessão.pdf', html: String(req.body.carta_html) });
+    if (req.body.boletos_html) htmls.push({ nome: 'Boletos.pdf', html: String(req.body.boletos_html) });
+    if (htmls.length) {
+      try { (await htmlsParaPdf(htmls)).forEach(p => anexos.push({ filename: p.nome, content: p.buffer, contentType: 'application/pdf' })); }
+      catch (e) { return res.status(502).json({ error: 'Não consegui gerar o PDF da carta/boletos no servidor: ' + String(e.message || e).split('\n')[0] }); }
+    }
+    // arquivos do borderô (NF, pedido): bytes do banco ou do Google Drive
+    const arqIds = Array.isArray(req.body.arquivo_ids) ? req.body.arquivo_ids.map(Number).filter(Boolean) : [];
+    if (arqIds.length) {
+      const arqs = (await query(`select id, nome, mime, conteudo, drive_id from bordero_arquivo where bordero_id=$1 and id = any($2::bigint[]) order by id`, [id, arqIds])).rows;
+      for (const a of arqs) {
+        try { anexos.push({ filename: nomeArquivo(a.nome), content: await bytesDoArquivo(a), contentType: a.mime || undefined }); }
+        catch (e) { return res.status(502).json({ error: 'Anexo: ' + e.message }); }
+      }
+    }
+    const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">' +
+      texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
+    const r = await mail.enviar(req.body.acct, {
+      to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: String(req.body.assunto || 'Aviso de cessão de títulos').slice(0, 300),
+      text: texto, html, attachments: anexos
+    });
+    await query(
+      `insert into aviso_cessao (bordero_id, sacado_id, titulo_ids, canal, texto, criado_por)
+       values ($1,$2,$3,'email',$4,$5)`,
+      [id, sacadoId, titIds, texto.slice(0, 4000), (req.user && req.user.nome) || null]);
+    res.json({ ok: true, conta: r.conta, anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -586,8 +671,12 @@ router.post('/borderos/:id/arquivos', exigeLogin, exigeDiretoria,
       try { nome = decodeURIComponent(String(req.get('X-Nome-Arquivo') || 'arquivo')); } catch (e) {}
       nome = nome.replace(/[\\/]+/g, ' ').slice(0, 200) || 'arquivo';
       const mime = String(req.get('Content-Type') || 'application/octet-stream').split(';')[0];
-      const r = (await query(`insert into bordero_arquivo(bordero_id,nome,mime,tamanho,conteudo) values ($1,$2,$3,$4,$5) returning id`,
-        [id, nome, mime, buf.length, buf])).rows[0];
+      // de quais títulos/sacados este arquivo veio (para o aviso de cessão anexar a NF certa)
+      const lista = (h) => { try { const v = JSON.parse(decodeURIComponent(String(req.get(h) || ''))); return Array.isArray(v) ? v : null; } catch (e) { return null; } };
+      const docs = (lista('X-Docs') || []).map(x => String(x).trim()).filter(Boolean).slice(0, 200);
+      const sacIds = (lista('X-Sacados') || []).map(Number).filter(Boolean).slice(0, 200);
+      const r = (await query(`insert into bordero_arquivo(bordero_id,nome,mime,tamanho,conteudo,docs,sacado_ids) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+        [id, nome, mime, buf.length, buf, docs.length ? docs : null, sacIds.length ? sacIds : null])).rows[0];
       res.json({ ok: true, id: r.id, aguardando: !!b.simulacao });
       if (!b.simulacao) arqBord.sincronizaDepois(id);
     } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
