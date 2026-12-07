@@ -1906,9 +1906,12 @@ router.get('/titulos/consulta', async (req, res) => {
     const where = [];
     const p = [];
     if (empresa) { p.push(empresa); where.push(`b.empresa_id = $${p.length}`); }
-    if (q) {
+    const pid = /^\d+$/.test(String(req.query.pid || '')) ? Number(req.query.pid) : null; // pessoa escolhida na lista de sugestões
+    if (pid) {
+      p.push(pid); where.push(por === 'sacado' ? `t.sacado_id = $${p.length}` : `b.cedente_id = $${p.length}`);
+    } else if (q) {
       const alvo = por === 'sacado' ? 's' : 'c';
-      where.push(condBusca(q, p, { nomes: [`${alvo}.nome`], docs: [`${alvo}.cpf_cnpj`] }));
+      where.push(condBusca(q, p, { nomes: [`${alvo}.nome`, `${alvo}.nome_fantasia`], docs: [`${alvo}.cpf_cnpj`] }));
     }
     // situação do título (ciclo) e situação de cobrança podem combinar
     if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);

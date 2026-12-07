@@ -2806,7 +2806,7 @@ function consultaBuscar(){
   if(cob&&cob.charAt(0)==='c')extra+='&sitcob='+cob.slice(1);
   var de=document.getElementById('ctDe').value,ate=document.getElementById('ctAte').value;
   var somar=document.getElementById('ctSomaChk').checked;
-  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+(somar?'&soma=1':'');
+  var url='/api/operacoes/titulos/consulta?por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+(somar?'&soma=1':'')+pessoaSugPid('ctQ');
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
   buscaUltima('ct',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -3976,7 +3976,7 @@ function prorScreenBuscar(){
   var ciclo=document.getElementById('prCiclo').value,sit=(ciclo==='ativos')?'aberto':ciclo;
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('prDe').value,ate=document.getElementById('prAte').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('prQ');
   buscaUltima('pr',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
@@ -4037,6 +4037,58 @@ function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.f
 function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;
   var o=bxFiltroLido();if(sel.dataset.pre!=='1'&&o&&o.bxCob!=null){sel.value=o.bxCob;sel.dataset.pre='1';}
   cobPreCarteira(sel);}
+// Sugestões ao digitar o cedente/sacado (Consulta de títulos, Baixa/liquidação, Prorrogação),
+// igual ao Novo borderô: a partir de 2 letras mostra a lista; ao escolher, filtra os títulos
+// exatamente por aquela pessoa (pid), sem depender de o nome bater por texto.
+function pessoaSug(inpId,porId,buscar){
+  var inp=document.getElementById(inpId);if(!inp||inp.dataset.sug)return;inp.dataset.sug='1';
+  inp.setAttribute('autocomplete','off');
+  var wrap=document.createElement('div');wrap.className='ced-wrap';
+  wrap.style.cssText=inp.closest('label')?'position:relative;display:inline-block;min-width:240px':'position:relative;flex:'+(inp.style.flex||'1')+';min-width:'+(inp.style.minWidth||'240px');
+  inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(inp);inp.style.width='100%';inp.style.minWidth='0';
+  var list=document.createElement('div');list.className='ced-list';wrap.appendChild(list);
+  var tm=null,seq=0;
+  function fecha(){list.classList.remove('open');}
+  function semPid(){inp.dataset.pid='';}
+  inp.addEventListener('input',function(){semPid();clearTimeout(tm);var q=inp.value.trim();
+    if(q.length<2){fecha();return;}
+    tm=setTimeout(function(){var my=++seq;var tipo=pessoaSugTipo(porId);
+      fetch('/api/cadastro/pessoas?'+(tipo?'tipo='+tipo+'&':'')+'ativos=0&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+        if(my!==seq)return;var arr=d.pessoas||[];list.innerHTML='';
+        if(!arr.length){fecha();return;}
+        arr.forEach(function(c){var b=document.createElement('button');b.type='button';
+          b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
+          b.onclick=function(){inp.value=c.nome;inp.dataset.pid=c.id;inp.dataset.pnome=c.nome;fecha();buscar();};
+          list.appendChild(b);});
+        list.classList.add('open');}).catch(function(){});},250);});
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Escape')fecha();});
+  var por=porId?document.getElementById(porId):null;if(por)por.addEventListener('change',function(){semPid();fecha();});
+  document.addEventListener('click',function(e){if(!wrap.contains(e.target))fecha();});
+}
+// pid da pessoa escolhida na lista (só vale se o texto do campo ainda é o nome escolhido)
+function pessoaSugPid(inpId){var i=document.getElementById(inpId);if(!i||!i.dataset.pid)return '';
+  if(i.value.trim()!==(i.dataset.pnome||'').trim()){i.dataset.pid='';return '';}return '&pid='+i.dataset.pid;}
+// tipo da sugestão: 'cedente'/'sacado' fixo, ou o valor de um <select> (por cedente/por sacado; vazio = todos)
+function pessoaSugTipo(porId){if(porId==='cedente'||porId==='sacado')return porId;if(!porId)return '';
+  var el=document.getElementById(porId);var v=el?el.value:'';return (v==='cedente'||v==='sacado')?v:'';}
+// todas as buscas de cedente/sacado do sistema com a lista suspensa do Novo borderô (pedido do Leo, 07/12/2026)
+(function(){
+  pessoaSug('ctQ','ctPor',function(){consultaBuscar();});
+  pessoaSug('bxQ','bxPor',function(){baixaBuscar();});
+  pessoaSug('prQ','prPor',function(){prorScreenBuscar();});
+  pessoaSug('opQ','cedente',function(){loadBorderos(true);});
+  pessoaSug('pnQ','cedente',function(){pendBuscar();});
+  pessoaSug('dbQ','dbPor',function(){docBaixaBuscar();});
+  pessoaSug('pgQ','cedente',function(){pagBuscar();});
+  pessoaSug('cadQ','cadTipo',function(){cadBuscar(true);});
+  pessoaSug('rtQ','',function(){rtBuscar();});
+  pessoaSug('rbQ','cedente',function(){rbBuscar();});
+  pessoaSug('rxQ','cedente',function(){rxBuscar();});
+  pessoaSug('rfQ','cedente',function(){rfBuscar();});
+  pessoaSug('fsQ','sacado',function(){fsBuscar();});
+  pessoaSug('fsCed','cedente',function(){fsBuscar();});
+  pessoaSug('blQ','',function(){blBuscar();});
+})();
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
   var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
@@ -4048,7 +4100,7 @@ function baixaBuscar(){
   bxFiltroGuarda();
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   var vmin=document.getElementById('bxVmin').value,vmax=document.getElementById('bxVmax').value;
-  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'');
+  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'')+pessoaSugPid('bxQ');
   buscaUltima('bx',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
