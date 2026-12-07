@@ -602,7 +602,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
           <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';consultaBuscar()">Limpar</button>
           <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
-          <button class="mini" onclick="ctLoteAbrir()" title="Muda a cobrança de vários títulos em aberto de uma vez (os selecionados ou todos os filtrados)">Mudar cobrança em lote</button>
           <span class="muted" id="ctCount"></span>
         </div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
@@ -2309,20 +2308,25 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 </div></div>
 
 <!-- MODAL: situação do título -->
-<div class="modal" id="ctLoteModal"><div class="sheet" style="max-width:620px">
-  <div class="mh"><div><div class="nm2">Mudar cobrança em lote</div><div class="rl">títulos em aberto (em carteira e prorrogados)</div></div><button class="x" data-close>×</button></div>
+<div class="modal" id="ctLoteModal"><div class="sheet" style="max-width:640px">
+  <div class="mh"><div><div class="nm2">Mudar cobrança em lote</div><div class="rl">títulos em aberto (em carteira e prorrogados) das duas empresas</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:13px">
-      <label class="ck" id="ctLoteOpSel" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="radio" name="ctLoteQuais" value="sel" onchange="ctLotePrevia()"> <span>Só os títulos selecionados (<b id="ctLoteNSel">0</b>)</span></label>
-      <label class="ck" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="radio" name="ctLoteQuais" value="filtro" checked onchange="ctLotePrevia()"> <span>Todos os títulos da busca atual (inclusive além dos 300 mostrados)</span></label>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+      <input id="ctLoteQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="flex:1;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit" oninput="document.getElementById('ctLoteOk').disabled=true" onkeydown="if(event.key==='Enter')ctLotePrevia()">
+      <select id="ctLotePor" style="background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit" onchange="ctLotePrevia()"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+      <span style="font-size:13px;color:var(--soft);min-width:120px">Cobrança atual:</span>
+      <select id="ctLoteAtual" style="flex:1;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit" onchange="ctLotePrevia()"></select>
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
-      <span style="font-size:13px;color:var(--soft)">Nova cobrança:</span>
+      <span style="font-size:13px;color:var(--soft);min-width:120px">Nova cobrança:</span>
       <select id="ctLoteSit" style="flex:1;background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit" onchange="ctLotePrevia()"></select>
     </div>
     <div id="ctLotePrev" class="note" style="min-height:60px">—</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
       <button class="mini" onclick="closeModal()">Cancelar</button>
+      <button class="mini" onclick="ctLotePrevia()">Ver títulos</button>
       <button class="mini on" id="ctLoteOk" disabled onclick="ctLoteGravar()">Gravar</button>
     </div>
   </div>
@@ -2343,6 +2347,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <button class="mini on" onclick="sitCadAdd()">Adicionar à cobrança</button>
       </div>
       <div class="note" style="margin-top:8px">“Ocultar” tira os títulos daquela cobrança das telas de carteira por padrão (como o Irrecuperável). Renomear vale para todos os títulos já marcados.</div>
+      <div style="margin-top:10px;text-align:right"><a href="#" onclick="ctLoteAbrir();return false" style="font-size:12px;color:var(--soft);text-decoration:underline">Mudar cobrança em lote…</a></div>
     </div>
     <!-- aba Situação do título -->
     <div id="scPaneSit" style="display:none">
@@ -2907,22 +2912,21 @@ var CT_LOTE={qtd:null,corpo:null};
 function ctLoteEmp(id,nome){var c=id==2?'#8bd0e0':'var(--accent)';return '<span style="display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px;color:'+c+';border:1px solid '+c+'">'+esc(nome)+'</span>';}
 function ctLoteCorpo(){
   var sc=+document.getElementById('ctLoteSit').value;
-  var quais=(document.querySelector('input[name=ctLoteQuais]:checked')||{}).value;
-  var corpo={situacao_cobranca_id:sc};
-  if(quais==='sel')corpo.ids=Object.keys(CT_SEL).map(Number);
-  else{var f={};new URLSearchParams(ctFiltroQS()).forEach(function(v,k){f[k]=v;});corpo.filtro=f;}
-  return corpo;
+  var f={por:document.getElementById('ctLotePor').value,situacao:'aberto',incluir_escondidos:'1'};
+  var q=document.getElementById('ctLoteQ').value.trim();if(q)f.q=q;
+  var pid=pessoaSugPid('ctLoteQ');if(pid)f.pid=pid.split('=')[1];
+  var at=document.getElementById('ctLoteAtual').value;if(at)f.sitcob=at;
+  return {situacao_cobranca_id:sc,filtro:f};
 }
 function ctLoteAbrir(){
   var go=function(){
-    var sel=document.getElementById('ctLoteSit');
-    var atual=sel.value;
-    sel.innerHTML='<option value="">— escolha —</option>'+SIT_COB.filter(function(s){return s.ativo;}).map(function(s){return '<option value="'+s.id+'">'+esc(s.nome)+'</option>';}).join('');
+    var ativas=SIT_COB.filter(function(s){return s.ativo;});
+    var sel=document.getElementById('ctLoteSit'),atual=sel.value;
+    sel.innerHTML='<option value="">— escolha —</option>'+ativas.map(function(s){return '<option value="'+s.id+'">'+esc(s.nome)+'</option>';}).join('');
     if(atual)sel.value=atual;
-    var n=Object.keys(CT_SEL).length;
-    document.getElementById('ctLoteNSel').textContent=n;
-    var rs=document.getElementById('ctLoteOpSel');rs.style.opacity=n?'':'.45';rs.querySelector('input').disabled=!n;
-    document.querySelector('input[name=ctLoteQuais][value='+(n?'sel':'filtro')+']').checked=true;
+    var at=document.getElementById('ctLoteAtual'),atAnt=at.value,emCart='';
+    at.innerHTML='<option value="">todas</option>'+SIT_COB.map(function(s){if(/em\s*carteira/i.test(s.nome))emCart=String(s.id);return '<option value="'+s.id+'">'+esc(s.nome)+'</option>';}).join('');
+    at.value=at.dataset.init?atAnt:emCart;at.dataset.init='1';
     openModal('ctLoteModal');ctLotePrevia();
   };
   if(!SIT_COB)loadSitCob(go);else go();
@@ -2931,6 +2935,7 @@ function ctLotePrevia(){
   var box=document.getElementById('ctLotePrev'),ok=document.getElementById('ctLoteOk');
   ok.disabled=true;CT_LOTE.qtd=null;
   var corpo=ctLoteCorpo();
+  if(!corpo.filtro.q){box.innerHTML='Digite o cedente ou sacado.';return;}
   if(!corpo.situacao_cobranca_id){box.innerHTML='Escolha a nova cobrança para ver quantos títulos serão alterados.';return;}
   box.innerHTML='Contando…';
   corpo.previa=true;
@@ -2957,7 +2962,7 @@ function ctLoteGravar(){
   apiPatch('/api/operacoes/titulos/situacao-cobranca-lote',corpo,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);ctLotePrevia();return;}
     toast(r.alterados+' título(s) agora em '+r.situacao);
-    closeModal();ctSelLimpar();consultaBuscar();
+    closeModal();if(document.getElementById('consulta').classList.contains('on'))consultaBuscar();
   }).catch(function(e){ok.disabled=false;toast('Falha: '+e.message);});
 }
 // ===== cadastro de situações (UTILITÁRIOS) =====
@@ -4169,6 +4174,7 @@ function pessoaSugTipo(porId){if(porId==='cedente'||porId==='sacado')return porI
   pessoaSug('fsQ','sacado',function(){fsBuscar();});
   pessoaSug('fsCed','cedente',function(){fsBuscar();});
   pessoaSug('blQ','',function(){blBuscar();});
+  pessoaSug('ctLoteQ','ctLotePor',function(){ctLotePrevia();});
 })();
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
