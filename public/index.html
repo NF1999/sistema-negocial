@@ -332,6 +332,24 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .agseg button{flex:1;background:var(--panel-2);border:1px solid var(--line);color:var(--soft);border-radius:9px;padding:9px;font-weight:600;font-size:13px;cursor:pointer}
 .agseg button.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 .aghint{font-size:10.5px;color:var(--muted);margin-top:5px}
+#agModal .sheet{max-width:560px;position:relative}
+#agModal .mbody{max-height:78vh;overflow:auto}
+.agrecbox{border:1px solid var(--line);border-radius:11px;padding:11px 12px 2px;margin-bottom:11px;background:rgba(255,255,255,.02)}
+.agrecbox .agrow{align-items:flex-end}
+.agfim{display:flex;flex-direction:column;gap:7px}
+.agfim label.op{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg);margin:0;cursor:pointer}
+.agfim label.op input[type=radio]{width:auto;accent-color:var(--accent)}
+.agfim label.op input:not([type=radio]){width:auto;flex:0 0 auto;padding:6px 9px}
+.agresumo{font-size:12px;color:var(--accent);margin:-2px 0 10px;font-weight:600}
+.agescolha{position:absolute;inset:0;background:rgba(10,10,14,.94);border-radius:inherit;display:flex;align-items:center;justify-content:center;padding:22px;z-index:5}
+.agescolha .box{width:100%;max-width:400px}
+.agescolha .box .q{font-weight:700;font-size:15px;margin-bottom:4px}
+.agescolha .box button.op{display:block;width:100%;text-align:left;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:11px;padding:12px 14px;margin-top:9px;font-size:13.5px;font-weight:600;cursor:pointer}
+.agescolha .box button.op small{display:block;font-weight:400;color:var(--muted);font-size:11px;margin-top:3px}
+.agescolha .box button.op:hover:not([disabled]){border-color:var(--accent)}
+.agescolha .box button.op[disabled]{opacity:.45;cursor:default}
+.calnovo{width:100%;margin-top:8px;background:transparent;border:1px dashed var(--line);color:var(--soft);border-radius:999px;padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer}
+.calnovo:hover{border-color:var(--accent);color:var(--accent)}
 /* aviso de cessão */
 .avnote{font-size:12px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-bottom:12px}
 .avfield{margin-bottom:14px}.avfield label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}
@@ -1776,6 +1794,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="cal-h"><button aria-label="anterior">‹</button><span class="m">Novembro 2026</span><button aria-label="próximo">›</button></div>
       <div class="grid7" id="dows"></div>
       <div class="grid7" id="days" style="margin-top:3px"></div>
+      <button class="calnovo" onclick="agNovo()">+ Novo lançamento</button>
     </div>
     <div style="margin-top:18px"></div>
     <div class="rightlow">
@@ -1841,6 +1860,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 <div class="modal" id="dayModal"><div class="sheet">
   <div class="mh"><div><div class="nm2" id="dTitle">Agenda do dia</div><div class="rl">tarefas e eventos</div></div><button class="x" data-close>×</button></div>
   <div class="mbody" id="dBody"></div>
+</div></div>
+
+<!-- MODAL: lançamento da agenda (novo/editar) — só fecha no Salvar ou no X -->
+<div class="modal" id="agModal"><div class="sheet">
+  <div class="mh"><div><div class="nm2" id="agMTitle">Novo lançamento</div><div class="rl" id="agMSub">agenda</div></div><button class="x" onclick="agFechar()">×</button></div>
+  <div class="mbody" id="agMBody"></div>
 </div></div>
 
 <!-- MODAL: aviso de cessão aos sacados -->
@@ -6764,7 +6789,7 @@ var COLAB_ACOES={
  ],
  betina:[
    {t:'Emitir notas fiscais',diz:'Abri a emissão de NF. Escolha o período — eu trago todas as operações da Negocial já marcadas, com o cliente e as taxas do borderô, e você tira da lista o que não quiser.',run:function(){closeModal();openNFLote();}},
-   {t:'Novo lançamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof openDay==='function'){openDay(ds);setTimeout(function(){if(typeof agForm==='function')agForm();},300);}}},
+   {t:'Novo lançamento avulso',diz:'Abri o lançamento avulso do dia de hoje. Preencha assunto, valor e data e salve.',run:function(){closeModal();var t=new Date();var ds=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');if(typeof agForm==='function'){agDay=ds;agForm(null,ds,false);}}},
    {t:'Cobrança de vencidos',diz:'Abri a Cobrança de vencidos para você marcar os títulos e eu preparar os envios.',run:function(){closeModal();openCobVenc();}},
    {t:'Aviso de vencimento ao sacado',diz:'Preparei o aviso de vencimento com o PIX da Negocial. Confere e envia por WhatsApp ou e-mail?',run:function(){draftConfirm({
        titulo:'Aviso de vencimento',who:'Betina · Secretaria',wa:true,
@@ -6968,7 +6993,7 @@ document.querySelectorAll('.modal').forEach(function(m){
     if(e.target.closest('[data-close]')){closeModal();return;}
     // clicar fora (no fundo): o cadastro só fecha pelo X/Salvar; os demais fecham,
     // mas só se o clique começou e terminou no fundo (evita fechar ao arrastar p/ selecionar texto).
-    if(e.target===m && downOnBackdrop && m.id!=='cadModal')closeModal();
+    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='agModal')closeModal();
   });
 });
 
@@ -7249,7 +7274,7 @@ function renderVencidos(){
 document.getElementById('dows').innerHTML=['D','S','T','Q','Q','S','S'].map(function(d){return '<div class="dow">'+d+'</div>'}).join('');
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var DOWN=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
-var RECLBL={N:'Uma vez',D:'Diário',S:'Semanal',DEC:'Decendial',M:'Mensal',A:'Anual'};
+var RECLBL={N:'Uma vez',D:'Diário',U:'Dias úteis',S:'Semanal',DEC:'Decendial',M:'Mensal',A:'Anual'};
 var daysEl=document.getElementById('days');
 var agNow=new Date();var calY=agNow.getFullYear(),calM=agNow.getMonth();
 var AG_TAGS=[];var agByDay={};var agDay=null;
@@ -7280,12 +7305,12 @@ function openDay(ds){agDay=ds;var parts=ds.split('-');var dt=new Date(+parts[0],
   renderDayBody();openModal('dayModal');}
 function renderDayBody(){
   var el=document.getElementById('dBody');var items=agByDay[agDay]||[];
-  var head='<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btnghost" onclick="agForm()">+ Novo lançamento</button></div>';
+  var head='<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btnghost" onclick="agForm(null,agDay,true)">+ Novo lançamento</button></div>';
   if(!items.length){el.innerHTML=head+'<div class="empty">Nada agendado neste dia.</div>';return;}
   el.innerHTML=head+items.map(function(o,i){
     var cor=o.tag_cor||'#F5C518';
-    var tag=o.tag_nome?'<span class="agtag" style="border-color:'+cor+';color:'+cor+'">'+esc(o.tag_nome)+'</span>':'';
-    var rec=o.recorrencia&&o.recorrencia!=='N'?'<span class="agrec">↻ '+RECLBL[o.recorrencia]+'</span>':'';
+    var tag='';
+    var rec=o.recorrencia&&o.recorrencia!=='N'?'<span class="agrec">↻ '+esc(agRecCurto(o))+'</span>':'';
     var val=(o.valor!=null?'<span class="mt" style="color:var(--accent);font-weight:700">R$ '+fmtM(o.valor)+'</span>':'');
     var meta=val+(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+rec+(o.anexo?' <a class="aglink" href="'+esc(o.anexo)+'" target="_blank" rel="noopener">anexo</a>':'');
     var clip='<button class="agx agclip'+(o.n_anexos?' tem':'')+'" data-anx="'+i+'" title="Anexos deste lançamento">📎'+(o.n_anexos?'<b>'+o.n_anexos+'</b>':'')+'</button>';
@@ -7299,33 +7324,86 @@ function renderDayBody(){
       '<span class="agact">'+clip+'<button class="agx" data-ed="'+i+'">✎</button><button class="agx" data-del="'+i+'">✕</button></span></div>';
   }).join('');
 }
-// formulário de novo/editar lançamento dentro do mesmo modal
-function agForm(idx){
-  var el=document.getElementById('dBody');var o=(idx!=null)?(agByDay[agDay]||[])[idx]:null;
+// ===== Lançamento da agenda em janela própria (novo/editar), com repetição completa =====
+var AGF=null; // {o, idx, voltarDia}
+var AG_UN={D:['dia','dias'],U:['dia útil','dias úteis'],S:['semana','semanas'],DEC:['decêndio','decêndios'],M:['mês','meses'],A:['ano','anos']};
+function agBr(ds){if(!ds)return '';var p=String(ds).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function agDow(ds){var p=ds.split('-');return new Date(+p[0],+p[1]-1,+p[2]).getDay();}
+function agRecTexto(rec,iv,ds){iv=Math.max(1,parseInt(iv,10)||1);if(!ds)ds=hojeYmd();var p=ds.split('-');
+  var dn=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][agDow(ds)];
+  var dnArt=(agDow(ds)===0||agDow(ds)===6)?'todo '+dn:'toda '+dn;
+  if(iv===1){
+    if(rec==='D')return 'Repete todos os dias';
+    if(rec==='U')return 'Repete todo dia útil (segunda a sexta, sem feriados)';
+    if(rec==='S')return 'Repete '+dnArt;
+    if(rec==='DEC')return 'Repete a cada 10 dias';
+    if(rec==='M')return 'Repete todo mês no dia '+(+p[2]);
+    if(rec==='A')return 'Repete todo ano em '+p[2]+'/'+p[1];}
+  var u=AG_UN[rec]?AG_UN[rec][1]:'';
+  if(rec==='S')return 'Repete a cada '+iv+' semanas, na '+dn.replace('sábado','no sábado').replace('domingo','no domingo').replace('na no ','no ');
+  if(rec==='DEC')return 'Repete a cada '+iv+' decêndios ('+(iv*10)+' dias)';
+  if(rec==='M')return 'Repete a cada '+iv+' meses, no dia '+(+p[2]);
+  if(rec==='A')return 'Repete a cada '+iv+' anos, em '+p[2]+'/'+p[1];
+  return 'Repete a cada '+iv+' '+u;}
+function agFimTexto(fim,dtfim,n){if(fim==='data')return dtfim?', até '+agBr(dtfim):', até a data escolhida';if(fim==='vezes')return n?', '+n+(+n===1?' vez':' vezes')+' no total':'';return ', sem data para terminar';}
+function agRecCurto(o){var iv=+o.intervalo||1;var t=iv===1?RECLBL[o.recorrencia]:('A cada '+iv+' '+(AG_UN[o.recorrencia]?AG_UN[o.recorrencia][1]:''));
+  if(o.n_vezes)t+=' · '+o.n_vezes+' vezes';else if(o.dt_fim)t+=' · até '+agBr(o.dt_fim);return t;}
+function agNovo(){agForm(null,hojeYmd(),false);}
+function agFechar(){var v=AGF&&AGF.voltarDia?agDay:null;AGF=null;closeModal();if(v)setTimeout(function(){openDay(v);},50);}
+function agForm(idx,ds,voltarDia){
+  var o=(idx!=null)?(agByDay[agDay]||[])[idx]:null;
+  AGF={o:o,idx:idx,voltarDia:!!voltarDia};
+  if(!AG_TAGS.length)agTagsLoad();
   var topts=AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(o&&o.tag_id==t.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');
   function sel(v,val){return v===val?' selected':'';}
-  var tipo=o?o.tipo:'P',rec=o?o.recorrencia:'N',fds=o?(o.fim_semana||''):'';
-  el.innerHTML=
+  var tipo=o?o.tipo:'P',rec=o?o.recorrencia:'N',iv=o?(o.intervalo||1):1;
+  var fds=o?(o.fim_semana||''):'A'; // novo: fim de semana/feriado antecipa (regra das contas da agenda)
+  var fim=o?(o.n_vezes?'vezes':(o.dt_fim?'data':'nunca')):'nunca';
+  var data=o?o.dt_nominal:(ds||agDay||hojeYmd());
+  var repete=rec&&rec!=='N';
+  document.getElementById('agMTitle').textContent=o?'Editar lançamento':'Novo lançamento';
+  document.getElementById('agMSub').textContent=o?(repete?'ocorrência de '+agBr(o.dt)+' · '+agRecCurto(o):'lançamento de '+agBr(o.dt)):'pagamento ou evento na agenda';
+  document.getElementById('agMBody').innerHTML=
    '<div class="agfield"><label>Tipo</label><div class="agseg">'+
-     '<button type="button" id="agTP" class="'+(tipo==='P'?'on':'')+'" onclick="agSetTipo(\'P\')">Pagamento ⬤</button>'+
-     '<button type="button" id="agTE" class="'+(tipo==='E'?'on':'')+'" onclick="agSetTipo(\'E\')">Evento ▢</button></div>'+
+     '<button type="button" id="agTP" onclick="agSetTipo(\'P\')">Pagamento ⬤</button>'+
+     '<button type="button" id="agTE" onclick="agSetTipo(\'E\')">Evento ▢</button></div>'+
      '<div class="aghint" id="agTipoHint"></div></div>'+
-   '<div class="agfield"><label>Assunto</label><input id="agAssunto" value="'+(o?esc(o.assunto):'')+'" placeholder="ex.: Vencimento lote Saniprag"></div>'+
-   '<div class="agrow"><div class="agfield"><label>Data</label><input type="date" id="agData" value="'+(o?o.dt_nominal:agDay)+'"></div>'+
-     '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+(o&&o.hora?o.hora:'')+'"></div></div>'+
-   '<div class="agfield"><label>Valor (opcional)</label><input id="agValor" class="money" value="'+(o&&o.valor!=null?fmtM(o.valor):'')+'" placeholder="ex.: 1.500,00"></div>'+
-   '<div class="agrow"><div class="agfield"><label>Repetir</label><select id="agRec">'+
-     Object.keys(RECLBL).map(function(k){return '<option value="'+k+'"'+sel(rec,k)+'>'+RECLBL[k]+'</option>';}).join('')+'</select></div>'+
-     '<div class="agfield"><label>Se cair no fim de semana</label><select id="agFds">'+
-     '<option value=""'+sel(fds,'')+'>Manter no dia</option><option value="A"'+sel(fds,'A')+'>Antecipar (sexta)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (segunda)</option></select></div></div>'+
-   '<div class="agfield"><label>Tag / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem tag —</option>'+topts+'</select>'+
-     '<button type="button" class="btnghost" onclick="agNovaTag()">+ tag</button></div></div>'+
+   '<div class="agfield"><label>Assunto</label><input id="agAssunto" value="'+(o?esc(o.assunto):'')+'" placeholder="ex.: Aluguel do escritório"></div>'+
+   '<div class="agrow"><div class="agfield"><label>'+(o&&repete?'Data desta ocorrência':'Data')+'</label><input type="date" id="agData" value="'+data+'" onchange="agRecAtualiza()"></div>'+
+     '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+(o&&o.hora?o.hora:'')+'"></div>'+
+     '<div class="agfield"><label>Valor (opcional)</label><input id="agValor" class="money" value="'+(o&&o.valor!=null?fmtM(o.valor):'')+'" placeholder="1.500,00"></div></div>'+
+   '<div class="agfield"><label>Repetição</label><div class="agseg">'+
+     '<button type="button" id="agRepN" onclick="agSetRepete(false)">Não repete</button>'+
+     '<button type="button" id="agRepS" onclick="agSetRepete(true)">Repete ↻</button></div></div>'+
+   '<div class="agrecbox" id="agRecBox">'+
+     '<div class="agrow"><div class="agfield" style="flex:0 0 90px"><label>A cada</label><input type="number" id="agIv" min="1" max="999" value="'+iv+'" oninput="agRecAtualiza()"></div>'+
+       '<div class="agfield"><label>&nbsp;</label><select id="agRec" onchange="agRecAtualiza()">'+
+       ['D','U','S','DEC','M','A'].map(function(k){return '<option value="'+k+'"'+sel(repete?rec:'M',k)+'>'+AG_UN[k][1]+(k==='DEC'?' (10 dias)':'')+'</option>';}).join('')+'</select></div></div>'+
+     '<div class="agfield"><label>Até quando</label><div class="agfim">'+
+       '<label class="op"><input type="radio" name="agFim" value="nunca"'+(fim==='nunca'?' checked':'')+' onchange="agRecAtualiza()"> Sem data para terminar</label>'+
+       '<label class="op"><input type="radio" name="agFim" value="data"'+(fim==='data'?' checked':'')+' onchange="agRecAtualiza()"> Até o dia <input type="date" id="agDtFim" value="'+(o&&o.dt_fim&&!o.n_vezes?o.dt_fim:'')+'" onfocus="agFimSel(\'data\')" onchange="agRecAtualiza()"></label>'+
+       '<label class="op"><input type="radio" name="agFim" value="vezes"'+(fim==='vezes'?' checked':'')+' onchange="agRecAtualiza()"> Repetir <input type="number" id="agNVezes" min="1" max="5000" style="width:80px" value="'+(o&&o.n_vezes?o.n_vezes:'12')+'" onfocus="agFimSel(\'vezes\')" oninput="agRecAtualiza()"> vezes no total</label>'+
+     '</div></div>'+
+     '<div class="agresumo" id="agResumo"></div></div>'+
+   '<div class="agrow"><div class="agfield"><label>Se cair em fim de semana ou feriado</label><select id="agFds">'+
+     '<option value="A"'+sel(fds,'A')+'>Antecipar (dia útil anterior)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (próximo dia útil)</option><option value=""'+sel(fds,'')+'>Manter no dia</option></select></div>'+
+     '<div class="agfield"><label>Legenda / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem legenda —</option>'+topts+'</select>'+
+     '<button type="button" class="btnghost" onclick="agNovaTag()">+</button></div></div></div>'+
    '<input type="hidden" id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'">'+
-   '<div class="aghint" style="margin:2px 0 8px">📎 Arquivos (guias, boletos, comprovantes): depois de lançar, clique no clipe do lançamento para anexar e ver.</div>'+
-   '<div style="display:flex;gap:8px;margin-top:4px"><button class="btnghost" onclick="renderDayBody()">Cancelar</button>'+
-     '<button class="btnmain" style="flex:1" onclick="agSalvar('+(o?o.id:'null')+')">'+(o?'Salvar alterações':'Lançar na agenda')+'</button></div>';
-  agSetTipo(tipo);
+   '<div class="aghint" style="margin:2px 0 10px">📎 Arquivos (guias, boletos, comprovantes): depois de lançar, clique no clipe do lançamento para anexar.</div>'+
+   '<button class="btnmain" onclick="agSalvar()">'+(o?'Salvar alterações':'Lançar na agenda')+'</button>';
+  agSetTipo(tipo);agSetRepete(repete);
+  openModal('agModal');
+  setTimeout(function(){var a=document.getElementById('agAssunto');if(a&&!o)a.focus();},60);
 }
+function agFimSel(v){var r=document.querySelector('input[name=agFim][value="'+v+'"]');if(r)r.checked=true;agRecAtualiza();}
+function agSetRepete(sim){window._agRepete=!!sim;document.getElementById('agRepN').classList.toggle('on',!sim);document.getElementById('agRepS').classList.toggle('on',!!sim);
+  document.getElementById('agRecBox').style.display=sim?'':'none';agRecAtualiza();}
+function agFimAtual(){var r=document.querySelector('input[name=agFim]:checked');return r?r.value:'nunca';}
+function agRecAtualiza(){var el=document.getElementById('agResumo');if(!el||!window._agRepete)return;
+  el.textContent='↻ '+agRecTexto(document.getElementById('agRec').value,document.getElementById('agIv').value,document.getElementById('agData').value)+
+    agFimTexto(agFimAtual(),document.getElementById('agDtFim').value,document.getElementById('agNVezes').value)+'.';}
+
 function agSetTipo(t){window._agTipo=t;document.getElementById('agTP').classList.toggle('on',t==='P');document.getElementById('agTE').classList.toggle('on',t==='E');
   document.getElementById('agTipoHint').textContent=t==='P'?'Pagamento aparece como círculo e pode ser ticado quando pago.':'Evento aparece como quadrado, com o assunto.';}
 function agNovaTag(){var nome=prompt('Nome da nova tag:');if(!nome)return;var cor=prompt('Cor em hexadecimal (ex.: #4f9dde):','#4f9dde')||'#4f9dde';
@@ -7345,27 +7423,75 @@ function agUploadAnexo(file){
       document.getElementById('agAnexo').value=x.d.link;msg.textContent='✓ Enviado ao Drive: '+(x.d.nome||file.name);toast('Arquivo no Drive');
     }).catch(function(e){msg.textContent='Falha: '+e.message;});
 }
-function agSalvar(id){
-  var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return;}
-  var vraw=(document.getElementById('agValor')?document.getElementById('agValor').value:'').trim();
-  var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:document.getElementById('agData').value,
-    hora:document.getElementById('agHora').value||null,recorrencia:document.getElementById('agRec').value,
+function agCorpo(){
+  var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return null;}
+  var data=document.getElementById('agData').value;if(!data){toast('Informe a data');return null;}
+  var vraw=(document.getElementById('agValor').value||'').trim();
+  var rep=!!window._agRepete,fim=agFimAtual();
+  var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:data,
+    hora:document.getElementById('agHora').value||null,
+    recorrencia:rep?document.getElementById('agRec').value:'N',
+    intervalo:rep?(parseInt(document.getElementById('agIv').value,10)||1):1,
+    fim:rep?fim:'nunca',dt_fim:rep&&fim==='data'?document.getElementById('agDtFim').value:null,
+    n_vezes:rep&&fim==='vezes'?(parseInt(document.getElementById('agNVezes').value,10)||null):null,
     fim_semana:document.getElementById('agFds').value||null,tag_id:document.getElementById('agTag').value||null,
     anexo:document.getElementById('agAnexo').value.trim()||null,empresa_id:(window._agTipo==='P'?currentEmp:null),
     valor:vraw?moneyToNum(vraw):null};
-  var isEdit=id&&id!=='null';
-  toast(isEdit?'Salvando…':'Lançando…');
-  apiPatch(isEdit?'/api/agenda/'+id:'/api/agenda',body,isEdit?'PATCH':'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}toast(isEdit?'Lançamento atualizado':'Lançado na agenda');
-    var voltar=body.dt_base;calLoad();setTimeout(function(){openDay(voltar);},250);
+  if(rep&&body.intervalo<1){toast('Informe de quanto em quanto tempo repete');return null;}
+  if(rep&&fim==='data'){if(!body.dt_fim){toast('Informe até que dia repete');return null;}if(body.dt_fim<data){toast('A data final é anterior à data do lançamento');return null;}}
+  if(rep&&fim==='vezes'&&!body.n_vezes){toast('Informe quantas vezes repete');return null;}
+  return body;}
+function agSalvar(){
+  var body=agCorpo();if(!body)return;var o=AGF&&AGF.o;
+  if(!o){agEnviar(null,body);return;}
+  if(!o.recorrencia||o.recorrencia==='N'){agEnviar(o,body);return;}
+  // lançamento que se repete: perguntar se vale só para este ou para este e os seguintes
+  var mudouRep=body.recorrencia!==o.recorrencia||body.intervalo!==(o.intervalo||1)||body.fim!==(o.n_vezes?'vezes':(o.dt_fim?'data':'nunca'))||
+    (body.fim==='data'&&body.dt_fim!==o.dt_fim)||(body.fim==='vezes'&&body.n_vezes!==o.n_vezes);
+  var primeira=o.dt_nominal===o.dt_base;
+  var sheet=document.querySelector('#agModal .sheet');var ov=document.createElement('div');ov.className='agescolha';ov.id='agEscolha';
+  ov.innerHTML='<div class="box"><div class="q">Essa mudança vale para quais lançamentos?</div>'+
+    '<div class="aghint" style="margin:0">'+esc(o.assunto)+' · '+esc(agRecCurto(o))+'</div>'+
+    '<button class="op" id="agEscEste"'+(mudouRep?' disabled':'')+'>Só este lançamento ('+agBr(o.dt)+')<small>'+(mudouRep?'Mudança na repetição só pode valer para este e os seguintes.':'Os demais continuam como estão.')+'</small></button>'+
+    '<button class="op" id="agEscSeg">Este e todos os seguintes'+'<small>'+(primeira?'Este é o primeiro: muda a série inteira.':'Os anteriores a '+agBr(o.dt)+' ficam como estão.')+'</small></button>'+
+    '<button class="op" id="agEscVolta" style="background:transparent;text-align:center">Voltar e continuar editando</button></div>';
+  sheet.appendChild(ov);
+  ov.querySelector('#agEscVolta').onclick=function(){ov.remove();};
+  ov.querySelector('#agEscSeg').onclick=function(){ov.remove();body.escopo='seguintes';agEnviar(o,body);};
+  if(!mudouRep)ov.querySelector('#agEscEste').onclick=function(){ov.remove();body.escopo='este';agEnviar(o,body);};
+}
+function agEnviar(o,body){
+  if(o){body.dt_nominal=o.dt_nominal;body.dt_ocorrencia=o.dt;if(!body.escopo)body.escopo='todos';}
+  toast(o?'Salvando…':'Lançando…');
+  apiPatch(o?'/api/agenda/'+o.id:'/api/agenda',body,o?'PATCH':'POST').then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}
+    toast(o?'Lançamento atualizado':'Lançado na agenda');
+    var voltar=AGF&&AGF.voltarDia?body.dt_base:null;AGF=null;
+    var p=body.dt_base.split('-');calY=+p[0];calM=+p[1]-1;calLoad();closeModal();
+    if(voltar)setTimeout(function(){openDay(voltar);},350);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
+
 function agTicar(idx){var o=(agByDay[agDay]||[])[idx];if(!o||o.tipo!=='P')return;var novo=!(o.concluido===true);
   o.concluido=novo;renderDayBody();
   apiPatch('/api/agenda/'+o.id+'/ticar',{dt:o.dt,concluido:novo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);o.concluido=!novo;renderDayBody();}else{calLoad();}}).catch(function(){o.concluido=!novo;renderDayBody();});}
 function agExcluir(idx){var o=(agByDay[agDay]||[])[idx];if(!o)return;
-  if(!confirm('Excluir "'+o.assunto+'"'+(o.recorrencia!=='N'?' e todas as suas repetições?':'?')))return;
-  apiPatch('/api/agenda/'+o.id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Excluído');var v=agDay;calLoad();setTimeout(function(){openDay(v);},250);}).catch(function(e){toast('Falha: '+e.message);});}
+  if(!o.recorrencia||o.recorrencia==='N'){if(!confirm('Excluir "'+o.assunto+'"?'))return;agExcluirEnviar(o,'todos');return;}
+  var el=document.getElementById('dBody');
+  el.innerHTML='<div style="font-weight:700;font-size:15px;margin-bottom:3px">Excluir "'+esc(o.assunto)+'"</div>'+
+    '<div class="aghint" style="margin:0 0 6px">'+esc(agRecCurto(o))+'</div>'+
+    '<div class="agescolha" style="position:static;background:none;padding:0"><div class="box" style="max-width:none">'+
+    '<button class="op" id="agExEste">Só este lançamento ('+agBr(o.dt)+')<small>Os demais continuam na agenda.</small></button>'+
+    '<button class="op" id="agExSeg">Este e todos os seguintes<small>Os anteriores a '+agBr(o.dt)+' ficam.</small></button>'+
+    '<button class="op" id="agExTodos">Todos, inclusive os anteriores<small>Some com a série inteira.</small></button>'+
+    '<button class="op" id="agExVolta" style="background:transparent;text-align:center">Voltar</button></div></div>';
+  document.getElementById('agExVolta').onclick=function(){renderDayBody();};
+  document.getElementById('agExEste').onclick=function(){agExcluirEnviar(o,'este');};
+  document.getElementById('agExSeg').onclick=function(){agExcluirEnviar(o,'seguintes');};
+  document.getElementById('agExTodos').onclick=function(){if(confirm('Excluir TODOS os lançamentos de "'+o.assunto+'", inclusive os anteriores?'))agExcluirEnviar(o,'todos');};}
+function agExcluirEnviar(o,escopo){
+  apiPatch('/api/agenda/'+o.id+'?escopo='+escopo+'&dt_nominal='+o.dt_nominal,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
+    toast('Excluído');var v=agDay;calLoad();setTimeout(function(){openDay(v);},250);}).catch(function(e){toast('Falha: '+e.message);});}
 
 // ===== Anexos de cada lançamento (guardados no Google Drive, pasta Agenda/AAAA-MM/DD) =====
 var _agAnx=null; // {o, lista}
@@ -7433,7 +7559,7 @@ document.getElementById('dBody').addEventListener('click',function(e){
 daysEl.addEventListener('click',function(e){var b=e.target.closest('.day');if(!b||!b.dataset.d)return;openDay(b.dataset.d);});
 document.getElementById('dBody').addEventListener('click',function(e){
   var tic=e.target.closest('[data-tic]');if(tic){agTicar(+tic.dataset.tic);return;}
-  var ed=e.target.closest('[data-ed]');if(ed){agForm(+ed.dataset.ed);return;}
+  var ed=e.target.closest('[data-ed]');if(ed){agForm(+ed.dataset.ed,null,true);return;}
   var del=e.target.closest('[data-del]');if(del){agExcluir(+del.dataset.del);return;}
   var anx=e.target.closest('[data-anx]');if(anx){agAnexos(+anx.dataset.anx);return;}});
 (function(){var btns=document.querySelectorAll('.cal-h button');if(btns.length>=2){

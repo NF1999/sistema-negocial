@@ -64,40 +64,68 @@ function addMonths(d, n) {
   x.setUTCDate(Math.min(day, ult));
   return x;
 }
-// aplica a regra de fim de semana (A=antecipa p/ sexta, P=prorroga p/ segunda)
-function ajustaFimSemana(d, regra) {
-  const dow = d.getUTCDay(); // 0=dom,6=sáb
-  if (!regra || (dow !== 0 && dow !== 6)) return d;
-  if (regra === 'A') return dow === 6 ? addDays(d, -1) : addDays(d, -2);
-  if (regra === 'P') return dow === 6 ? addDays(d, 2) : addDays(d, 1);
-  return d;
+// aplica a regra de fim de semana E feriado (A=antecipa p/ o dia útil anterior, P=prorroga p/ o próximo dia útil)
+function ajustaFimSemana(d, regra, fer) {
+  if (!regra) return d;
+  const util = (x) => { const w = x.getUTCDay(); return w !== 0 && w !== 6 && !(fer && fer.has(ymd(x))); };
+  let x = new Date(d), g = 0;
+  while (!util(x) && g++ < 60) x = addDays(x, regra === 'P' ? 1 : -1);
+  return x;
+}
+async function carregaFeriados() {
+  try { return new Set((await query(`select to_char(data,'YYYY-MM-DD') as d from feriado`)).rows.map(r => r.d)); }
+  catch (e) { return new Set(); }
 }
 
-// gera as datas nominais de um item dentro de [de, ate]
-function ocorrencias(item, de, ate) {
+const RECS = ['N', 'D', 'U', 'S', 'DEC', 'M', 'A'];
+const PASSO = { D: 1, S: 7, DEC: 10 };
+// todas as datas NOMINAIS da série, em ordem, a partir da 1ª (sem limite; quem chama interrompe)
+function* serie(item, fer, desde) {
   const base = parse(item.dt_base);
-  const out = [];
-  const push = (d) => { if (d >= de && d <= ate) out.push(new Date(d)); };
   const r = item.recorrencia || 'N';
-  let guard = 0;
-  if (r === 'N') { push(base); return out; }
-  const step = { D: 1, S: 7, DEC: 10 }[r];
-  if (step) {
-    let d = new Date(base);
-    // avança até a janela sem estourar
-    while (d < de && guard++ < 4000) d = addDays(d, step);
-    while (d <= ate && guard++ < 4000) { push(d); d = addDays(d, step); }
-    return out;
-  }
-  if (r === 'M' || r === 'A') {
-    let k = 0, d = new Date(base);
-    while (d <= ate && guard++ < 4000) {
-      push(d);
-      k++; d = (r === 'M') ? addMonths(base, k) : addMonths(base, k * 12);
+  const iv = Math.max(1, Number(item.intervalo) || 1);
+  if (r === 'N' || !RECS.includes(r)) { yield base; return; }
+  if (r === 'U') { // dias úteis (seg-sex, sem feriado)
+    let d = new Date(base), k = 0;
+    for (let g = 0; g < 200000; g++) {
+      const w = d.getUTCDay();
+      if (w !== 0 && w !== 6 && !(fer && fer.has(ymd(d)))) { if (k % iv === 0) yield new Date(d); k++; }
+      d = addDays(d, 1);
     }
-    return out;
+    return;
   }
-  push(base); return out;
+  if (PASSO[r]) {
+    const p = PASSO[r] * iv;
+    let k = 0;
+    if (desde && desde > base) k = Math.floor((desde - base) / 86400000 / p);
+    for (let g = 0; g < 100000; g++, k++) yield addDays(base, k * p);
+    return;
+  }
+  const mm = r === 'M' ? iv : 12 * iv;
+  for (let k = 0; k < 100000; k++) yield addMonths(base, k * mm);
+}
+
+// gera as datas nominais de um item dentro de [de, ate], respeitando o fim da série e as exceções
+function ocorrencias(item, de, ate, fer, excecoes) {
+  const fim = item.dt_fim ? parse(item.dt_fim) : null;
+  const out = [];
+  for (const d of serie(item, fer, de)) {
+    if (d > ate || (fim && d > fim)) break;
+    if (d >= de && !(excecoes && excecoes.has(ymd(d)))) out.push(d);
+  }
+  return out;
+}
+// data da N-ésima ocorrência (para "termina após N vezes")
+function enesima(item, n, fer) {
+  let i = 0, ult = parse(item.dt_base);
+  for (const d of serie(item, fer)) { ult = d; if (++i >= n) break; }
+  return ult;
+}
+// quantas ocorrências a série teve antes de uma data
+function contaAntes(item, ate, fer) {
+  let i = 0; const fim = item.dt_fim ? parse(item.dt_fim) : null;
+  for (const d of serie(item, fer)) { if (d >= ate || (fim && d > fim)) break; i++; }
+  return i;
 }
 
 // GET /api/agenda?de=YYYY-MM-DD&ate=YYYY-MM-DD  -> ocorrências já expandidas
@@ -111,12 +139,17 @@ router.get('/', async (req, res) => {
     const itens = (await query(
       `select i.*, t.nome as tag_nome, t.cor as tag_cor, t.escopo as tag_escopo
          from agenda_item i left join agenda_tag t on t.id=i.tag_id
-        where i.ativo = true and i.dt_base <= $1`, [ymd(ate)])).rows;
+        where i.ativo = true and i.dt_base <= $1 and (i.dt_fim is null or i.dt_fim >= $2)`,
+      [ymd(addDays(ate, 12)), ymd(addDays(de, -12))])).rows;
     const ids = itens.map(i => i.id);
     const feitos = new Set();
+    const exc = new Map();
+    const fer = await carregaFeriados();
     if (ids.length) {
       (await query(`select item_id, dt_ocorrencia from agenda_concluido where item_id = any($1::int[])`, [ids]))
         .rows.forEach(r => feitos.add(r.item_id + '|' + ymd(parse(r.dt_ocorrencia))));
+      (await query(`select item_id, dt_nominal from agenda_excecao where item_id = any($1::int[])`, [ids]))
+        .rows.forEach(r => { if (!exc.has(r.item_id)) exc.set(r.item_id, new Set()); exc.get(r.item_id).add(ymd(parse(r.dt_nominal))); });
     }
     const nAnexos = new Map();
     if (ids.length) {
@@ -126,13 +159,16 @@ router.get('/', async (req, res) => {
     }
     const ocs = [];
     for (const it of itens) {
-      for (const nominal of ocorrencias(it, de, ate)) {
-        const d = ajustaFimSemana(nominal, it.fim_semana);
-        if (d < de || d > ate) continue; // o ajuste pode jogar p/ fora da janela
+      // margem de 12 dias: o ajuste de fim de semana/feriado pode trazer para dentro da janela uma data de fora
+      for (const nominal of ocorrencias(it, addDays(de, -12), addDays(ate, 12), fer, exc.get(it.id))) {
+        const d = ajustaFimSemana(nominal, it.fim_semana, fer);
+        if (d < de || d > ate) continue;
         const dt = ymd(d);
         ocs.push({
           id: it.id, tipo: it.tipo, assunto: it.assunto, hora: it.hora || null,
           dt: dt, dt_nominal: ymd(nominal), recorrencia: it.recorrencia, fim_semana: it.fim_semana,
+          intervalo: it.intervalo || 1, dt_base: ymd(parse(it.dt_base)),
+          dt_fim: it.dt_fim ? ymd(parse(it.dt_fim)) : null, n_vezes: it.n_vezes || null,
           tag_id: it.tag_id, tag_nome: it.tag_nome, tag_cor: it.tag_cor || '#F5C518', tag_escopo: it.tag_escopo,
           anexo: it.anexo || null, empresa_id: it.empresa_id, criado_por: it.criado_por,
           valor: (it.valor != null ? Number(it.valor) : null), conta_id: it.conta_id || null,
@@ -193,50 +229,115 @@ router.patch('/tags/:id', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// POST /api/agenda  { tipo, assunto, dt_base, hora, recorrencia, fim_semana, tag_id, anexo, empresa_id }
+// lê e valida os campos do formulário de lançamento
+function lerCampos(body, fer) {
+  const c = {};
+  c.tipo = body.tipo === 'P' ? 'P' : 'E';
+  c.assunto = String(body.assunto || '').trim();
+  c.dt_base = String(body.dt_base || '').slice(0, 10);
+  if (!c.assunto) throw new Error('Informe o assunto');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.dt_base)) throw new Error('Data inválida');
+  c.recorrencia = RECS.includes(body.recorrencia) ? body.recorrencia : 'N';
+  c.intervalo = c.recorrencia === 'N' ? 1 : Math.min(999, Math.max(1, parseInt(body.intervalo, 10) || 1));
+  c.fim_semana = ['A', 'P'].includes(body.fim_semana) ? body.fim_semana : null;
+  c.hora = /^\d{2}:\d{2}$/.test(body.hora || '') ? body.hora : null;
+  c.tag_id = body.tag_id ? Number(body.tag_id) : null;
+  c.anexo = body.anexo ? String(body.anexo).slice(0, 500) : null;
+  c.empresa_id = body.empresa_id ? Number(body.empresa_id) : null;
+  const v = (body.valor === '' || body.valor == null) ? null : Number(body.valor);
+  c.valor = (v != null && !isNaN(v)) ? v : null;
+  c.dt_fim = null; c.n_vezes = null;
+  if (c.recorrencia !== 'N') {
+    if (body.fim === 'data') {
+      const f = String(body.dt_fim || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) throw new Error('Informe até quando a repetição vai');
+      if (f < c.dt_base) throw new Error('A data final da repetição é anterior à data do lançamento');
+      c.dt_fim = f;
+    } else if (body.fim === 'vezes') {
+      const n = parseInt(body.n_vezes, 10);
+      if (!n || n < 1) throw new Error('Informe quantas vezes repete');
+      c.n_vezes = Math.min(n, 5000);
+      c.dt_fim = ymd(enesima(c, c.n_vezes, fer));
+    }
+  }
+  return c;
+}
+const COLS = ['tipo', 'assunto', 'dt_base', 'hora', 'recorrencia', 'intervalo', 'dt_fim', 'n_vezes', 'fim_semana', 'tag_id', 'anexo', 'empresa_id', 'valor'];
+async function insereItem(c, extra) {
+  const cols = COLS.concat(Object.keys(extra || {}));
+  const vals = COLS.map(k => c[k]).concat(Object.values(extra || {}));
+  const r = (await query(`insert into agenda_item (${cols.join(',')}) values (${cols.map((_, i) => '$' + (i + 1)).join(',')}) returning id`, vals)).rows[0];
+  return r.id;
+}
+async function atualizaItem(id, c) {
+  const vals = COLS.map(k => c[k]); vals.push(id);
+  await query(`update agenda_item set ${COLS.map((k, i) => k + '=$' + (i + 1)).join(',')} where id=$${vals.length}`, vals);
+}
+
+// POST /api/agenda  { tipo, assunto, dt_base, hora, recorrencia, intervalo, fim, dt_fim, n_vezes, fim_semana, tag_id, anexo, empresa_id, valor }
 router.post('/', exigeLogin, async (req, res) => {
   try {
-    const tipo = req.body.tipo === 'P' ? 'P' : 'E';
-    const assunto = String(req.body.assunto || '').trim();
-    const dt = String(req.body.dt_base || '').slice(0, 10);
-    if (!assunto) return res.status(400).json({ error: 'Informe o assunto' });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) return res.status(400).json({ error: 'Data inválida' });
-    const rec = ['N', 'D', 'S', 'DEC', 'M', 'A'].includes(req.body.recorrencia) ? req.body.recorrencia : 'N';
-    const fds = ['A', 'P'].includes(req.body.fim_semana) ? req.body.fim_semana : null;
-    const hora = /^\d{2}:\d{2}$/.test(req.body.hora || '') ? req.body.hora : null;
-    const tagId = req.body.tag_id ? Number(req.body.tag_id) : null;
-    const anexo = req.body.anexo ? String(req.body.anexo).slice(0, 500) : null;
-    const emp = req.body.empresa_id ? Number(req.body.empresa_id) : null;
-    const valorN = (req.body.valor === '' || req.body.valor == null) ? null : Number(req.body.valor);
-    const valor = (valorN != null && !isNaN(valorN)) ? valorN : null;
-    const r = (await query(
-      `insert into agenda_item (tipo,assunto,dt_base,hora,recorrencia,fim_semana,tag_id,anexo,empresa_id,criado_por,valor)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
-      [tipo, assunto, dt, hora, rec, fds, tagId, anexo, emp, (req.user && req.user.nome) || null, valor])).rows[0];
-    res.json({ ok: true, id: r.id });
+    let c;
+    try { c = lerCampos(req.body, await carregaFeriados()); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const id = await insereItem(c, { criado_por: (req.user && req.user.nome) || null });
+    res.json({ ok: true, id });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// PATCH /api/agenda/:id  -> edita o item
+// PATCH /api/agenda/:id  -> edita o lançamento
+//   escopo: 'todos' (a série inteira, padrão) | 'este' (só a ocorrência dt_nominal) | 'seguintes' (dt_nominal em diante)
+//   dt_nominal / dt_ocorrencia: a ocorrência que foi aberta para editar (nominal e já ajustada)
 router.patch('/:id', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const sets = [], vals = [];
-    const campo = (k, v) => { vals.push(v); sets.push(k + '=$' + vals.length); };
-    if (req.body.assunto != null) campo('assunto', String(req.body.assunto).trim());
-    if (req.body.tipo != null) campo('tipo', req.body.tipo === 'P' ? 'P' : 'E');
-    if (req.body.dt_base != null) campo('dt_base', String(req.body.dt_base).slice(0, 10));
-    if (req.body.hora !== undefined) campo('hora', /^\d{2}:\d{2}$/.test(req.body.hora || '') ? req.body.hora : null);
-    if (req.body.recorrencia != null) campo('recorrencia', ['N', 'D', 'S', 'DEC', 'M', 'A'].includes(req.body.recorrencia) ? req.body.recorrencia : 'N');
-    if (req.body.fim_semana !== undefined) campo('fim_semana', ['A', 'P'].includes(req.body.fim_semana) ? req.body.fim_semana : null);
-    if (req.body.tag_id !== undefined) campo('tag_id', req.body.tag_id ? Number(req.body.tag_id) : null);
-    if (req.body.anexo !== undefined) campo('anexo', req.body.anexo ? String(req.body.anexo).slice(0, 500) : null);
-    if (req.body.empresa_id !== undefined) campo('empresa_id', req.body.empresa_id ? Number(req.body.empresa_id) : null);
-    if (req.body.valor !== undefined) { const v = (req.body.valor === '' || req.body.valor == null) ? null : Number(req.body.valor); campo('valor', (v != null && !isNaN(v)) ? v : null); }
-    if (!sets.length) return res.status(400).json({ error: 'Nada para alterar' });
-    vals.push(id);
-    await query(`update agenda_item set ${sets.join(',')} where id=$${vals.length}`, vals);
-    res.json({ ok: true });
+    const it = (await query(`select * from agenda_item where id=$1 and ativo=true`, [id])).rows[0];
+    if (!it) return res.status(404).json({ error: 'Lançamento não encontrado' });
+    const fer = await carregaFeriados();
+    // edição parcial antiga (ex.: só o valor) continua aceita: completa com o que já está gravado
+    const atual = {
+      tipo: it.tipo, assunto: it.assunto, dt_base: ymd(parse(it.dt_base)), hora: it.hora, recorrencia: it.recorrencia,
+      intervalo: it.intervalo, fim: it.n_vezes ? 'vezes' : (it.dt_fim ? 'data' : 'nunca'), dt_fim: it.dt_fim ? ymd(parse(it.dt_fim)) : null,
+      n_vezes: it.n_vezes, fim_semana: it.fim_semana, tag_id: it.tag_id, anexo: it.anexo, empresa_id: it.empresa_id, valor: it.valor
+    };
+    const body = Object.assign({}, atual, req.body);
+    let c;
+    try { c = lerCampos(body, fer); } catch (e) { return res.status(400).json({ error: e.message }); }
+    const raiz = it.serie_id || it.id;
+    const nom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.dt_nominal || '')) ? req.body.dt_nominal : null;
+    const oc = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.dt_ocorrencia || '')) ? req.body.dt_ocorrencia : nom;
+    let escopo = ['este', 'seguintes'].includes(req.body.escopo) ? req.body.escopo : 'todos';
+    if (it.recorrencia === 'N' || !nom) escopo = 'todos';
+    if (escopo === 'seguintes' && nom <= ymd(parse(it.dt_base))) escopo = 'todos';
+
+    if (escopo === 'todos') {
+      await atualizaItem(id, c);
+      return res.json({ ok: true, id });
+    }
+    const extra = { serie_id: raiz, conta_id: it.conta_id || null, criado_por: it.criado_por || null };
+    if (escopo === 'este') {
+      // só esta ocorrência: pula ela na série e cria um lançamento avulso no lugar
+      c.recorrencia = 'N'; c.intervalo = 1; c.dt_fim = null; c.n_vezes = null;
+      await query(`insert into agenda_excecao (item_id, dt_nominal) values ($1,$2) on conflict do nothing`, [id, nom]);
+      const novo = await insereItem(c, extra);
+      const novaDt = ymd(ajustaFimSemana(parse(c.dt_base), c.fim_semana, fer));
+      await query(`update agenda_concluido set item_id=$1, dt_ocorrencia=$2 where item_id=$3 and dt_ocorrencia=$4`, [novo, novaDt, id, oc]);
+      await query(`update agenda_anexo set item_id=$1, dt_ocorrencia=$2 where item_id=$3 and dt_ocorrencia=$4`, [novo, novaDt, id, oc]);
+      return res.json({ ok: true, id: novo });
+    }
+    // este e os seguintes: a série antiga termina na véspera e começa uma nova a partir daqui
+    const nomD = parse(nom);
+    if (c.recorrencia !== 'N' && body.fim === 'vezes' && it.n_vezes && Number(req.body.n_vezes) === it.n_vezes &&
+        c.recorrencia === it.recorrencia && c.intervalo === (it.intervalo || 1)) {
+      // manteve "após N vezes" sem mexer na repetição: a série nova só completa o que faltava
+      const restam = Math.max(1, it.n_vezes - contaAntes(it, nomD, fer));
+      c.n_vezes = restam; c.dt_fim = ymd(enesima(c, restam, fer));
+    }
+    await query(`update agenda_item set dt_fim=$1, n_vezes=null where id=$2`, [ymd(addDays(nomD, -1)), id]);
+    const novo = await insereItem(c, extra);
+    await query(`update agenda_concluido set item_id=$1 where item_id=$2 and dt_ocorrencia>=$3`, [novo, id, oc]);
+    await query(`update agenda_anexo set item_id=$1 where item_id=$2 and dt_ocorrencia>=$3`, [novo, id, oc]);
+    await query(`update agenda_excecao set item_id=$1 where item_id=$2 and dt_nominal>=$3`, [novo, id, nom]);
+    res.json({ ok: true, id: novo });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
@@ -338,10 +439,28 @@ router.delete('/anexos/:anexoId', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
-// DELETE /api/agenda/:id  -> some com o item (soft delete)
+// DELETE /api/agenda/:id?escopo=este|seguintes|todos&dt_nominal=  -> some com o lançamento (soft)
 router.delete('/:id', exigeLogin, async (req, res) => {
   try {
-    await query(`update agenda_item set ativo=false where id=$1`, [Number(req.params.id)]);
+    const id = Number(req.params.id);
+    const it = (await query(`select * from agenda_item where id=$1`, [id])).rows[0];
+    if (!it) return res.status(404).json({ error: 'Lançamento não encontrado' });
+    const nom = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.dt_nominal || '')) ? req.query.dt_nominal : null;
+    let escopo = ['este', 'seguintes'].includes(req.query.escopo) ? req.query.escopo : 'todos';
+    if (it.recorrencia === 'N' || !nom) escopo = 'item';
+    const raiz = it.serie_id || it.id;
+    if (escopo === 'item') {
+      await query(`update agenda_item set ativo=false where id=$1`, [id]);
+    } else if (escopo === 'este') {
+      await query(`insert into agenda_excecao (item_id, dt_nominal) values ($1,$2) on conflict do nothing`, [id, nom]);
+    } else if (escopo === 'seguintes') {
+      if (nom <= ymd(parse(it.dt_base))) await query(`update agenda_item set ativo=false where id=$1`, [id]);
+      else await query(`update agenda_item set dt_fim=$1, n_vezes=null where id=$2`, [ymd(addDays(parse(nom), -1)), id]);
+      // pedaços da mesma série que começam depois também saem
+      await query(`update agenda_item set ativo=false where (id=$1 or serie_id=$1) and id<>$2 and dt_base>=$3`, [raiz, id, nom]);
+    } else {
+      await query(`update agenda_item set ativo=false where id=$1 or serie_id=$1`, [raiz]);
+    }
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
