@@ -539,6 +539,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #oper .opalert{background:rgba(232,109,109,.12);border:1px solid #a44;color:#f0b4b4;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:13px}
       #oper .wrapsc{overflow:auto;max-height:calc(100vh - 360px);min-height:220px;margin-bottom:18px}
       #oper .kpis{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:14px}
+      #oper .ecbtn{padding:4px 10px;font-size:11.5px;white-space:nowrap}
+      #oper .ecbtn.ok{color:#9fe0a0;border-color:#2e5531}
       #oper .kpis .muted{font-size:11px}
       </style>
       <div class="panel">
@@ -551,7 +553,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <button class="mini" onclick="opClear()">Limpar</button>
             <span class="opcount" id="opCount"></span>
           </div>
-          <div class="wrapsc"><table><thead><tr><th data-sort="num">Nº<span class="arr">↕</span></th><th data-sort="date">Data<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th class="num" data-sort="num">Valor dos títulos<span class="arr">↕</span></th><th class="num" data-sort="num">Líquido<span class="arr">↕</span></th><th class="num" data-sort="num">Títulos<span class="arr">↕</span></th><th>Situação</th></tr></thead><tbody id="opRows"></tbody></table></div>
+          <div class="wrapsc"><table><thead><tr><th data-sort="num">Nº<span class="arr">↕</span></th><th data-sort="date">Data<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th class="num" data-sort="num">Valor dos títulos<span class="arr">↕</span></th><th class="num" data-sort="num">Líquido<span class="arr">↕</span></th><th class="num" data-sort="num">Títulos<span class="arr">↕</span></th><th>Situação</th><th class="c" title="Enviar o borderô ao cedente por e-mail">Enviar</th></tr></thead><tbody id="opRows"></tbody></table></div>
           <div style="margin-top:14px;text-align:center"><button class="mini" id="opMore" onclick="loadBorderos(false)" style="display:none">Carregar mais</button></div>
         </div>
         <div id="operDetailView" style="display:none">
@@ -1864,6 +1866,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="avBody"></div>
 </div></div>
 
+<!-- MODAL: enviar borderô ao cedente por e-mail -->
+<div class="modal" id="envCedModal"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2" id="ecTitle">Enviar borderô ao cedente</div><div class="rl">e-mail com o borderô em PDF anexado</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody" id="ecBody"></div>
+</div></div>
+
 <!-- MODAL: editar colaborador -->
 <div class="modal" id="editModal"><div class="sheet">
   <div class="mh"><div><div class="nm2">Editar colaborador</div><div class="rl">nome e foto</div></div><button class="x" data-close>×</button></div>
@@ -2521,7 +2529,8 @@ function loadBorderos(reset){
     if(wantSim!==operSim)return; // resposta de um modo que já foi trocado
     operState.total=d.total;operState.offset+=d.borderos.length;
     d.borderos.forEach(function(b){var tr=document.createElement('tr');tr.onclick=function(){openBorderoDetail(b.id);};
-      tr.innerHTML='<td>'+(b.numero!=null?esc(b.numero):'<span class="muted">#'+esc(b.id)+'</span>')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+(b.cedente?esc(b.cedente):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td class="num">'+b.qtd_titulos+'</td><td><span class="tag '+esc(b.situacao)+'">'+sitBord(b.situacao)+'</span></td>';
+      tr.innerHTML='<td>'+(b.numero!=null?esc(b.numero):'<span class="muted">#'+esc(b.id)+'</span>')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td>'+(b.cedente?esc(b.cedente):'<span class="muted">—</span>')+'</td><td class="num">'+fmtM(b.valor_titulos)+'</td><td class="num">'+fmtM(b.valor_liquido)+'</td><td class="num">'+b.qtd_titulos+'</td><td><span class="tag '+esc(b.situacao)+'">'+sitBord(b.situacao)+'</span></td>'+
+        '<td class="c"><button class="mini ecbtn'+(b.enviado_cedente?' ok':'')+'" title="'+(b.enviado_cedente?'Enviado ao cedente em '+ecDH(b.enviado_cedente)+'. Clique para enviar de novo.':'Enviar o borderô em PDF ao cedente por e-mail')+'" data-ec="'+b.id+'" onclick="event.stopPropagation();ecAbrir('+b.id+')">'+(b.enviado_cedente?'✓ Enviado':'✉ Enviar')+'</button></td>';
       tb.appendChild(tr);});
     document.getElementById('opCount').textContent=(operState.total||0).toLocaleString('pt-BR')+(operSim?' simulação(ões)':' borderô(s)');
     document.getElementById('opMore').style.display=operState.offset<operState.total?'':'none';
@@ -4505,8 +4514,21 @@ function borderoPDF(id){
   id=id||(curBordero&&curBordero.id);if(!id){toast('Abra um borderô');return;}
   fetch('/api/operacoes/borderos/'+id+'/dados-pdf').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
-    var b=d.bordero,ts=d.titulos||[],rec=d.recompra||[],pen=d.pendencias||[];
     var w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver o PDF');return;}
+    w.document.write(borderoPdfHtml(d));w.document.close();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+// líquido a pagar ao cedente (líquido da operação − recompra c/ juros − pendências)
+function borderoAPagar(d){
+  var b=d.bordero,rec=d.recompra||[];var recTotal=0;
+  rec.forEach(function(x){recTotal+=Number(x.valor_recompra!=null?x.valor_recompra:x.valor_titulo)||0;});
+  var recComJuros=Number(b.valor_recompra)||(recTotal+(Number(b.valor_recompra_juros)||0));
+  return Math.round(((Number(b.valor_liquido)||0)-recComJuros-(Number(b.valor_pendencias)||0))*100)/100;
+}
+// HTML do PDF do borderô (usado na tela e no envio ao cedente por e-mail, que vira PDF no servidor)
+function borderoPdfHtml(d){
+  {
+    var b=d.bordero,ts=d.titulos||[],rec=d.recompra||[],pen=d.pendencias||[];
     function m(v){return fmtM(v);}
     function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
     var sim=!!b.simulacao;
@@ -4610,8 +4632,78 @@ function borderoPDF(id){
       '</div></div>'+
       '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
       '</body></html>';
-    w.document.write(html);w.document.close();
-  }).catch(function(e){toast('Falha: '+e.message);});
+    return html;
+  }
+}
+
+// ===== ENVIAR BORDERÔ AO CEDENTE (e-mail pelo servidor, PDF do borderô anexado) =====
+var EC=null;
+function ecDH(s){if(!s)return '';var d=new Date(s);return isNaN(d)?'':d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+function ecTexto(d){
+  var b=d.bordero,sim=!!b.simulacao,isNF=!b.oficial;
+  var data=fmtD(b.dt_movimentacao);var q=(d.titulos||[]).length;
+  var emp=isNF?'NF':'Negocial Factoring';
+  var quem=(NEG_USER&&NEG_USER.nome)||'';
+  return 'Prezado(a) '+(b.cedente||'cliente')+',\n\n'+
+    (sim?'Segue em anexo a simulação de borderô nº '+b.id+', feita em '+data:'Segue em anexo o borderô nº '+b.numero+', referente à operação realizada em '+data)+
+    ', com '+q+' título(s) no valor total de R$ '+fmtM(b.valor_titulos)+'.\n'+
+    'Líquido a pagar: R$ '+fmtM(borderoAPagar(d))+'.\n\n'+
+    'Qualquer dúvida, estamos à disposição.\n\n'+
+    'Atenciosamente,\n'+(quem?quem+'\n':'')+emp;
+}
+function ecAbrir(id){
+  EC={id:id,carregando:true};document.getElementById('ecTitle').textContent='Enviar borderô ao cedente';
+  document.getElementById('ecBody').innerHTML='<div class="muted" style="padding:18px 0">Carregando o borderô…</div>';openModal('envCedModal');
+  Promise.all([fetch('/api/operacoes/borderos/'+id+'/dados-pdf').then(function(r){return r.json();}),
+               fetch('/api/operacoes/borderos/'+id+'/envio-cedente').then(function(r){return r.json();})])
+  .then(function(rs){var d=rs[0],e=rs[1];
+    if(d.error||e.error){toast('Erro: '+(d.error||e.error));closeModalId('envCedModal');return;}
+    var b=d.bordero,sim=!!b.simulacao,contas=e.contas_email||[];
+    var nome=sim?'simulação nº '+b.id:'borderô nº '+b.numero;
+    EC={id:id,d:d,contas:contas,envios:e.envios||[],enviando:false,
+      acct:(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'',
+      to:e.para||'',bcc:'',assunto:'Envio de '+(sim?'simulação de borderô nº '+b.id:'borderô nº '+b.numero)+' — '+(b.oficial?'Negocial Factoring':'NF'),
+      texto:ecTexto(d),arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||''};
+    document.getElementById('ecTitle').textContent='Enviar o '+nome+' ao cedente';
+    ecRender();
+  }).catch(function(err){toast('Falha: '+err.message);});
+}
+function closeModalId(id){var m=document.getElementById(id);if(m)m.classList.remove('open');}
+function ecCampo(k,v){if(EC)EC[k]=v;}
+function ecRender(){
+  var c=EC;if(!c||!c.d)return;var el=document.getElementById('ecBody');
+  var selConta=c.contas.length?('<select onchange="ecCampo(\'acct\',this.value)">'+c.contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>')
+    :'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>';
+  var hist=c.envios.length?('<div class="avfield"><label>Já enviado</label><div style="display:flex;flex-direction:column;gap:4px;font-size:12px">'+c.envios.map(function(v){
+      return '<div>✓ '+ecDH(v.dt_envio)+' para <b>'+esc(v.email_para||'')+'</b>'+(v.criado_por?' · por '+esc(v.criado_por):'')+(v.enviados&&String(v.enviados).indexOf('não gravou')===0?' <span style="color:#e8a0a0">('+esc(v.enviados)+')</span>':'')+'</div>';}).join('')+'</div></div>'):'';
+  el.innerHTML=(c.ultimo?'<div class="avnote" style="border-color:#2e5531;color:#9fe0a0">✓ E-mail enviado para <b>'+esc(c.ultimo.para)+'</b> com o anexo '+esc((c.ultimo.anexos||[]).join(', '))+'. '+(c.ultimo.copia_enviados?'Cópia gravada em '+esc(c.ultimo.pasta_enviados||'Enviados')+'.':'<span style="color:#e8a0a0">A cópia em Enviados não foi gravada: '+esc(c.ultimo.erro_enviados||'')+'</span>')+'</div>':'')+
+    '<div class="avnote">O e-mail sai direto do sistema pela conta escolhida, com o borderô em PDF anexado, e fica uma cópia em <b>Enviados</b>.</div>'+
+    hist+
+    '<div class="avfield"><label>De</label>'+selConta+'</div>'+
+    '<div class="avfield"><label>Para (cedente: '+esc(c.cedente)+')</label><input value="'+esc(c.to)+'" oninput="ecCampo(\'to\',this.value)" placeholder="e-mail do cedente"></div>'+
+    '<div class="avfield"><label>Cco (cópia oculta)</label><input value="'+esc(c.bcc)+'" oninput="ecCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
+    '<div class="avfield"><label>Assunto</label><input value="'+esc(c.assunto)+'" oninput="ecCampo(\'assunto\',this.value)"></div>'+
+    '<div class="avfield"><label>Mensagem</label><textarea rows="11" oninput="ecCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
+    '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="borderoPDF('+c.id+')">ver o PDF</button></div></div>'+
+    '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="ecEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
+    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
+    '<button class="btnghost" onclick="closeModalId(\'envCedModal\')">Fechar</button></div>';
+}
+async function ecEnviar(){
+  var c=EC;if(!c||c.enviando)return;
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(String(c.to||'').trim())){toast('Informe o e-mail do cedente');return;}
+  c.enviando=true;ecRender();
+  try{
+    var html=borderoPdfHtml(c.d);
+    var res=await fetch('/api/operacoes/borderos/'+c.id+'/envio-cedente',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:html})}).then(function(x){return x.json();});
+    if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
+    c.enviando=false;c.ultimo=res;
+    c.envios.unshift({dt_envio:res.quando,email_para:res.para,criado_por:(NEG_USER&&NEG_USER.nome)||'',enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
+    ecRender();
+    var bt=document.querySelector('[data-ec="'+c.id+'"]');if(bt){bt.classList.add('ok');bt.textContent='✓ Enviado';bt.title='Enviado ao cedente em '+ecDH(res.quando)+'. Clique para enviar de novo.';}
+    toast('Borderô enviado para '+res.para+(res.copia_enviados?' · cópia em Enviados':''));
+  }catch(e){c.enviando=false;ecRender();toast('E-mail não enviado: '+e.message);}
 }
 
 // ===== AVISO DE CESSÃO AOS SACADOS (pedido de aceite) =====

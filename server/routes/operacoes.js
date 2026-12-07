@@ -91,7 +91,8 @@ router.get('/borderos', async (req, res) => {
       `select b.id, b.numero, b.empresa_id, e.nome_fantasia as empresa,
               b.cedente_id, p.nome as cedente, b.valor_titulos, b.valor_liquido,
               b.situacao, b.dt_movimentacao, b.nota_fiscal,
-              (select count(*) from titulo t where t.bordero_id = b.id) as qtd_titulos
+              (select count(*) from titulo t where t.bordero_id = b.id) as qtd_titulos,
+              (select max(x.dt_envio) from bordero_envio_cedente x where x.bordero_id = b.id) as enviado_cedente
          from bordero b
          join empresa e on e.id = b.empresa_id
          left join pessoa p on p.id = b.cedente_id
@@ -343,6 +344,62 @@ router.post('/borderos/:id/aviso-email', exigeLogin, async (req, res) => {
        r.conta, to, bcc || null, anexos.map(a => a.filename), enviados, r.id || null]);
     res.json({ ok: true, conta: r.conta, para: to, cco: bcc || '', anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados,
       pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, aceitos: r.aceitos, resposta: r.resposta, quando: new Date().toISOString() });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /borderos/:id/envio-cedente -> e-mail do cedente (e do responsável financeiro), contas e envios anteriores
+router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const b = (await query(
+      `select b.id, p.nome as cedente, p.email as cedente_email, rf.email as rf_email
+         from bordero b left join pessoa p on p.id=b.cedente_id
+         left join pessoa rf on rf.id=p.resp_financeiro_id where b.id=$1`, [id])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const para = [];
+    [b.cedente_email, b.rf_email].forEach(e => String(e || '').split(/[,;\s]+/).forEach(x => {
+      x = x.trim(); if (x && x.includes('@') && !para.some(y => y.toLowerCase() === x.toLowerCase())) para.push(x);
+    }));
+    const envios = (await query(
+      `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados
+         from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 6`, [id])).rows;
+    res.json({ cedente: b.cedente || '', para: para.join(', '), envios,
+      contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// POST /borderos/:id/envio-cedente { acct, to, bcc, assunto, texto, arquivo, pdf_html }
+// -> envia o borderô em PDF ao cedente pelo SMTP da Negocial (cópia em Enviados) e registra o envio
+router.post('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existe = (await query(`select id from bordero where id=$1`, [id])).rows[0];
+    if (!existe) return res.status(404).json({ error: 'Borderô não encontrado' });
+    const to = String(req.body.to || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+(\s*[,;]\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$/.test(to)) return res.status(400).json({ error: 'E-mail do cedente inválido' });
+    const bcc = String(req.body.bcc || '').trim();
+    const texto = String(req.body.texto || '');
+    if (!req.body.pdf_html) return res.status(400).json({ error: 'Faltou o borderô' });
+    const nomePdf = nomeArquivo(String(req.body.arquivo || 'Borderô.pdf').replace(/\.pdf$/i, '')) + '.pdf';
+    let anexos;
+    try { anexos = (await htmlsParaPdf([{ nome: nomePdf, html: String(req.body.pdf_html) }])).map(p => ({ filename: p.nome, content: p.buffer, contentType: 'application/pdf' })); }
+    catch (e) { return res.status(502).json({ error: 'Não consegui gerar o PDF do borderô no servidor: ' + String(e.message || e).split('\n')[0] }); }
+    const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">' +
+      texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
+    const assunto = String(req.body.assunto || 'Envio de borderô').slice(0, 300);
+    const r = await mail.enviar(req.body.acct, {
+      to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: assunto,
+      text: texto, html, attachments: anexos
+    });
+    if (r.aceitos && !r.aceitos.length) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
+    const enviados = r.copiaEnviados ? r.pastaEnviados : ('não gravou: ' + (r.erroEnviados || 'pasta Enviados não encontrada'));
+    await query(
+      `insert into bordero_envio_cedente (bordero_id, criado_por, email_de, email_para, email_cco, assunto, texto, anexos, enviados, message_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [id, (req.user && req.user.nome) || null, r.conta, to, bcc || null, assunto, texto.slice(0, 4000),
+       anexos.map(a => a.filename), enviados, r.id || null]);
+    res.json({ ok: true, conta: r.conta, para: to, cco: bcc || '', anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados,
+      pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, quando: new Date().toISOString() });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
