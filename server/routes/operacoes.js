@@ -857,7 +857,7 @@ async function recalcTituloBaixas(cli, id) {
   const t = (await cli.query(`select valor_titulo, situacao, sit_ant_baixa from titulo where id=$1`, [id])).rows[0];
   const ag = (await cli.query(
     `select coalesce(sum(valor),0) as recebido, coalesce(sum(principal),0) as principal,
-            coalesce(sum(juros),0) as juros, coalesce(sum(multa),0) as multa,
+            coalesce(sum(juros),0) + coalesce(sum(tarifa),0) as juros, coalesce(sum(multa),0) as multa,
             max(dt_baixa)::text as ult, count(*)::int as n, max(pagante) as pagante
        from baixa_titulo where titulo_id=$1 and estornado=false`, [id])).rows[0];
   const n = Number(ag.n) || 0;
@@ -898,16 +898,17 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     const dt = req.body.dt_baixa && /^\d{4}-\d{2}-\d{2}$/.test(req.body.dt_baixa) ? req.body.dt_baixa : null;
     const juros = Math.max(0, Number(req.body.juros) || 0);
     const multa = Math.max(0, Number(req.body.multa) || 0);
+    const tarifa = Math.max(0, r2(Number(req.body.tarifa) || 0));
     const saldo = Number(t.saldo);
     const recebido = req.body.valor_baixa != null && req.body.valor_baixa !== ''
-      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa);
+      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa + tarifa);
     // parte que abate o saldo (não deixa passar do saldo)
-    let principal = r2(recebido - juros - multa);
+    let principal = r2(recebido - juros - multa - tarifa);
     if (principal < 0) principal = 0;
     if (principal > saldo) principal = saldo;
     if (recebido <= 0) return res.status(400).json({ error: 'Informe um valor a receber' });
     // "Gerar pendência da diferença": o que faltou vira pendência (Dívida) do cedente e o título quita inteiro
-    const difPend = r2(saldo + juros + multa - recebido);
+    const difPend = r2(saldo + juros + multa + tarifa - recebido);
     const gerarPend = !!req.body.gerar_pendencia && difPend > 0.005;
     if (gerarPend && (!t.cedente_id || !t.empresa_id)) return res.status(409).json({ error: 'Título sem borderô/cedente: não dá para gerar pendência' });
     if (gerarPend) principal = saldo;
@@ -918,9 +919,9 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     try {
       await cli.query('begin');
       const bx = (await cli.query(
-        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por)
-         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9) returning id, dt_baixa::text as dt`,
-        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null])).rows[0];
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa)
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9,$10) returning id, dt_baixa::text as dt`,
+        [id, dt, recebido, juros, multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null, tarifa])).rows[0];
       let pendenciaId = null;
       if (gerarPend) {
         const motivo = String(req.body.motivo_pendencia || '').trim().toUpperCase()
@@ -948,7 +949,7 @@ router.get('/titulos/:id/baixas', exigeLogin, async (req, res) => {
     const t = (await query(`select valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, situacao from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     const rows = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, estornado
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, pagante, tipo, origem, criado_por, estornado
          from baixa_titulo where titulo_id=$1 order by estornado, dt_baixa, id`, [id])).rows;
     res.json({ valor_titulo: t.valor_titulo, saldo_devedor: t.saldo, situacao: t.situacao, baixas: rows });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -1014,7 +1015,7 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     if (!r) return res.status(404).json({ error: 'Título não encontrado' });
     // pega o pagamento (específico, ou o último não estornado)
     let bx = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, principal, tipo, coalesce(pagante,'sacado') as pagante
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, tipo, coalesce(pagante,'sacado') as pagante
          from baixa_titulo where titulo_id=$1 and estornado=false ${baixaId ? 'and id=$2' : ''}
          order by dt_baixa desc, id desc limit 1`, baixaId ? [id, baixaId] : [id])).rows[0];
     if (!bx && !baixaId && r.situacao === 'B') {
@@ -1028,7 +1029,7 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     if (!bx) return res.status(409).json({ error: 'O título ainda não foi baixado' });
     const parcial = bx.tipo === 'parcial';
     res.json({ comprovante: {
-      ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa,
+      ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa, tarifa: bx.tarifa || 0,
       pagante: bx.pagante, parcial, saldo_devedor: r.saldo_devedor
     } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -2067,7 +2068,8 @@ router.get('/titulos/consulta', async (req, res) => {
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
               (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac)) as avisado, -- 1 leitura só (antes: 1 por linha)
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
-              b.perc_desagio,
+              b.perc_desagio, c.taxa_juros as ced_taxa_juros,
+              (select max(bt.dt_baixa)::text from baixa_titulo bt where bt.titulo_id = t.id and bt.estornado = false) as ult_baixa_dt,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
 ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
