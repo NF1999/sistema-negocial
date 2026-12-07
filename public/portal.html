@@ -224,5 +224,7 @@ if(tok()){document.getElementById('login').classList.add('hide');document.getEle
     if(x.d.usuario.trocar_senha){abreSenha(true);}else{carregar();}});}
 </script>
 <script src="/boleto.js"></script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',function(ev){var m=ev.data||{};if(m.tipo!=='nova-versao')return;var lg=document.getElementById('login');var pw=document.querySelector('#login input[type=password]');
+  if(lg&&!lg.classList.contains('hide')&&!(pw&&pw.value))location.reload();});}</script>
 </body>
 </html>
