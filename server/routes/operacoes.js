@@ -1318,8 +1318,13 @@ router.get('/sacados', async (req, res) => {
 // Situações de cobrança que contam no INÍCIO/gráficos (Leo, 07/12): Em carteira, Acordo
 // financeiro, Cheque reapresentado, Cheque devolvido e Retirado da Serasa. Ficam de fora
 // Acordo jurídico, Cartório / protesto, Negativado na Serasa e Irrecuperável.
-const COB_ATIVA = `coalesce(t.situacao_cobranca_id,1) in (select id from situacao_cobranca where nome in
-  ('Em carteira','Acordo financeiro','Cheque reapresentado','Cheque devolvido','Retirado da Serasa'))`;
+// (ids lidos por nome; vira uma lista fixa "in (1,2,...)", que funciona dentro de filter ())
+async function cobAtiva() {
+  const ids = (await query(`select id from situacao_cobranca where nome in
+    ('Em carteira','Acordo financeiro','Cheque reapresentado','Cheque devolvido','Retirado da Serasa')`)).rows
+    .map(r => Number(r.id)).filter(Number.isInteger);
+  return `coalesce(t.situacao_cobranca_id,1) in (${ids.length ? ids.join(',') : 1})`;
+}
 async function lerCacheGrafico(chave) {
   const r = (await query('select dados, atualizado_em from dashboard_cache where chave=$1', [chave])).rows[0];
   return r ? Object.assign({}, r.dados, { atualizado_em: r.atualizado_em }) : null;
@@ -1340,6 +1345,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     // Gráficos/INÍCIO enxergam só cedentes e sacados ativos e só títulos "Ativos" (N/P)
     // cuja situação de cobrança conta como carteira ativa (pedido do Leo, 07/12).
+    const COB_ATIVA = await cobAtiva();
     const ab = `t.situacao in ('N','P') and ${COB_ATIVA}`;
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
@@ -1477,6 +1483,7 @@ router.get('/graficos-carteira', exigeLogin, async (req, res) => {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
     const chave = 'carteira-' + (emp || 0);
     if (req.query.rapido === '1') return res.json(await lerCacheGrafico(chave) || { vazio: true });
+    const COB_ATIVA = await cobAtiva();
     const eCond = emp ? ` and b.empresa_id = ${emp}` : '';
     const aCond = `coalesce(c.inativo,false)=false and coalesce(s.inativo,false)=false`;
     const J = `join bordero b on b.id=t.bordero_id left join pessoa c on c.id=b.cedente_id left join pessoa s on s.id=t.sacado_id`;
