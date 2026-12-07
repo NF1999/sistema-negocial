@@ -194,7 +194,7 @@ async function enviar(acctId, msg) {
   let info;
   try { info = await tx.sendMail(mail); } catch (err) { throw new Error(traduzErro(err)); }
   // cópia em Enviados (falhar aqui não desfaz o envio)
-  let copiaEnviados = false;
+  let copiaEnviados = false, pastaEnviados = '', erroEnviados = '';
   try {
     const raw = await new Promise((ok, ko) => {
       const c = new MailComposer(Object.assign({}, mail)).compile(); c.keepBcc = true;
@@ -202,12 +202,22 @@ async function enviar(acctId, msg) {
     });
     await withImap(acct, async (client) => {
       const boxes = await client.list();
-      const sent = boxes.find(b => b.specialUse === '\\Sent') ||
-        boxes.find(b => /^(sent|enviad|itens enviados|sent items|sent messages)/i.test(b.name || b.path));
-      if (sent) { await client.append(sent.path, raw, ['\\Seen']); copiaEnviados = true; }
+      const nomeDe = b => String(b.name || String(b.path || '').split(b.delimiter || '/').pop() || '');
+      let sent = boxes.find(b => b.specialUse === '\\Sent') ||
+        boxes.find(b => /^(sent|enviad|itens enviados|sent items|sent messages|mensagens enviadas)/i.test(nomeDe(b)));
+      if (!sent) {
+        // sem pasta de enviados: cria "Sent" (o Thunderbird e o webmail mostram como Enviados)
+        const pref = boxes.some(b => /^INBOX[.\/]/i.test(b.path)) ? 'INBOX.' : '';
+        await client.mailboxCreate(pref + 'Sent').catch(() => {});
+        sent = { path: pref + 'Sent' };
+      }
+      await client.append(sent.path, raw, ['\\Seen']);
+      copiaEnviados = true; pastaEnviados = sent.path;
     });
-  } catch (e) { console.error('[mail] cópia em Enviados falhou:', e.message); }
-  return { ok: true, id: info.messageId, conta: acct.nome, copiaEnviados };
+  } catch (e) { erroEnviados = String(e.message || e).slice(0, 200); console.error('[mail] cópia em Enviados falhou:', e.message); }
+  console.log('[mail] enviado', { de: acct.nome, para: msg.to, id: info.messageId, aceito: info.accepted, recusado: info.rejected, enviados: pastaEnviados || erroEnviados });
+  return { ok: true, id: info.messageId, conta: acct.nome, copiaEnviados, pastaEnviados, erroEnviados,
+    aceitos: info.accepted || [], recusados: info.rejected || [], resposta: String(info.response || '').slice(0, 200) };
 }
 
 module.exports = router;

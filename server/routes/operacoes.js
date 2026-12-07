@@ -241,6 +241,10 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
       `select id, nome, mime, tamanho, docs, sacado_ids, drive_id, drive_link, (conteudo is not null) as tem_bytes
          from bordero_arquivo where bordero_id=$1 order by id`, [id])).rows;
     const sacs = Object.values(grupos);
+    const envios = (await query(
+      `select sacado_id, canal, dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados
+         from aviso_cessao where bordero_id=$1 order by dt_envio desc`, [id])).rows;
+    sacs.forEach(g => { g.envios = envios.filter(e => String(e.sacado_id) === String(g.sacado_id)).slice(0, 6); });
     sacs.forEach(g => {
       g.arquivos = arquivosDoSacado(arqs, g, sacs.length).map(a => ({
         id: a.id, nome: a.nome, tamanho: a.tamanho, drive_link: a.drive_link, disponivel: !!(a.drive_id || a.tem_bytes)
@@ -322,11 +326,15 @@ router.post('/borderos/:id/aviso-email', exigeLogin, async (req, res) => {
       to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: String(req.body.assunto || 'Aviso de cessão de títulos').slice(0, 300),
       text: texto, html, attachments: anexos
     });
+    if (r.aceitos && !r.aceitos.length) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
+    const enviados = r.copiaEnviados ? r.pastaEnviados : ('não gravou: ' + (r.erroEnviados || 'pasta Enviados não encontrada'));
     await query(
-      `insert into aviso_cessao (bordero_id, sacado_id, titulo_ids, canal, texto, criado_por)
-       values ($1,$2,$3,'email',$4,$5)`,
-      [id, sacadoId, titIds, texto.slice(0, 4000), (req.user && req.user.nome) || null]);
-    res.json({ ok: true, conta: r.conta, anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados });
+      `insert into aviso_cessao (bordero_id, sacado_id, titulo_ids, canal, texto, criado_por, email_de, email_para, email_cco, anexos, enviados, message_id)
+       values ($1,$2,$3,'email',$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [id, sacadoId, titIds, texto.slice(0, 4000), (req.user && req.user.nome) || null,
+       r.conta, to, bcc || null, anexos.map(a => a.filename), enviados, r.id || null]);
+    res.json({ ok: true, conta: r.conta, para: to, cco: bcc || '', anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados,
+      pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, aceitos: r.aceitos, resposta: r.resposta, quando: new Date().toISOString() });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
