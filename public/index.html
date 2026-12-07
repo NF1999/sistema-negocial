@@ -1661,17 +1661,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
       <div class="card">
         <div style="font-weight:700;margin-bottom:4px">Contas recorrentes</div>
-        <div class="muted" style="font-size:12px;margin-bottom:8px">Inclua ou retire contas quando quiser. As mudanças valem no próximo preenchimento.</div>
-        <div class="gerabar" style="margin-bottom:10px">
-          <div style="flex:1;min-width:180px"><label>Nome da conta</label><input id="acNome" style="width:100%" placeholder="ex.: Aluguel"></div>
-          <div><label>Quando</label><select id="acRegra" onchange="acRegraCh()"><option value="dia">Dia fixo do mês</option><option value="ultimo_util">Último dia útil do mês</option><option value="iof">IOF (por decêndio)</option></select></div>
-          <div id="acDiaWrap"><label>Dia</label><input type="number" id="acDia" style="width:70px" value="5" min="1" max="31"></div>
-          <div><label>Valor padrão</label><input id="acValor" class="money" style="width:120px" placeholder="opcional"></div>
-          <div><label>Legenda</label><input id="acTag" style="width:150px" placeholder="ex.: Pagamentos"></div>
-          <div><label>Cor</label><input type="color" id="acCor" value="#F5C518" style="width:48px;height:36px;padding:2px;cursor:pointer"></div>
-          <button class="big" id="acAddBtn" style="padding:10px 18px;font-size:14px" onclick="acSalvarConta()">Adicionar</button>
-          <button class="big ghost" id="acCancelBtn" style="padding:10px 18px;display:none" onclick="acEditCancelar()">Cancelar</button>
-        </div>
+        <div style="margin:6px 0 10px"><button class="big" onclick="agForm(null,null,false,null)">+ Nova conta</button></div>
         <table><thead><tr><th>Conta</th><th>Quando</th><th>Valor padrão</th><th>Legenda</th><th style="width:170px"></th></tr></thead><tbody id="acRows"></tbody></table>
       </div>
 
@@ -6939,22 +6929,10 @@ function ferNovo(){var data=document.getElementById('ferData').value;if(!/^\d{4}
 function ferExcluir(data){if(!confirm('Excluir o feriado de '+fmtD(data)+'?'))return;
   apiPatch('/api/config/feriados/'+data,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Feriado excluído');ferCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 // ===== UTILITÁRIOS: Agenda de pagamentos (contas recorrentes) =====
-function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});acRegraCh();acCarrega();atCarrega();}
-function acRegraCh(){var r=document.getElementById('acRegra').value;document.getElementById('acDiaWrap').style.display=(r==='dia')?'':'none';}
-function acRegraTxt(c){if(c.regra==='ultimo_util')return 'Último dia útil do mês';if(c.regra==='iof')return 'IOF — por decêndio (3º dia útil)';return 'Todo dia '+(c.dia||'?');}
+function openAgendaContas(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('agcontas').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});agTagsLoad();acCarrega();}
+function acRegraTxt(c){if(c.regra==='serie'){if(!c.recorrencia||c.recorrencia==='N')return 'Uma vez, em '+agBr(c.dt_inicio);var t=agRecTexto(c.recorrencia,c.intervalo,c.dt_inicio).replace(/^Repete /,'');return t.charAt(0).toUpperCase()+t.slice(1)+agFimTexto(c.n_vezes?'vezes':(c.dt_fim?'data':'nunca'),c.dt_fim,c.n_vezes);}
+  if(c.regra==='ultimo_util')return 'Último dia útil do mês';if(c.regra==='iof')return 'IOF — por decêndio (3º dia útil)';return 'Todo dia '+(c.dia||'?');}
 var AC_CONTAS=[],AC_EDIT=null;
-function atCarrega(){var tb=document.getElementById('atRows');if(!tb)return;
-  fetch('/api/agenda/tags').then(function(r){return r.json();}).then(function(d){var ts=d.tags||[];
-    if(!ts.length){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Nenhuma legenda.</td></tr>';return;}
-    tb.innerHTML=ts.map(function(t){var cor=/^#[0-9a-fA-F]{6}$/.test(t.cor||'')?t.cor:'#F5C518';
-      return '<tr><td><input id="atN'+t.id+'" value="'+esc(t.nome)+'" style="width:100%;max-width:280px"></td>'+
-        '<td><input type="color" id="atC'+t.id+'" value="'+cor+'" style="width:48px;height:32px;padding:2px;cursor:pointer"></td>'+
-        '<td style="text-align:right"><button class="mini" onclick="atSalvar('+t.id+')">Salvar</button></td></tr>';}).join('');
-  }).catch(function(){tb.innerHTML='<tr><td colspan="3" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
-function atSalvar(id){var nome=document.getElementById('atN'+id).value.trim(),cor=document.getElementById('atC'+id).value;
-  if(!nome){toast('Informe o nome da legenda');return;}
-  apiPatch('/api/agenda/tags/'+id,{nome:nome,cor:cor},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
-    toast('Legenda salva');atCarrega();acCarrega();if(typeof agTagsLoad==='function')agTagsLoad();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
 function acCarrega(){var tb=document.getElementById('acRows');tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Carregando…</td></tr>';
   fetch('/api/agenda/contas').then(function(r){return r.json();}).then(function(d){
     var cs=d.contas||[];AC_CONTAS=cs;if(!cs.length){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Nenhuma conta cadastrada.</td></tr>';return;}
@@ -6965,37 +6943,15 @@ function acCarrega(){var tb=document.getElementById('acRows');tb.innerHTML='<tr>
       '<td>'+(c.valor_padrao!=null?('R$ '+fmtM(c.valor_padrao)):'—')+'</td>'+
       '<td><span style="display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;background:'+esc(cor)+'22;border:1px solid '+esc(cor)+';color:inherit">'+esc(leg)+'</span></td>'+
       '<td style="text-align:right;white-space:nowrap">'+
-        '<button class="mini" title="Editar" onclick="acEdit('+c.id+')">✎</button> '+
+        '<button class="mini" title="Editar" onclick="acEditar('+c.id+')">✎</button> '+
         '<button class="mini" onclick="acToggle('+c.id+','+(c.ativo?'false':'true')+')">'+(c.ativo?'Desativar':'Ativar')+'</button> '+
         '<button class="mini" onclick="acDel('+c.id+',\''+esc(c.nome).replace(/'/g,"\\'")+'\')">Excluir</button>'+
       '</td></tr>';}).join('');
   }).catch(function(){tb.innerHTML='<tr><td colspan="5" class="muted" style="padding:10px">Falha ao carregar.</td></tr>';});}
-function acFormValores(){return {nome:document.getElementById('acNome').value.trim(),
-    regra:document.getElementById('acRegra').value,dia:document.getElementById('acDia').value,
-    valor_padrao:moneyToNum(document.getElementById('acValor').value),
-    tag_nome:document.getElementById('acTag').value.trim()||'Pagamentos',
-    tag_cor:document.getElementById('acCor').value||'#F5C518'};}
-function acFormLimpa(){document.getElementById('acNome').value='';document.getElementById('acValor').value='';
-  document.getElementById('acTag').value='';document.getElementById('acCor').value='#F5C518';}
-function acEdit(id){var c=AC_CONTAS.filter(function(x){return x.id===id;})[0];if(!c)return;AC_EDIT=id;
-  document.getElementById('acNome').value=c.nome||'';
-  document.getElementById('acRegra').value=c.regra||'dia';acRegraCh();
-  document.getElementById('acDia').value=c.dia||5;
-  document.getElementById('acValor').value=c.valor_padrao!=null?fmtM(c.valor_padrao):'';
-  document.getElementById('acTag').value=c.tag_nome||'Pagamentos';
-  document.getElementById('acCor').value=(c.tag_cor&&/^#[0-9a-fA-F]{6}$/.test(c.tag_cor))?c.tag_cor:'#F5C518';
-  document.getElementById('acAddBtn').textContent='Salvar alteração';
-  document.getElementById('acCancelBtn').style.display='';
-  document.getElementById('acNome').focus();window.scrollTo({top:0,behavior:'smooth'});}
-function acEditCancelar(){AC_EDIT=null;acFormLimpa();document.getElementById('acAddBtn').textContent='Adicionar';document.getElementById('acCancelBtn').style.display='none';}
-function acSalvarConta(){var b=acFormValores();if(!b.nome){toast('Informe o nome');return;}
-  if(AC_EDIT){apiPatch('/api/agenda/contas/'+AC_EDIT,b,'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
-      toast('Conta atualizada');acEditCancelar();acCarrega();atCarrega();if(typeof agTagsLoad==='function')agTagsLoad();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
-  else{apiPatch('/api/agenda/contas',b,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}
-      toast('Conta adicionada');acFormLimpa();acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}}
-function acToggle(id,ativo){apiPatch('/api/agenda/contas/'+id,{ativo:ativo},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
-function acDel(id,nome){if(!confirm('Excluir a conta "'+nome+'" da lista?\n\n(Os lançamentos já feitos na agenda não são apagados.)'))return;
-  apiPatch('/api/agenda/contas/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Conta excluída');acCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
+function acEditar(id){var c=AC_CONTAS.filter(function(x){return x.id===id;})[0];if(!c)return;agTagsLoad(function(){agForm(null,null,false,c);});}
+function acToggle(id,ativo){apiPatch('/api/agenda/contas/'+id,{ativo:ativo},'PATCH').then(function(r){if(r.error){toast('Erro: '+r.error);return;}acCarrega();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
+function acDel(id,nome){if(!confirm('Excluir a conta "'+nome+'"?\n\nOs lançamentos dela saem da agenda de hoje em diante. Os anteriores e os já ticados ficam.'))return;
+  apiPatch('/api/agenda/contas/'+id,{},'DELETE').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Conta excluída');acCarrega();if(typeof calLoad==='function')calLoad();}).catch(function(e){toast('Falha: '+e.message);});}
 function agGerarReq(ano,meses,rotulo){var msg=document.getElementById('agGerMsg');msg.textContent='Preenchendo '+rotulo+'… isso lança os pagamentos no calendário.';
   var body={ano:ano};if(meses)body.meses=meses;
   apiPatch('/api/agenda/gerar-ano',body,'POST').then(function(r){if(r.error){msg.textContent='Erro: '+r.error;return;}
@@ -7714,84 +7670,123 @@ function renderDayBody(){
   }).join('');
 }
 // ===== Lançamento da agenda em janela própria (novo/editar), com repetição completa =====
-var AGF=null; // {o, idx, voltarDia}
-var AG_UN={D:['dia','dias'],U:['dia útil','dias úteis'],S:['semana','semanas'],DEC:['decêndio','decêndios'],M:['mês','meses'],A:['ano','anos']};
+var AGF=null; // {o, idx, voltarDia, modo:'agenda'|'conta', conta, eff}
+var AG_UN={D:['dia','dias'],U:['dia útil','dias úteis'],S:['semana','semanas'],DEC:['decêndio','decêndios'],M:['mês','meses'],UU:['mês, no último dia útil','meses, no último dia útil'],A:['ano','anos']};
 function agBr(ds){if(!ds)return '';var p=String(ds).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function agDow(ds){var p=ds.split('-');return new Date(+p[0],+p[1]-1,+p[2]).getDay();}
 function agRecTexto(rec,iv,ds){iv=Math.max(1,parseInt(iv,10)||1);if(!ds)ds=hojeYmd();var p=ds.split('-');
+  if(rec==='IOF')return 'IOF: 3 vezes por mês, no 3º dia útil depois de cada decêndio';
+  if(rec==='N'||!rec)return 'Uma vez, em '+agBr(ds);
   var dn=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][agDow(ds)];
   var dnArt=(agDow(ds)===0||agDow(ds)===6)?'todo '+dn:'toda '+dn;
+  var naDn=(agDow(ds)===0||agDow(ds)===6)?'no '+dn:'na '+dn;
   if(iv===1){
     if(rec==='D')return 'Repete todos os dias';
     if(rec==='U')return 'Repete todo dia útil (segunda a sexta, sem feriados)';
     if(rec==='S')return 'Repete '+dnArt;
     if(rec==='DEC')return 'Repete a cada 10 dias';
     if(rec==='M')return 'Repete todo mês no dia '+(+p[2]);
+    if(rec==='UU')return 'Repete todo mês no último dia útil';
     if(rec==='A')return 'Repete todo ano em '+p[2]+'/'+p[1];}
-  var u=AG_UN[rec]?AG_UN[rec][1]:'';
-  if(rec==='S')return 'Repete a cada '+iv+' semanas, na '+dn.replace('sábado','no sábado').replace('domingo','no domingo').replace('na no ','no ');
+  if(rec==='S')return 'Repete a cada '+iv+' semanas, '+naDn;
   if(rec==='DEC')return 'Repete a cada '+iv+' decêndios ('+(iv*10)+' dias)';
   if(rec==='M')return 'Repete a cada '+iv+' meses, no dia '+(+p[2]);
+  if(rec==='UU')return 'Repete a cada '+iv+' meses, no último dia útil';
   if(rec==='A')return 'Repete a cada '+iv+' anos, em '+p[2]+'/'+p[1];
-  return 'Repete a cada '+iv+' '+u;}
+  return 'Repete a cada '+iv+' '+(AG_UN[rec]?AG_UN[rec][1]:'');}
 function agFimTexto(fim,dtfim,n){if(fim==='data')return dtfim?', até '+agBr(dtfim):', até a data escolhida';if(fim==='vezes')return n?', '+n+(+n===1?' vez':' vezes')+' no total':'';return ', sem data para terminar';}
-function agRecCurto(o){var iv=+o.intervalo||1;var t=iv===1?RECLBL[o.recorrencia]:('A cada '+iv+' '+(AG_UN[o.recorrencia]?AG_UN[o.recorrencia][1]:''));
+function agRecCurto(o){var r=agEffRec(o);var iv=+o.intervalo||1;
+  var t=r==='UU'?(iv===1?'Todo mês, último dia útil':'A cada '+iv+' meses, último dia útil'):(iv===1?RECLBL[r]:('A cada '+iv+' '+(AG_UN[r]?AG_UN[r][1]:'')));
   if(o.n_vezes)t+=' · '+o.n_vezes+' vezes';else if(o.dt_fim)t+=' · até '+agBr(o.dt_fim);return t;}
+// repetição "efetiva": lançamentos do preenchimento anual de uma conta mostram a regra da conta
+function agEffRec(o){if(!o)return 'N';if(o.recorrencia&&o.recorrencia!=='N')return o.recorrencia;
+  if(o.conta_id&&o.conta_regra==='dia')return 'M';if(o.conta_id&&o.conta_regra==='ultimo_util')return 'UU';if(o.conta_id&&o.conta_regra==='iof')return 'IOF';return 'N';}
 function agNovo(){agForm(null,hojeYmd(),false);}
 function agFechar(){var v=AGF&&AGF.voltarDia?agDay:null;AGF=null;closeModal();if(v)setTimeout(function(){openDay(v);},50);}
-function agForm(idx,ds,voltarDia){
-  var o=(idx!=null)?(agByDay[agDay]||[])[idx]:null;
-  AGF={o:o,idx:idx,voltarDia:!!voltarDia};
+// abre a janela: lançamento da agenda (idx do dia aberto) ou conta recorrente (UTILITÁRIOS)
+function agForm(idx,ds,voltarDia,conta){
+  var modo=conta!==undefined?'conta':'agenda';
+  var o=(modo==='agenda'&&idx!=null)?(agByDay[agDay]||[])[idx]:null;
+  var k=null; // valores iniciais
+  if(modo==='conta'){var c=conta;
+    if(!c)k={tipo:'P',assunto:'',data:hojeYmd(),hora:'',valor:null,rec:'M',iv:1,fim:'nunca',dtfim:'',nv:'',fds:'A',tagNome:'Pagamentos'};
+    else{var rc,dt;
+      if(c.regra==='serie'){rc=c.recorrencia||'N';dt=c.dt_inicio||hojeYmd();}
+      else if(c.regra==='iof'){rc='IOF';dt=hojeYmd();}
+      else if(c.regra==='ultimo_util'){rc='UU';var t=new Date();dt=ymd(t.getFullYear(),t.getMonth(),new Date(t.getFullYear(),t.getMonth()+1,0).getDate());}
+      else{rc='M';var t2=new Date(),dd=c.dia||1;var mx=new Date(t2.getFullYear(),t2.getMonth()+1,0).getDate();
+        dt=ymd(t2.getFullYear(),t2.getMonth(),Math.min(dd,mx));if(dt<hojeYmd()){var nm=new Date(t2.getFullYear(),t2.getMonth()+1,1);dt=ymd(nm.getFullYear(),nm.getMonth(),Math.min(dd,new Date(nm.getFullYear(),nm.getMonth()+1,0).getDate()));}}
+      k={tipo:'P',assunto:c.nome,data:dt,hora:c.hora||'',valor:c.valor_padrao,rec:rc,iv:c.intervalo||1,
+        fim:c.n_vezes?'vezes':(c.dt_fim?'data':'nunca'),dtfim:c.n_vezes?'':(c.dt_fim||''),nv:c.n_vezes||'',
+        fds:(c.regra==='serie'?(c.fim_semana==null?'A':c.fim_semana):'A'),tagNome:c.tag_nome||'Pagamentos'};}
+  }else if(o){var er=agEffRec(o);
+    k={tipo:o.tipo,assunto:o.assunto,data:o.dt_nominal,hora:o.hora||'',valor:o.valor,rec:er,iv:o.intervalo||1,
+      fim:o.n_vezes?'vezes':(o.dt_fim?'data':'nunca'),dtfim:o.n_vezes?'':(o.dt_fim||''),nv:o.n_vezes||'',fds:(o.fim_semana||''),tagId:o.tag_id};
+    if(o.recorrencia==='N'&&o.conta_id&&o.conta_regra&&o.conta_regra!=='iof'){k.fds='A';
+      // lançamento do preenchimento anual: a data gravada já foi antecipada; a repetição parte do dia da conta
+      var pp=o.dt_nominal.split('-'),ul=new Date(+pp[0],+pp[1],0).getDate();
+      if(o.conta_regra==='dia'&&o.conta_dia)k.data=pp[0]+'-'+pp[1]+'-'+p2(Math.min(o.conta_dia,ul));
+      else if(o.conta_regra==='ultimo_util')k.data=pp[0]+'-'+pp[1]+'-'+p2(ul);}
+  }else k={tipo:'P',assunto:'',data:(ds||agDay||hojeYmd()),hora:'',valor:null,rec:'N',iv:1,fim:'nunca',dtfim:'',nv:'',fds:'A'};
+  AGF={o:o,idx:idx,voltarDia:!!voltarDia,modo:modo,conta:conta||null,eff:k.rec};
   if(!AG_TAGS.length)agTagsLoad();
-  var topts=AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(o&&o.tag_id==t.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');
+  if(k.tagId==null&&k.tagNome){var tt=AG_TAGS.filter(function(t){return t.nome===k.tagNome;})[0];if(tt)k.tagId=tt.id;}
+  var topts=AG_TAGS.map(function(t){return '<option value="'+t.id+'"'+(k.tagId==t.id?' selected':'')+'>'+esc(t.nome)+(t.escopo==='P'?' (pessoal)':'')+'</option>';}).join('');
   function sel(v,val){return v===val?' selected':'';}
-  var tipo=o?o.tipo:'P',rec=o?o.recorrencia:'N',iv=o?(o.intervalo||1):1;
-  var fds=o?(o.fim_semana||''):'A'; // novo: fim de semana/feriado antecipa (regra das contas da agenda)
-  var fim=o?(o.n_vezes?'vezes':(o.dt_fim?'data':'nunca')):'nunca';
-  var data=o?o.dt_nominal:(ds||agDay||hojeYmd());
-  var repete=rec&&rec!=='N';
-  document.getElementById('agMTitle').textContent=o?'Editar lançamento':'Novo lançamento';
-  document.getElementById('agMSub').textContent=o?(repete?'ocorrência de '+agBr(o.dt)+' · '+agRecCurto(o):'lançamento de '+agBr(o.dt)):'pagamento ou evento na agenda';
+  var repete=k.rec!=='N';var iofItem=(modo==='agenda'&&k.rec==='IOF');
+  var units=['D','U','S','DEC','M','UU','A'];
+  var ttl=modo==='conta'?(conta?'Editar conta recorrente':'Nova conta recorrente'):(o?'Editar lançamento':'Novo lançamento');
+  var sub=modo==='conta'?'pagamento que se repete na agenda':(o?((o.recorrencia!=='N'||k.rec!=='N')?'ocorrência de '+agBr(o.dt)+' · '+agRecCurto(o):'lançamento de '+agBr(o.dt)):'pagamento ou evento na agenda');
+  document.getElementById('agMTitle').textContent=ttl;document.getElementById('agMSub').textContent=sub;
+  var dataLbl=modo==='conta'?'Primeiro vencimento':((o&&repete)?'Data desta ocorrência':'Data');
   document.getElementById('agMBody').innerHTML=
+   (modo==='conta'?'':
    '<div class="agfield"><label>Tipo</label><div class="agseg">'+
      '<button type="button" id="agTP" onclick="agSetTipo(\'P\')">Pagamento ⬤</button>'+
      '<button type="button" id="agTE" onclick="agSetTipo(\'E\')">Evento ▢</button></div>'+
-     '<div class="aghint" id="agTipoHint"></div></div>'+
-   '<div class="agfield"><label>Assunto</label><input id="agAssunto" value="'+(o?esc(o.assunto):'')+'" placeholder="ex.: Aluguel do escritório"></div>'+
-   '<div class="agrow"><div class="agfield"><label>'+(o&&repete?'Data desta ocorrência':'Data')+'</label><input type="date" id="agData" value="'+data+'" onchange="agRecAtualiza()"></div>'+
-     '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+(o&&o.hora?o.hora:'')+'"></div>'+
-     '<div class="agfield"><label>Valor (opcional)</label><input id="agValor" class="money" value="'+(o&&o.valor!=null?fmtM(o.valor):'')+'" placeholder="1.500,00"></div></div>'+
+     '<div class="aghint" id="agTipoHint"></div></div>')+
+   '<div class="agfield"><label>'+(modo==='conta'?'Nome da conta':'Assunto')+'</label><input id="agAssunto" value="'+esc(k.assunto)+'" placeholder="'+(modo==='conta'?'ex.: IPTU':'ex.: Aluguel do escritório')+'"></div>'+
+   '<div class="agrow"><div class="agfield" id="agDataWrap"><label>'+dataLbl+'</label><input type="date" id="agData" value="'+k.data+'" onchange="agRecAtualiza()"></div>'+
+     '<div class="agfield"><label>Hora (opcional)</label><input type="time" id="agHora" value="'+esc(k.hora)+'"></div>'+
+     '<div class="agfield"><label>Valor (opcional)</label><input id="agValor" class="money" value="'+(k.valor!=null?fmtM(k.valor):'')+'" placeholder="1.500,00"></div></div>'+
+   (iofItem?'<div class="aghint" style="margin:0 0 10px">Este lançamento é da conta IOF (3º dia útil depois de cada decêndio). A regra do IOF fica em UTILITÁRIOS › Agenda de pagamentos.</div><div id="agRecBox" style="display:none"></div>':
    '<div class="agfield"><label>Repetição</label><div class="agseg">'+
      '<button type="button" id="agRepN" onclick="agSetRepete(false)">Não repete</button>'+
      '<button type="button" id="agRepS" onclick="agSetRepete(true)">Repete ↻</button></div></div>'+
    '<div class="agrecbox" id="agRecBox">'+
-     '<div class="agrow"><div class="agfield" style="flex:0 0 90px"><label>A cada</label><input type="number" id="agIv" min="1" max="999" value="'+iv+'" oninput="agRecAtualiza()"></div>'+
+     '<div class="agrow"><div class="agfield" id="agIvWrap" style="flex:0 0 90px"><label>A cada</label><input type="number" id="agIv" min="1" max="999" value="'+k.iv+'" oninput="agRecAtualiza()"></div>'+
        '<div class="agfield"><label>&nbsp;</label><select id="agRec" onchange="agRecAtualiza()">'+
-       ['D','U','S','DEC','M','A'].map(function(k){return '<option value="'+k+'"'+sel(repete?rec:'M',k)+'>'+AG_UN[k][1]+(k==='DEC'?' (10 dias)':'')+'</option>';}).join('')+'</select></div></div>'+
-     '<div class="agfield"><label>Até quando</label><div class="agfim">'+
-       '<label class="op"><input type="radio" name="agFim" value="nunca"'+(fim==='nunca'?' checked':'')+' onchange="agRecAtualiza()"> Sem data para terminar</label>'+
-       '<label class="op"><input type="radio" name="agFim" value="data"'+(fim==='data'?' checked':'')+' onchange="agRecAtualiza()"> Até o dia <input type="date" id="agDtFim" value="'+(o&&o.dt_fim&&!o.n_vezes?o.dt_fim:'')+'" onfocus="agFimSel(\'data\')" onchange="agRecAtualiza()"></label>'+
-       '<label class="op"><input type="radio" name="agFim" value="vezes"'+(fim==='vezes'?' checked':'')+' onchange="agRecAtualiza()"> Repetir <input type="number" id="agNVezes" min="1" max="5000" style="width:80px" value="'+(o&&o.n_vezes?o.n_vezes:'12')+'" onfocus="agFimSel(\'vezes\')" oninput="agRecAtualiza()"> vezes no total</label>'+
+       units.map(function(u){return '<option value="'+u+'"'+sel(repete?k.rec:'M',u)+'>'+AG_UN[u][1]+(u==='DEC'?' (10 dias)':'')+'</option>';}).join('')+
+       (modo==='conta'?'<option value="IOF"'+sel(k.rec,'IOF')+'>IOF (3º dia útil após cada decêndio)</option>':'')+'</select></div></div>'+
+     '<div class="agfield" id="agFimWrap"><label>Até quando</label><div class="agfim">'+
+       '<label class="op"><input type="radio" name="agFim" value="nunca"'+(k.fim==='nunca'?' checked':'')+' onchange="agRecAtualiza()"> Sem data para terminar</label>'+
+       '<label class="op"><input type="radio" name="agFim" value="data"'+(k.fim==='data'?' checked':'')+' onchange="agRecAtualiza()"> Até o dia <input type="date" id="agDtFim" value="'+esc(k.dtfim)+'" onfocus="agFimSel(\'data\')" onchange="agRecAtualiza()"></label>'+
+       '<label class="op"><input type="radio" name="agFim" value="vezes"'+(k.fim==='vezes'?' checked':'')+' onchange="agRecAtualiza()"> Repetir <input type="number" id="agNVezes" min="1" max="5000" style="width:80px" value="'+(k.nv||'12')+'" onfocus="agFimSel(\'vezes\')" oninput="agRecAtualiza()"> vezes no total</label>'+
      '</div></div>'+
-     '<div class="agresumo" id="agResumo"></div></div>'+
-   '<div class="agrow"><div class="agfield"><label>Se cair em fim de semana ou feriado</label><select id="agFds">'+
-     '<option value="A"'+sel(fds,'A')+'>Antecipar (dia útil anterior)</option><option value="P"'+sel(fds,'P')+'>Prorrogar (próximo dia útil)</option><option value=""'+sel(fds,'')+'>Manter no dia</option></select></div>'+
+     '<div class="agresumo" id="agResumo"></div></div>')+
+   '<div class="agrow"><div class="agfield" id="agFdsWrap"><label>Se cair em fim de semana ou feriado</label><select id="agFds">'+
+     '<option value="A"'+sel(k.fds,'A')+'>Antecipar (dia útil anterior)</option><option value="P"'+sel(k.fds,'P')+'>Prorrogar (próximo dia útil)</option><option value=""'+sel(k.fds,'')+'>Manter no dia</option></select></div>'+
      '<div class="agfield"><label>Legenda / cor</label><div class="agrow0"><select id="agTag"><option value="">— sem legenda —</option>'+topts+'</select>'+
      '<button type="button" class="btnghost" onclick="agNovaTag()">+</button></div></div></div>'+
    '<input type="hidden" id="agAnexo" value="'+(o&&o.anexo?esc(o.anexo):'')+'">'+
-   '<div class="aghint" style="margin:2px 0 10px">📎 Arquivos (guias, boletos, comprovantes): depois de lançar, clique no clipe do lançamento para anexar.</div>'+
-   '<button class="btnmain" onclick="agSalvar()">'+(o?'Salvar alterações':'Lançar na agenda')+'</button>';
-  agSetTipo(tipo);agSetRepete(repete);
+   (modo==='conta'?'':'<div class="aghint" style="margin:2px 0 10px">📎 Arquivos (guias, boletos, comprovantes): depois de lançar, clique no clipe do lançamento para anexar.</div>')+
+   '<button class="btnmain" onclick="agSalvar()">'+(modo==='conta'?(conta?'Salvar alterações':'Incluir conta'):(o?'Salvar alterações':'Lançar na agenda'))+'</button>';
+  if(modo==='agenda')agSetTipo(k.tipo);else window._agTipo='P';
+  if(!iofItem)agSetRepete(repete);else window._agRepete=false;
   openModal('agModal');
-  setTimeout(function(){var a=document.getElementById('agAssunto');if(a&&!o)a.focus();},60);
+  setTimeout(function(){var a=document.getElementById('agAssunto');if(a&&!o&&!conta)a.focus();},60);
 }
 function agFimSel(v){var r=document.querySelector('input[name=agFim][value="'+v+'"]');if(r)r.checked=true;agRecAtualiza();}
-function agSetRepete(sim){window._agRepete=!!sim;document.getElementById('agRepN').classList.toggle('on',!sim);document.getElementById('agRepS').classList.toggle('on',!!sim);
+function agSetRepete(sim){window._agRepete=!!sim;var n=document.getElementById('agRepN');if(!n)return;n.classList.toggle('on',!sim);document.getElementById('agRepS').classList.toggle('on',!!sim);
   document.getElementById('agRecBox').style.display=sim?'':'none';agRecAtualiza();}
 function agFimAtual(){var r=document.querySelector('input[name=agFim]:checked');return r?r.value:'nunca';}
-function agRecAtualiza(){var el=document.getElementById('agResumo');if(!el||!window._agRepete)return;
-  el.textContent='↻ '+agRecTexto(document.getElementById('agRec').value,document.getElementById('agIv').value,document.getElementById('agData').value)+
-    agFimTexto(agFimAtual(),document.getElementById('agDtFim').value,document.getElementById('agNVezes').value)+'.';}
+function agRecAtualiza(){var el=document.getElementById('agResumo');if(!el)return;
+  var rec=document.getElementById('agRec').value,iof=rec==='IOF';
+  ['agIvWrap','agFimWrap'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display=iof?'none':'';});
+  ['agDataWrap','agFdsWrap'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.visibility=(iof&&window._agRepete)?'hidden':'';});
+  if(!window._agRepete)return;
+  el.textContent='↻ '+agRecTexto(rec,document.getElementById('agIv').value,document.getElementById('agData').value)+
+    (iof?'':agFimTexto(agFimAtual(),document.getElementById('agDtFim').value,document.getElementById('agNVezes').value))+'.';}
 
 function agSetTipo(t){window._agTipo=t;document.getElementById('agTP').classList.toggle('on',t==='P');document.getElementById('agTE').classList.toggle('on',t==='E');
   document.getElementById('agTipoHint').textContent=t==='P'?'Pagamento aparece como círculo e pode ser ticado quando pago.':'Evento aparece como quadrado, com o assunto.';}
@@ -7813,39 +7808,51 @@ function agUploadAnexo(file){
     }).catch(function(e){msg.textContent='Falha: '+e.message;});
 }
 function agCorpo(){
-  var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast('Informe o assunto');return null;}
-  var data=document.getElementById('agData').value;if(!data){toast('Informe a data');return null;}
+  var assunto=document.getElementById('agAssunto').value.trim();if(!assunto){toast(AGF&&AGF.modo==='conta'?'Informe o nome da conta':'Informe o assunto');return null;}
+  var data=document.getElementById('agData').value;
   var vraw=(document.getElementById('agValor').value||'').trim();
   var rep=!!window._agRepete,fim=agFimAtual();
+  var recSel=document.getElementById('agRec')?document.getElementById('agRec').value:'M';
+  var iof=rep&&recSel==='IOF';
+  if(!data&&!iof){toast('Informe a data');return null;}
+  var tagSel=document.getElementById('agTag');
   var body={tipo:window._agTipo||'P',assunto:assunto,dt_base:data,
     hora:document.getElementById('agHora').value||null,
-    recorrencia:rep?document.getElementById('agRec').value:'N',
-    intervalo:rep?(parseInt(document.getElementById('agIv').value,10)||1):1,
-    fim:rep?fim:'nunca',dt_fim:rep&&fim==='data'?document.getElementById('agDtFim').value:null,
-    n_vezes:rep&&fim==='vezes'?(parseInt(document.getElementById('agNVezes').value,10)||null):null,
-    fim_semana:document.getElementById('agFds').value||null,tag_id:document.getElementById('agTag').value||null,
+    recorrencia:rep?recSel:'N',
+    intervalo:rep&&!iof?(parseInt(document.getElementById('agIv').value,10)||1):1,
+    fim:rep&&!iof?fim:'nunca',dt_fim:rep&&!iof&&fim==='data'?document.getElementById('agDtFim').value:null,
+    n_vezes:rep&&!iof&&fim==='vezes'?(parseInt(document.getElementById('agNVezes').value,10)||null):null,
+    fim_semana:document.getElementById('agFds').value||null,tag_id:tagSel.value||null,
     anexo:document.getElementById('agAnexo').value.trim()||null,empresa_id:(window._agTipo==='P'?currentEmp:null),
     valor:vraw?moneyToNum(vraw):null};
-  if(rep&&body.intervalo<1){toast('Informe de quanto em quanto tempo repete');return null;}
-  if(rep&&fim==='data'){if(!body.dt_fim){toast('Informe até que dia repete');return null;}if(body.dt_fim<data){toast('A data final é anterior à data do lançamento');return null;}}
-  if(rep&&fim==='vezes'&&!body.n_vezes){toast('Informe quantas vezes repete');return null;}
+  if(rep&&!iof&&fim==='data'){if(!body.dt_fim){toast('Informe até que dia repete');return null;}if(body.dt_fim<data){toast('A data final é anterior à data do lançamento');return null;}}
+  if(rep&&!iof&&fim==='vezes'&&!body.n_vezes){toast('Informe quantas vezes repete');return null;}
   return body;}
+// o mesmo formulário, no formato da conta recorrente
+function agCorpoConta(b){var t=AG_TAGS.filter(function(x){return x.id==b.tag_id;})[0];
+  return {nome:b.assunto,regra:b.recorrencia==='IOF'?'iof':'serie',valor_padrao:b.valor,hora:b.hora,
+    fim_semana:document.getElementById('agFds').value,recorrencia:b.recorrencia==='IOF'?null:b.recorrencia,intervalo:b.intervalo,
+    dt_inicio:b.dt_base,fim:b.fim,dt_fim:b.dt_fim,n_vezes:b.n_vezes,
+    tag_nome:t?t.nome:'Pagamentos',tag_cor:t?t.cor:'#F5C518'};}
+function agEscolha(html){var sheet=document.querySelector('#agModal .sheet');var ov=document.createElement('div');ov.className='agescolha';ov.id='agEscolha';
+  ov.innerHTML='<div class="box">'+html+'<button class="op" data-volta style="background:transparent;text-align:center">Voltar e continuar editando</button></div>';
+  sheet.appendChild(ov);ov.querySelector('[data-volta]').onclick=function(){ov.remove();};return ov;}
 function agSalvar(){
-  var body=agCorpo();if(!body)return;var o=AGF&&AGF.o;
+  var body=agCorpo();if(!body)return;
+  if(AGF&&AGF.modo==='conta'){agSalvarConta(body);return;}
+  if(body.recorrencia==='IOF'){toast('IOF só pode ser escolhido na conta recorrente (UTILITÁRIOS)');return;}
+  var o=AGF&&AGF.o;
   if(!o){agEnviar(null,body);return;}
-  if(!o.recorrencia||o.recorrencia==='N'){agEnviar(o,body);return;}
+  var eff=AGF.eff;
+  if(eff==='N'||eff==='IOF'){agEnviar(o,body);return;}
   // lançamento que se repete: perguntar se vale só para este ou para este e os seguintes
-  var mudouRep=body.recorrencia!==o.recorrencia||body.intervalo!==(o.intervalo||1)||body.fim!==(o.n_vezes?'vezes':(o.dt_fim?'data':'nunca'))||
+  var mudouRep=body.recorrencia!==eff||body.intervalo!==(o.intervalo||1)||body.fim!==(o.n_vezes?'vezes':(o.dt_fim?'data':'nunca'))||
     (body.fim==='data'&&body.dt_fim!==o.dt_fim)||(body.fim==='vezes'&&body.n_vezes!==o.n_vezes);
-  var primeira=o.dt_nominal===o.dt_base;
-  var sheet=document.querySelector('#agModal .sheet');var ov=document.createElement('div');ov.className='agescolha';ov.id='agEscolha';
-  ov.innerHTML='<div class="box"><div class="q">Essa mudança vale para quais lançamentos?</div>'+
+  var primeira=o.recorrencia!=='N'&&o.dt_nominal===o.dt_base;
+  var ov=agEscolha('<div class="q">Essa mudança vale para quais lançamentos?</div>'+
     '<div class="aghint" style="margin:0">'+esc(o.assunto)+' · '+esc(agRecCurto(o))+'</div>'+
     '<button class="op" id="agEscEste"'+(mudouRep?' disabled':'')+'>Só este lançamento ('+agBr(o.dt)+')<small>'+(mudouRep?'Mudança na repetição só pode valer para este e os seguintes.':'Os demais continuam como estão.')+'</small></button>'+
-    '<button class="op" id="agEscSeg">Este e todos os seguintes'+'<small>'+(primeira?'Este é o primeiro: muda a série inteira.':'Os anteriores a '+agBr(o.dt)+' ficam como estão.')+'</small></button>'+
-    '<button class="op" id="agEscVolta" style="background:transparent;text-align:center">Voltar e continuar editando</button></div>';
-  sheet.appendChild(ov);
-  ov.querySelector('#agEscVolta').onclick=function(){ov.remove();};
+    '<button class="op" id="agEscSeg">Este e todos os seguintes<small>'+(primeira?'Este é o primeiro: muda a série inteira.':'Os anteriores a '+agBr(o.dt)+' ficam como estão.')+(o.conta_id?' A conta recorrente em UTILITÁRIOS também muda.':'')+'</small></button>');
   ov.querySelector('#agEscSeg').onclick=function(){ov.remove();body.escopo='seguintes';agEnviar(o,body);};
   if(!mudouRep)ov.querySelector('#agEscEste').onclick=function(){ov.remove();body.escopo='este';agEnviar(o,body);};
 }
@@ -7858,9 +7865,24 @@ function agEnviar(o,body){
     var voltar=AGF&&AGF.voltarDia?body.dt_base:null;AGF=null;
     var p=body.dt_base.split('-');calY=+p[0];calM=+p[1]-1;calLoad();closeModal();
     if(voltar)setTimeout(function(){openDay(voltar);},350);
+    if(o&&o.conta_id&&typeof acCarrega==='function'&&document.getElementById('acRows'))acCarrega();
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-
+function agSalvarConta(b){var cb=agCorpoConta(b);var conta=AGF.conta;
+  function enviar(aPartir){if(aPartir)cb.a_partir=aPartir;toast('Salvando…');
+    apiPatch(conta?'/api/agenda/contas/'+conta.id:'/api/agenda/contas',cb,conta?'PATCH':'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}
+      toast(conta?'Conta atualizada e agenda refeita':'Conta incluída e lançada na agenda');AGF=null;closeModal();
+      if(typeof acCarrega==='function')acCarrega();if(typeof calLoad==='function')calLoad();
+    }).catch(function(e){toast('Falha: '+e.message);});}
+  if(!conta){enviar(null);return;}
+  var hj=hojeYmd();
+  var ov=agEscolha('<div class="q">A partir de quando vale a mudança?</div>'+
+    '<div class="aghint" style="margin:0 0 4px">Os lançamentos desta conta na agenda, desta data em diante, são refeitos com as novas opções. Os anteriores ficam como estão.</div>'+
+    '<div class="agfield" style="margin-top:10px"><label>A partir de</label><input type="date" id="agAPartir" value="'+hj+'"></div>'+
+    '<button class="op" id="agEscAplicar" style="background:var(--accent);color:var(--ink);border-color:var(--accent);text-align:center">Aplicar desta data em diante</button>');
+  ov.querySelector('#agEscAplicar').onclick=function(){var d=document.getElementById('agAPartir').value;if(!d){toast('Informe a data');return;}ov.remove();enviar(d);};
+}
 function agTicar(idx){var o=(agByDay[agDay]||[])[idx];if(!o||o.tipo!=='P')return;var novo=!(o.concluido===true);
   o.concluido=novo;renderDayBody();
   apiPatch('/api/agenda/'+o.id+'/ticar',{dt:o.dt,concluido:novo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);o.concluido=!novo;renderDayBody();}else{calLoad();}}).catch(function(){o.concluido=!novo;renderDayBody();});}
