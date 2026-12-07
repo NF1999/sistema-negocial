@@ -2024,7 +2024,44 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     let dias = Number(t.qtd_dias) || 0;
     if (baseData) dias = diasEntre(baseData, vencEfetivo(novo, floatD));
     const liqAntigo = Number(t.valor_liquido) || 0;
-    const c = calcTitulo(baseValor, dias, juros, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    const calc = j => calcTitulo(baseValor, dias, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    const r2 = v => Math.round(v * 100) / 100;
+    const custo = j => r2(liqAntigo - calc(j).liquido); // juros que vão para a pendência
+    // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
+    let jurosValor = null;
+    const jvIn = req.body.juros_valor;
+    if (jvIn !== undefined && jvIn !== null && jvIn !== '') {
+      jurosValor = r2(Number(jvIn));
+      if (!isFinite(jurosValor) || jurosValor < 0) return res.status(400).json({ error: 'Valor dos juros inválido' });
+      if (custo(0) >= jurosValor) juros = 0;
+      else {
+        let lo = 0, hi = 10;
+        while (custo(hi) < jurosValor && hi < 10000) hi *= 2;
+        for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (custo(m) < jurosValor) lo = m; else hi = m; }
+        juros = Math.round(hi * 10000) / 10000;
+      }
+    }
+    // Tarifa do título: somada à pendência. Sugestão = tarifa do cedente para o tipo do documento
+    let tarifaSug = 0;
+    try {
+      const ced = (await query(`select coalesce(taxa_despesa,0) as d from pessoa where id=$1`, [t.cedente_id])).rows[0];
+      tarifaSug = Number(ced && ced.d) || 0;
+      const pt = (await query(`select taxa_despesa from pessoa_taxa_tipo where pessoa_id=$1 and tipo_doc_id=$2`, [t.cedente_id, t.tipo_doc_id])).rows[0];
+      if (pt && pt.taxa_despesa != null) tarifaSug = Number(pt.taxa_despesa) || 0;
+    } catch (e) { /* tabela por tipo pode não existir */ }
+    let tarifa = tarifaSug;
+    if (req.body.tarifa !== undefined && req.body.tarifa !== null && req.body.tarifa !== '') {
+      tarifa = r2(Number(req.body.tarifa));
+      if (!isFinite(tarifa) || tarifa < 0) return res.status(400).json({ error: 'Tarifa inválida' });
+    }
+    const c = calc(juros);
+    const diffCalc = Math.max(0, r2(liqAntigo - c.liquido));
+    const jurosPend = jurosValor != null ? jurosValor : diffCalc;
+    // só simulação: mostra na tela os juros em R$ antes de gravar
+    if (req.body.simular) {
+      return res.json({ ok: true, simulacao: true, taxa: juros, dias, base: baseValor, parcial, juros_valor: jurosPend,
+        tarifa_sugerida: tarifaSug, tarifa, total: r2(jurosPend + tarifa) });
+    }
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
@@ -2034,18 +2071,20 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // uma instrução de alteração de vencimento (06) a enviar na próxima remessa.
     await criarInstrucao(query, { titulo_id: id, ocorrencia: '06', nova_data: String(novo).slice(0, 10),
       origem: 'prorrogacao', obs: `Prorrogação para ${String(novo).slice(0, 10)}`, criado_por: req.user && req.user.nome });
-    // Pendência do cedente: custo extra da prorrogação (juros/despesas a mais que o cedente deve)
-    const diff = Math.round((liqAntigo - c.liquido) * 100) / 100;
+    // Pendência do cedente: juros da prorrogação (custo extra) + tarifa do título
+    const total = r2(jurosPend + tarifa);
     let pendencia = null;
-    if (diff > 0.005) {
-      const motivo = `Prorrogação do título ${t.numero || id} (venc. ${String(t.venc_atual).slice(0,10)} → ${String(novo).slice(0,10)}, ${dias} dias, taxa ${juros}%)`;
+    if (total > 0.005) {
+      const fm = v => Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      const taxaTxt = String(juros).replace('.', ',');
+      const motivo = `Prorrogação do título ${t.numero_doc || t.numero || id} (venc. ${String(t.venc_atual).slice(0,10).split('-').reverse().join('/')} → ${String(novo).slice(0,10).split('-').reverse().join('/')}, ${dias} dias, taxa ${taxaTxt}%): juros R$ ${fm(jurosPend)}` + (tarifa > 0 ? ` + tarifa R$ ${fm(tarifa)}` : '');
       const pr = (await query(
         `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento)
          values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,current_date) returning id`,
-        [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, diff, req.user.id])).rows[0];
-      pendencia = { id: pr.id, valor: diff };
+        [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, total, req.user.id])).rows[0];
+      pendencia = { id: pr.id, valor: total, juros: jurosPend, tarifa };
     }
-    res.json({ ok: true, taxa: juros, dias, liquido: c.liquido, pendencia });
+    res.json({ ok: true, taxa: juros, dias, liquido: c.liquido, juros_valor: jurosPend, tarifa, pendencia });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
