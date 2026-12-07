@@ -2192,7 +2192,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div style="font-size:13px;margin-bottom:10px" id="bxPendTxt"></div>
     <div class="field"><label>Motivo da pendência</label><input id="bxPendMotivo" type="text" style="text-transform:uppercase"></div>
     <div class="muted" style="font-size:12px;margin-bottom:12px">A pendência entra em Pendências do Cliente como Dívida do cedente, com vencimento na data da baixa.</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mini" onclick="bxPendEscolha(false)">Deixar baixa parcial</button><button class="mini on" onclick="bxPendEscolha(true)">Gerar pendência da diferença</button></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mini" id="bxPendJuros" style="display:none;color:#f0a868;border-color:#6a5a3a" onclick="bxPendBaixaJuros()" title="Abate só os juros: o título continua em aberto e o que faltar dos juros fica pendente">Baixa de juros</button><button class="mini" onclick="bxPendEscolha(false)">Deixar baixa parcial</button><button class="mini on" onclick="bxPendEscolha(true)">Gerar pendência da diferença</button></div>
   </div>
 </div></div>
 <div class="modal" id="bxHistModal"><div class="sheet" style="max-width:520px">
@@ -4345,8 +4345,13 @@ function baixaSalvar(){
     document.getElementById('bxPendMsg').textContent='faltam R$ '+fmtM(dif)+' para quitar';
     document.getElementById('bxPendTxt').innerHTML='Recebido <b>'+fmtM(body.valor_baixa)+'</b> de <b>'+fmtM(bxValorBase+bxJpend+(body.juros||0)+(body.multa||0)+(body.tarifa||0))+'</b>. Gerar uma pendência de <b>R$ '+fmtM(dif)+'</b> e quitar o título, ou deixar como baixa parcial?';
     document.getElementById('bxPendMotivo').value='DIFERENÇA NA LIQUIDAÇÃO DO TÍTULO '+(BX_DOC[bxTitId]||bxTitId);
+    // recebido que não passa dos juros: oferece a Baixa de juros (abate só os juros, o título fica em aberto)
+    var _jd=(body.juros||0)+bxJpend,_pj=(body.valor_baixa||0)-(body.multa||0)-(body.tarifa||0);
+    var _bj=document.getElementById('bxPendJuros');_bj.style.display=(_jd>0.005&&_pj>0.005&&_pj<=_jd+0.005)?'':'none';
+    if(_bj.style.display==='')document.getElementById('bxPendTxt').innerHTML+='<br><br>O valor recebido não cobre nem os juros. Use <b>Baixa de juros</b> para abater só os juros: o título continua em aberto e o que faltar dos juros fica pendente para a próxima baixa.';
     openModal('bxPendModal');return;}
   baixaEnviar(body);}
+function bxPendBaixaJuros(){var body=bxPendBody;if(!body)return;bxPendBody=null;delete body.gerar_pendencia;baixaJurosEnviar(body);}
 function bxPendEscolha(gerar){var body=bxPendBody;if(!body)return;bxPendBody=null;
   if(gerar){body.gerar_pendencia=true;body.motivo_pendencia=document.getElementById('bxPendMotivo').value.trim().toUpperCase();}
   closeModal();baixaEnviar(body);}

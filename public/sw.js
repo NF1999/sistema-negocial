@@ -5,7 +5,7 @@
 // service worker busca a versão nova no servidor (isso também acorda o servidor);
 // se a página mudou, avisa a tela, que se atualiza sozinha (ou oferece o botão).
 // As chamadas de API ficam sempre com a rede (precisam do banco).
-const C = 'neg-calc-v6';
+const C = 'neg-calc-v7';
 const SHELL = ['/', '/index.html', '/app.html', '/portal.html', '/voz.js', '/moeda.js', '/boleto.js',
   '/manifest.json', '/app-icon.svg', '/icon.svg', '/favicon.ico', '/icon-180.png'];
 // Só guarda respostas que vieram do nosso servidor (o Express marca com X-Negocial).

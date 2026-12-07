@@ -1,6 +1,7 @@
 'use strict';
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const operacoes = require('./routes/operacoes');
 const cadastro = require('./routes/cadastro');
@@ -51,6 +52,25 @@ app.use('/vendor/pdfjs', express.static(modDir('pdfjs-dist/build/pdf.min.js'), {
 // Marca as páginas do próprio sistema: o service worker só guarda no cache o que tem essa marca
 // (nunca uma página de "acordando" do provedor). O sw.js sempre é revalidado.
 app.use((req, res, next) => { res.set('X-Negocial', '1'); if (req.path === '/sw.js') res.set('Cache-Control', 'no-cache'); next(); });
+// sw.js com a versão do cache amarrada ao conteúdo das telas: a cada deploy que muda uma tela, o sw.js
+// muda junto, o navegador instala o service worker novo (já com as telas novas) e a página se recarrega
+// sozinha. Antes o sw.js não mudava e a tela guardada da versão anterior continuava aparecendo.
+const SW_SRC = (() => {
+  try {
+    const pub = path.join(__dirname, '..', 'public');
+    const h = require('crypto').createHash('sha1');
+    ['index.html', 'app.html', 'portal.html', 'moeda.js', 'boleto.js', 'voz.js'].forEach((f) => {
+      try { h.update(fs.readFileSync(path.join(pub, f))); } catch (e) { /* arquivo opcional */ }
+    });
+    const ver = h.digest('hex').slice(0, 10);
+    return fs.readFileSync(path.join(pub, 'sw.js'), 'utf8').replace(/const C = '[^']*';/, `const C = 'neg-${ver}';`);
+  } catch (e) { return null; }
+})();
+app.get('/sw.js', (req, res, next) => {
+  if (!SW_SRC) return next();
+  res.set('Content-Type', 'application/javascript; charset=utf-8');
+  res.send(SW_SRC);
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const port = process.env.PORT || 3000;
