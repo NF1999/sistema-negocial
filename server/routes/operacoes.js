@@ -92,7 +92,8 @@ router.get('/borderos', async (req, res) => {
               b.cedente_id, p.nome as cedente, b.valor_titulos, b.valor_liquido,
               b.situacao, b.dt_movimentacao, b.nota_fiscal,
               (select count(*) from titulo t where t.bordero_id = b.id) as qtd_titulos,
-              (select max(x.dt_envio) from bordero_envio_cedente x where x.bordero_id = b.id) as enviado_cedente
+              (select max(x.dt_envio) from bordero_envio_cedente x where x.bordero_id = b.id and x.ok) as enviado_cedente,
+              (select x.email_para from bordero_envio_cedente x where x.bordero_id = b.id and x.ok order by x.dt_envio desc limit 1) as enviado_para
          from bordero b
          join empresa e on e.id = b.empresa_id
          left join pessoa p on p.id = b.cedente_id
@@ -361,8 +362,8 @@ router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
       x = x.trim(); if (x && x.includes('@') && !para.some(y => y.toLowerCase() === x.toLowerCase())) para.push(x);
     }));
     const envios = (await query(
-      `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados
-         from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 6`, [id])).rows;
+      `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados, ok, erro, aceitos, recusados
+         from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 8`, [id])).rows;
     res.json({ cedente: b.cedente || '', para: para.join(', '), envios,
       contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })) });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -387,19 +388,34 @@ router.post('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
     const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">' +
       texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
     const assunto = String(req.body.assunto || 'Envio de borderô').slice(0, 300);
-    const r = await mail.enviar(req.body.acct, {
-      to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: assunto,
-      text: texto, html, attachments: anexos
-    });
-    if (r.aceitos && !r.aceitos.length) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
+    const quem = (req.user && req.user.nome) || null;
+    // toda tentativa fica registrada (também as que falham), para dar para conferir depois
+    const registra = (campos) => query(
+      `insert into bordero_envio_cedente (bordero_id, criado_por, email_de, email_para, email_cco, assunto, texto, anexos,
+                                          enviados, message_id, ok, erro, aceitos, recusados, resposta)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [id, quem, campos.de || null, to, bcc || null, assunto, texto.slice(0, 4000), anexos.map(a => a.filename),
+       campos.enviados || null, campos.message_id || null, !!campos.ok, campos.erro || null,
+       campos.aceitos || null, campos.recusados || null, campos.resposta || null]).catch(e => console.error('[envio-cedente] log:', e.message));
+    let r;
+    try {
+      r = await mail.enviar(req.body.acct, {
+        to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: assunto,
+        text: texto, html, attachments: anexos
+      });
+    } catch (e) {
+      const erro = String(e.message || e).slice(0, 300);
+      await registra({ ok: false, erro });
+      return res.status(502).json({ error: erro });
+    }
     const enviados = r.copiaEnviados ? r.pastaEnviados : ('não gravou: ' + (r.erroEnviados || 'pasta Enviados não encontrada'));
-    await query(
-      `insert into bordero_envio_cedente (bordero_id, criado_por, email_de, email_para, email_cco, assunto, texto, anexos, enviados, message_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [id, (req.user && req.user.nome) || null, r.conta, to, bcc || null, assunto, texto.slice(0, 4000),
-       anexos.map(a => a.filename), enviados, r.id || null]);
+    const ok = !(r.aceitos && !r.aceitos.length);
+    await registra({ ok, de: r.conta, enviados, message_id: r.id, aceitos: r.aceitos, recusados: r.recusados, resposta: r.resposta,
+      erro: ok ? null : 'O servidor de e-mail recusou: ' + (r.recusados || []).join(', ') });
+    if (!ok) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
     res.json({ ok: true, conta: r.conta, para: to, cco: bcc || '', anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados,
-      pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, quando: new Date().toISOString() });
+      pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, aceitos: r.aceitos || [], recusados: r.recusados || [],
+      quando: new Date().toISOString() });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
