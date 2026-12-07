@@ -46,6 +46,9 @@ app.use('/vendor/tessdata', express.static(path.join(modDir('@tesseract.js-data/
 app.use('/vendor/pdfjs', express.static(modDir('pdfjs-dist/build/pdf.min.js'), { maxAge: '30d' }));
 
 // Front-end (protótipo aprovado → evoluindo para o sistema real)
+// Marca as páginas do próprio sistema: o service worker só guarda no cache o que tem essa marca
+// (nunca uma página de "acordando" do provedor). O sw.js sempre é revalidado.
+app.use((req, res, next) => { res.set('X-Negocial', '1'); if (req.path === '/sw.js') res.set('Cache-Control', 'no-cache'); next(); });
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 const port = process.env.PORT || 3000;

@@ -302,6 +302,8 @@ if(tok()){document.getElementById('login').classList.add('hide');document.getEle
 // PWA
 if('serviceWorker' in navigator){window.addEventListener('load',function(){
   navigator.serviceWorker.register('/sw.js').then(function(r){try{r.update();}catch(e){}}).catch(function(){});
+  navigator.serviceWorker.addEventListener('message',function(ev){var m=ev.data||{};if(m.tipo!=='nova-versao')return;var lg=document.getElementById('login');var pw=document.getElementById('lpass');
+    if(lg&&!lg.classList.contains('hide')&&!(pw&&pw.value))location.reload();});
   var _swR=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swR)return;_swR=true;location.reload();});
 });}
 </script>

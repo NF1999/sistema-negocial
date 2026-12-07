@@ -128,6 +128,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 /* tela de login */
 #login{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:radial-gradient(900px 500px at 50% 18%, rgba(245,197,24,.10), transparent 60%),#0a0a0c}
 #login.hide{display:none}
+#login .srvst{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font-size:12px;color:var(--muted)}#login .srvst i{width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px rgba(240,169,59,.18);animation:srvp 1.2s ease-in-out infinite}#login .srvst.ok i{background:var(--good);box-shadow:0 0 0 3px rgba(56,211,154,.18);animation:none}@keyframes srvp{50%{opacity:.35}}#novaVersao{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:300;display:none;align-items:center;gap:12px;padding:10px 14px;border-radius:999px;background:#1b1b22;border:1px solid var(--accent);color:var(--fg);font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5)}#novaVersao button{background:var(--accent);color:var(--ink);border:0;border-radius:999px;padding:6px 14px;font-weight:600}
 #login .card{width:100%;max-width:360px;text-align:center;background:var(--glass);backdrop-filter:blur(16px) saturate(130%);-webkit-backdrop-filter:blur(16px) saturate(130%);border:1px solid var(--glass-brd);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);padding:34px 26px}
 #login .lg{width:84px;height:84px;border-radius:22px;background:#111;border:1px solid #333;display:grid;place-items:center;margin:0 auto 18px;box-shadow:0 0 0 2px #000 inset}
 #login .lg svg{width:54px;height:54px}
@@ -421,10 +422,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="field"><label>Senha (8 dígitos)</label><input id="lpass" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="••••••••"></div>
     <label class="remember"><input type="checkbox" id="lremember"> Lembrar usuário</label>
     <button class="enter" id="enterBtn">Entrar</button>
+    <div id="srvStatus" class="srvst"><i></i><span>Verificando o servidor…</span></div>
     <br><a href="#" class="forgot" onclick="toast('Recuperar senha (exemplo)');return false">Esqueci minha senha</a>
   </div>
 </div>
 
+<div id="novaVersao"><span>Há uma versão nova do sistema.</span><button onclick="location.reload()">Atualizar</button></div>
 <div class="topbar"><div class="wrap">
   <div class="brand">
     <span class="logo" title="Negocial Factoring">
@@ -2369,7 +2372,10 @@ function mostraUsuario(){if(!NEG_USER)return;var n=document.getElementById('uNam
 function fazLogin(){
   var login=document.getElementById('luser').value.trim();var senha=document.getElementById('lpass').value;
   if(!login||!senha){toast('Informe usuário e senha');return;}
-  var btn=document.getElementById('enterBtn');btn.disabled=true;btn.textContent='Entrando…';
+  var btn=document.getElementById('enterBtn');btn.disabled=true;btn.textContent=SRV_OK?'Entrando…':'Aguardando o servidor acordar…';
+  // servidor ainda acordando: espera ficar pronto e entra sozinho
+  if(!SRV_OK){var _w=Date.now();(function esp(){if(SRV_OK){btn.disabled=false;fazLogin();return;}
+    if(Date.now()-_w>120000){btn.disabled=false;btn.textContent='Entrar';toast('O servidor não respondeu. Tente de novo.');return;}setTimeout(esp,700);})();return;}
   fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:login,senha:senha})})
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
    .then(function(x){btn.disabled=false;btn.textContent='Entrar';
@@ -2385,6 +2391,19 @@ function fazLogin(){
      iniciaSessao();
    }).catch(function(e){btn.disabled=false;btn.textContent='Entrar';toast('Falha: '+e.message);});
 }
+// Status do servidor no login: a tela abre na hora (guardada neste computador) e o
+// servidor (que dorme quando ninguém usa) vai acordando em paralelo; dá para digitar a senha enquanto isso.
+var SRV_OK=false;
+(function srvCheca(){var t0=Date.now(),n=0;
+  function pinta(ok,txt){var el=document.getElementById('srvStatus');if(!el)return;el.classList.toggle('ok',ok);el.querySelector('span').textContent=txt;}
+  function vai(){n++;var ctl=('AbortController' in window)?new AbortController():null;var to=setTimeout(function(){if(ctl)ctl.abort();},8000);
+    fetch('/api/health',{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){return r.ok?r.json():null;}).then(function(d){clearTimeout(to);
+      if(d&&d.ok){SRV_OK=true;pinta(true,'Servidor pronto');return;}
+      throw new Error('x');
+    }).catch(function(){clearTimeout(to);var s=Math.round((Date.now()-t0)/1000);
+      pinta(false,'Servidor acordando… '+(s>3?s+'s · ':'')+'pode digitar a senha');setTimeout(vai,n<3?1500:3000);});}
+  setTimeout(function(){if(!SRV_OK)pinta(false,'Servidor acordando… pode digitar a senha');},1200);
+  vai();})();
 function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();setTimeout(agLembrete0512,1500);}
 function logout(){setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
@@ -7572,7 +7591,13 @@ if(getToken())setTimeout(agLembrete0512,1800);
 // limpa cache velho de deploys antigos e recarrega uma vez quando o novo assume
 // (resolve app instalado/atalho preso numa versão anterior, sem tela preta).
 if('serviceWorker' in navigator){try{
-  navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});
+  // registra (abre na hora com a tela guardada) e checa atualização a cada abertura
+  navigator.serviceWorker.register('/sw.js').then(function(r){try{r.update();}catch(e){}}).catch(function(){});
+  // o service worker avisa quando o servidor tem uma versão nova desta página
+  navigator.serviceWorker.addEventListener('message',function(ev){var m=ev.data||{};if(m.tipo!=='nova-versao')return;
+    var lg=document.getElementById('login');
+    if(!NEG_USER&&lg&&!lg.classList.contains('hide')&&!document.getElementById('lpass').value){location.reload();return;} // ainda no login: atualiza já
+    var b=document.getElementById('novaVersao');if(b)b.style.display='flex';});
   var _swReloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swReloaded)return;_swReloaded=true;location.reload();});
 }catch(e){}}
