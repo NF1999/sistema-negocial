@@ -4617,11 +4617,15 @@ function avRender(){
   var totSel=0,sacsComSel=0;
   sacs.forEach(function(sac){var n=avSelTit(sac).length;totSel+=n;if(n)sacsComSel++;});
   var resumo='<div class="avresumo"><b>'+totSel+'</b> título(s) marcado(s) · <b>'+sacsComSel+'</b> sacado(s) receberá(ão) aviso <span class="muted">(1 aviso por sacado, só com os títulos marcados)</span></div>';
+  var banner='';if(AVISO.ultimoEnvio){var u=AVISO.ultimoEnvio;banner='<div class="avresumo" style="border:1px solid #3c7a4e;background:rgba(60,160,90,.12);border-radius:9px;padding:10px 12px;margin-bottom:10px">✅ <b>E-mail enviado</b> para <b>'+esc(u.para)+'</b>'+(u.cco?' (Cco '+esc(u.cco)+')':'')+' pela conta '+esc(u.conta)+'. O servidor de e-mail aceitou a mensagem.'+
+    '<br><span style="font-size:12px">Anexos: '+((u.anexos||[]).map(esc).join(', ')||'nenhum')+'</span>'+
+    '<br><span style="font-size:12px">'+(u.copia_enviados?'Cópia guardada na pasta <b>'+esc(u.pasta_enviados)+'</b> da conta.':'<span style="color:#e8a0a0">Não consegui guardar a cópia em Enviados: '+esc(u.erro_enviados||'pasta não encontrada')+'</span>')+'</span></div>';}
   if(AVISO.cedente_bcc)resumo+='<div class="avresumo" style="font-size:12px">✉ Os e-mails vão com cópia oculta (Cco) para o cedente: <b>'+esc(AVISO.cedente_bcc)+'</b></div>';
   var head='<div class="avnote">Marque em cada título quais serão avisados. O sistema agrupa os marcados por sacado e gera um aviso para cada um. Em cada sacado dá para <b>gerar os boletos</b> dos títulos marcados e <b>anexar a NF</b> — o <b>E-mail</b> sai direto do sistema (conta da Negocial) com a carta em PDF, os boletos e a NF/pedido do borderô anexados (a NF lida no lançamento vem sozinha do Google Drive). O WhatsApp abre com a carta pronta. Cada envio registra o sacado como avisado.</div>'+
     '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
     '<textarea id="avModelo" rows="9" oninput="AVISO.modelo=this.value;avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
     (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>'+resumo;
+  head=banner+head;
   if(!sacs.length){el.innerHTML=head+'<div class="empty">Este borderô não tem títulos com sacado.</div>';return;}
   var corpo=sacs.map(function(sac,i){
     var av=sac.avisado;
@@ -4642,8 +4646,17 @@ function avRender(){
         (bols.length&&nfs.length?' · ':'')+
         (nfs.length?('<b style="color:var(--accent)">'+nfs.length+' NF</b> ('+nfs.map(function(f){return esc(f.name);}).join(', ')+')'):'')+'</div>';
     }
+    var hist=(sac.envios||[]).map(function(e){
+      var dt=new Date(e.dt_envio);var q=dt.toLocaleDateString('pt-BR')+' '+dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+      if(e.canal==='email'){
+        var ok=e.enviados&&!/^não gravou/.test(e.enviados);
+        return '<div>✉ <b>E-mail enviado</b> em '+q+(e.email_de?' · de '+esc(e.email_de):'')+(e.email_para?' para '+esc(e.email_para):'')+(e.email_cco?' (Cco '+esc(e.email_cco)+')':'')+
+          (e.anexos&&e.anexos.length?' · anexos: '+e.anexos.map(esc).join(', '):'')+
+          (e.enviados?(ok?' · cópia em <b>'+esc(e.enviados)+'</b>':' · <span style="color:#e8a0a0">cópia em Enviados '+esc(e.enviados)+'</span>'):'')+'</div>';}
+      return '<div>'+(e.canal==='whatsapp'?'📱 WhatsApp aberto':'✓ Marcado como avisado')+' em '+q+'</div>';}).join('');
+    if(hist)hist='<div class="avhist" style="font-size:12px;color:#9a9aa5;margin:4px 0 6px;line-height:1.5">'+hist+'</div>';
     return '<div class="avsac'+(semSel?' off':'')+'" data-i="'+i+'">'+
-      '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+'</div></div></div>'+
+      '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+'</div></div></div>'+hist+
       selCtl+
       '<ul class="avtl">'+tl+'</ul>'+
       prev+
@@ -4742,7 +4755,7 @@ function avComporRender(){
     '<div class="avfield"><label>Mensagem</label><textarea id="avcTexto" rows="10" oninput="avComporCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
     '<div class="avfield"><label>Anexos</label><div style="display:flex;flex-direction:column;gap:6px">'+linhas.join('')+'</div>'+
     '<div style="margin-top:8px"><label class="btnghost" style="cursor:pointer;display:inline-flex;width:auto">+ Anexar outro arquivo<input type="file" accept="application/pdf,image/*,.xml" multiple style="display:none" onchange="avAnexarNF('+i+',this.files);this.value=\'\'"></label></div></div>'+
-    '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
+    '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+(c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando os PDFs e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
     '<button class="btnghost" onclick="avComporVoltar()">Cancelar</button></div>';
 }
 function avComporVoltar(){AVISO.compor=null;avRender();}
@@ -4770,7 +4783,9 @@ async function avComporEnviar(){
     // os anexados agora já foram enviados e guardados
     AVISO.nf[i]=[];
     sac.avisado={ultimo:new Date().toISOString(),canais:'email'};
-    AVISO.compor=null;avRender();
+    (sac.envios=sac.envios||[]).unshift({canal:'email',dt_envio:res.quando||new Date().toISOString(),email_de:res.conta,email_para:res.para,email_cco:res.cco,anexos:res.anexos,
+      enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
+    AVISO.ultimoEnvio=res;AVISO.compor=null;avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;
     toast('E-mail enviado para '+body.to+' com '+(res.anexos||[]).length+' anexo(s)'+(res.copia_enviados?' · cópia em Enviados':''));
     // a lista de arquivos do sacado muda (os novos entram) — recarrega na próxima abertura
   }catch(e){c.enviando=false;avComporRender();toast('E-mail não enviado: '+e.message);}
