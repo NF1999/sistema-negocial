@@ -1,6 +1,6 @@
 'use strict';
 // Parser de PDF de duplicata (texto extraído pelo pdf-parse).
-// Testado com os formatos "duplicata clássica" (Maciez) e "orçamento" (Excelta/Universo).
+// Testado com os formatos "duplicata clássica" (Maciez), "orçamento" (Excelta/Universo) e "pedido" (Analise Clean).
 // Retorna { formato, cedente_doc, sacado_doc, sacado_nome, titulos:[{numero,valor,venc}] }.
 
 function onlyDigits(s) { return String(s || '').replace(/\D/g, ''); }
@@ -187,6 +187,11 @@ function parseDuplicataText(raw) {
     return parseOrcamento(t, out);
   }
 
+  // ---- Pedido com lista de itens (ex.: Analise Clean): "Número Emissão Validade Entrega Condição de
+  // pagamento", tabela "Item Código Descrição do produto ... Vl. total" e o total embaixo ----
+  const ped = parsePedidoItens(t);
+  if (ped) return ped;
+
   // ---- Fallback genérico ----
   out.sacado_doc = cnpjs[1] || null;
   out.cedente_doc = cnpjs[0] || null;
@@ -240,6 +245,75 @@ function parseOrcamento(t, out) {
     }
     if (total > 0) { out.titulos.push({ numero, valor: total, venc: '' }); out.sem_vencimento = true; }
   }
+  return out;
+}
+// Pedido de venda com tabela de itens e "Condição de pagamento" só com datas/prazos (sem valor por parcela).
+// Ex. (OCR): "3101 07/12/2026 07/12/2026 07/12/2026 07/01" = nº, emissão, validade, entrega, condição.
+// O valor do pedido (total dos itens) é dividido igualmente entre as parcelas da condição.
+function parsePedidoItens(t) {
+  const temItens = /Descri[çc][ãa]o do produto/i.test(t) && /V[lIi1]\.?\s*total/i.test(t);
+  const cab = t.match(/(?:^|\n)\s*(\d{3,})\s+(\d{2}\/\d{2}\/\d{4})((?:\s+\d{2}\/\d{2}\/\d{4}){0,3})[ \t]*([^\n]*)/);
+  // texto do PDF (rótulo e valor em linhas separadas): "Número\n3101" / "Emissão\n07/12/2026"
+  const lNum = t.match(/N[úu]mero\s*\n\s*(\d{3,})\s*\n/i), lEmi = t.match(/Emiss[ãa]o\s*\n?\s*(\d{2}\/\d{2}\/\d{4})/i);
+  if (!temItens || (!cab && !(lNum && lEmi))) return null;
+  const out = { formato: 'pedido', cedente_doc: null, sacado_doc: null, sacado_nome: '', titulos: [] };
+  const lines = t.split('\n');
+  const numero = cab ? cab[1] : lNum[1], emissao = dmy2iso(cab ? cab[2] : lEmi[1]);
+  const posCab = cab ? cab.index : lNum.index;
+  let cond = cab ? cab[4].trim() : '';
+  if (!cond) { const cm = t.match(/Condi[çc][ãa]o de pagamento\s*\n?\s*([^\n]*)/i); if (cm) cond = cm[1].trim(); }
+
+  // documentos (tolerante a OCR) com dígito verificador certo: o 1º é o emitente (cedente), o seguinte o cliente (sacado)
+  const docs = []; const re = new RegExp(DOC_OCR_LARGO_RE.source + '|' + DOC_OCR_RE.source, 'g'); let m;
+  while ((m = re.exec(t))) { const txt = m[1] || m[2]; const d = consertaDoc(txt); if (d && !docs.some(x => x.d === d)) docs.push({ d, pos: m.index, txt }); }
+  const ced = docs.find(x => x.pos < posCab) || docs[0];
+  const sac = docs.find(x => x !== ced && x.pos > posCab) || docs.find(x => x !== ced);
+  if (ced) out.cedente_doc = ced.d;
+  if (sac) {
+    out.sacado_doc = sac.d;
+    const line = lines.find(l => l.includes(sac.txt)) || '';
+    let nome = line.slice(0, line.indexOf(sac.txt)).replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/NOME|RAZ[ÃA]O|FANTASIA/i.test(nome)) nome = '';
+    const w = nome.split(' '); const k = w.indexOf(w[0], 1); if (w.length > 2 && k > 1) nome = w.slice(0, k).join(' '); // tira o nome fantasia repetido
+    if (nome.length > 2) out.sacado_nome = nome;
+    // contato do cliente (só o que dá para ler com segurança; completa o cadastro só em campos vazios)
+    const bloco = lines.slice(lines.indexOf(line), lines.findIndex(l => /Descri[çc][ãa]o do produto/i.test(l))).join('\n');
+    const dd = {};
+    const cep = bloco.match(/\b(\d{2})\.?(\d{3})-(\d{3})\b/); if (cep) dd.cep = cep[1] + cep[2] + cep[3];
+    const tel = bloco.match(/\(\d{2}\)\s?\d{4,5}-?\d{4}/); if (tel) dd.telefone = onlyDigits(tel[0]);
+    const em = bloco.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (em) dd.email = em[0].toLowerCase();
+    const uf = bloco.match(new RegExp('\\s(' + UFS + ')\\s*$', 'm')); if (uf) dd.uf = uf[1];
+    if (Object.keys(dd).length) out.sacado_dados = dd;
+  }
+  if (!out.sacado_nome) {
+    const nm = t.match(/Nome \/ Raz[ãa]o Social\s*\n?\s*(.+)/i);
+    if (nm && !/fantasia|cnpj|cpf/i.test(nm[1])) out.sacado_nome = nm[1].trim();
+  }
+
+  // total: valor sozinho na linha depois da tabela; se não achar, soma dos "Vl. total" dos itens
+  const iTab = lines.findIndex(l => /Descri[çc][ãa]o do produto/i.test(l));
+  let total = 0, soma = 0;
+  for (let i = iTab + 1; i < lines.length; i++) {
+    const so = lines[i].match(/^\s*(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/); if (so) { total = parseNum(so[1]); break; }
+    const it = lines[i].match(/^\s*\d{1,3}\s.*\s(\d{1,3}(?:\.\d{3})*,\d{2})\s*$/); if (it) soma += parseNum(it[1]);
+  }
+  if (!total) total = Math.round(soma * 100) / 100;
+  if (!(total > 0)) return null;
+
+  // condição de pagamento: datas "07/01" / "07/01 07/02" (dia/mês) ou prazos em dias "28/56/84", "30 60"
+  let vencs = [];
+  const valDM = (x) => { const p = x.split('/').map(Number); return p[0] >= 1 && p[0] <= 31 && p[1] >= 1 && p[1] <= 12; };
+  const dms = cond.match(/^\d{2}\/\d{2}(?:\/\d{4})?(?:\s+\d{2}\/\d{2}(?:\/\d{4})?)*/);
+  if (dms && dms[0].split(/\s+/).every(valDM)) vencs = dms[0].split(/\s+/).map(x => vencInfer(x, emissao));
+  else {
+    const dias = (cond.match(/^\d{1,3}(?:\s*[\/\s]\s*\d{1,3})*/) || [''])[0].split(/[\/\s]+/).filter(Boolean).map(Number);
+    if (dias.length && emissao && dias.every((x, i) => i === 0 || x > dias[i - 1])) {
+      vencs = dias.map(n => { const d = new Date(emissao + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); });
+    }
+  }
+  if (!vencs.length) { out.titulos.push({ numero, valor: total, venc: '' }); out.sem_vencimento = true; return out; }
+  const cent = Math.round(total * 100), n = vencs.length, base = Math.floor(cent / n);
+  vencs.forEach((v, i) => out.titulos.push({ numero, valor: (i === n - 1 ? cent - base * (n - 1) : base) / 100, venc: v }));
   return out;
 }
 // "02/01" sem ano: usa o ano da emissão e, se cair antes da emissão, o ano seguinte
