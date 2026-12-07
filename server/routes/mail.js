@@ -187,12 +187,26 @@ async function enviar(acctId, msg) {
     messageId: '<' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2) + '@' + dominio + '>',
     date: new Date()
   });
-  const tx = nodemailer.createTransport({
-    host: acct.smtp.host, port: acct.smtp.port, secure: acct.smtp.secure,
-    auth: { user: acct.user, pass: acct.pass }
-  });
-  let info;
-  try { info = await tx.sendMail(mail); } catch (err) { throw new Error(traduzErro(err)); }
+  // O Render (plano Free do web service) bloqueia a saída nas portas SMTP 25, 465 e 587.
+  // A Locaweb aceita também a porta 2525 (STARTTLS): se a porta configurada não conecta, tenta a 2525.
+  const tentativas = [{ port: acct.smtp.port, secure: acct.smtp.secure }];
+  if (acct.id === 'locaweb' && acct.smtp.port !== 2525) tentativas.push({ port: 2525, secure: false });
+  let info, ultimoErro;
+  for (const t of tentativas) {
+    const tx = nodemailer.createTransport({
+      host: acct.smtp.host, port: t.port, secure: t.secure, requireTLS: !t.secure,
+      auth: { user: acct.user, pass: acct.pass },
+      connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 90000
+    });
+    try { info = await tx.sendMail(mail); console.log('[mail] SMTP ok na porta', t.port); break; }
+    catch (err) {
+      ultimoErro = err;
+      const semConexao = /ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|timeout|Greeting never received/i.test(String(err.code || '') + ' ' + String(err.message || ''));
+      console.error('[mail] SMTP porta', t.port, 'falhou:', err.code || '', err.message);
+      if (!semConexao) break; // erro de senha, destinatário etc.: não adianta outra porta
+    }
+  }
+  if (!info) throw new Error(traduzErro(ultimoErro));
   // cópia em Enviados (falhar aqui não desfaz o envio)
   let copiaEnviados = false, pastaEnviados = '', erroEnviados = '';
   try {
