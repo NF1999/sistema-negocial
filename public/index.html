@@ -2004,11 +2004,17 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 </div></div>
 
 <!-- MODAL: prorrogar título -->
-<div class="modal" id="prorModal"><div class="sheet" style="max-width:420px">
+<div class="modal" id="prorModal"><div class="sheet" style="max-width:460px">
   <div class="mh"><div><div class="nm2">Prorrogar título</div><div class="rl" id="prorMsg">novo vencimento</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
-    <div class="field"><label>Novo vencimento</label><input id="prorVenc" type="date"></div>
-    <div class="field"><label>Taxa de juros da prorrogação (% a.m.)</label><input id="prorJuros" type="number" step="0.01" min="0" placeholder="taxa do borderô"><div class="rl" style="margin-top:4px">Vem com a taxa do borderô — mude só para esta prorrogação. Gera pendência do cedente com o custo extra.</div></div>
+    <div class="field"><label>Novo vencimento</label><input id="prorVenc" type="date" onchange="prorCalc('venc')"></div>
+    <div style="display:flex;gap:10px">
+      <div class="field" style="flex:1"><label>Taxa de juros (% a.m.)</label><input id="prorJuros" type="number" step="0.0001" min="0" placeholder="taxa do borderô" oninput="prorCalc('taxa')"></div>
+      <div class="field" style="flex:1"><label>Valor dos juros (R$)</label><input id="prorJurosVal" type="text" class="money" oninput="prorCalc('juros')"></div>
+    </div>
+    <div class="muted" id="prorJurosInfo" style="font-size:11px;margin:-4px 0 12px">Vem com a taxa do borderô. Mudar o valor dos juros ajusta a taxa ao lado.</div>
+    <div class="field"><label>Tarifa do título (R$)</label><input id="prorTarifa" type="text" class="money" oninput="prorCalc('tarifa')"><div class="muted" style="font-size:11px;margin-top:4px" id="prorTarifaInfo">Tarifa do cedente para este tipo de documento. Pode mudar ou zerar.</div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:10px 0 12px;margin-top:4px"><span>Vai para a pendência do cedente</span><b id="prorTotal" style="color:var(--y,#f5c518)">R$ 0,00</b></div>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="prorSalvar()">Prorrogar</button></div>
   </div>
 </div></div>
@@ -4078,16 +4084,46 @@ function prorScreenBuscar(){
     document.getElementById('prCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-var prorTitId=null,prorOnSalvo=null;
-function prorAbrir(id,emp,venc,juros){prorTitId=id;
+var prorTitId=null,prorOnSalvo=null,prorSeq=0,prorTimer=null,prorUlt=null,prorJvManual=false;
+function prorAbrir(id,emp,venc,juros){prorTitId=id;prorUlt=null;prorJvManual=false;
   prorOnSalvo=document.getElementById('pror').classList.contains('on')?prorScreenBuscar:consultaBuscar;
   document.getElementById('prorMsg').textContent='Empresa '+emp+' — a prorrogação vale só dentro dela';
   var pv=document.getElementById('prorVenc');pv.value=venc||'';pv.min=venc||'';
   var pj=document.getElementById('prorJuros');if(pj)pj.value=(juros!==undefined&&juros!==null&&juros!=='')?juros:'';
-  openModal('prorModal');}
+  document.getElementById('prorJurosVal').value='';document.getElementById('prorTarifa').value='';
+  document.getElementById('prorTotal').textContent='R$ 0,00';
+  document.getElementById('prorJurosInfo').textContent='Escolha o novo vencimento para ver os juros em R$. Mudar o valor dos juros ajusta a taxa ao lado.';
+  openModal('prorModal');prorCalc('abrir');}
+// Simula no servidor (mesmo cálculo da gravação). origem: 'taxa'/'venc' -> calcula juros R$; 'juros' -> recalcula a taxa
+function prorCalc(origem){
+  var jv=document.getElementById('prorJurosVal'),tj=document.getElementById('prorJuros'),tf=document.getElementById('prorTarifa');
+  if(origem==='tarifa'){prorTotalUpd();return;}
+  if(origem==='juros')prorJvManual=true;else if(origem!=='abrir')prorJvManual=false;
+  if(origem==='juros')prorTotalUpd();
+  var nv=document.getElementById('prorVenc').value;if(!nv)return;
+  var body={dt_vencimento:nv,simular:1};
+  if(origem==='juros'){if(jv.value==='')return;body.juros_valor=jv.value;}
+  else if(tj.value!=='')body.perc_desagio=tj.value;
+  if(origem!=='abrir'&&tf.value!=='')body.tarifa=tf.value;
+  clearTimeout(prorTimer);var seq=++prorSeq,tid=prorTitId;
+  prorTimer=setTimeout(function(){
+    apiPatch('/api/operacoes/titulos/'+tid+'/prorrogar',body,'POST').then(function(r){
+      if(seq!==prorSeq||tid!==prorTitId)return;
+      if(r.error){document.getElementById('prorJurosInfo').textContent=r.error;return;}
+      prorUlt=r;
+      if(origem==='abrir'){tf.value=r.tarifa_sugerida;prorTotalUpd();return;} // ao abrir só traz a tarifa; juros aparecem ao escolher o vencimento
+      if(origem==='juros')tj.value=r.taxa;else jv.value=r.juros_valor;
+      document.getElementById('prorJurosInfo').textContent=r.dias+' dias sobre R$ '+fmtM(r.base)+(r.parcial?' (saldo após baixa parcial)':'')+'. Mudar o valor dos juros ajusta a taxa ao lado.';
+      prorTotalUpd();
+    }).catch(function(){});
+  },origem==='abrir'?0:300);}
+function prorTotalUpd(){var j=+document.getElementById('prorJurosVal').value||0,t=+document.getElementById('prorTarifa').value||0;
+  document.getElementById('prorTotal').textContent='R$ '+fmtM(j+t);}
 function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){toast('Informe o novo vencimento');return;}
-  var pj=document.getElementById('prorJuros'),body={dt_vencimento:nv};
+  var pj=document.getElementById('prorJuros'),jv=document.getElementById('prorJurosVal'),tf=document.getElementById('prorTarifa'),body={dt_vencimento:nv};
   if(pj&&pj.value!=='')body.perc_desagio=pj.value;
+  if(prorJvManual&&jv.value!=='')body.juros_valor=jv.value;
+  body.tarifa=tf.value!==''?tf.value:0;
   apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();
     toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado e recalculado');
