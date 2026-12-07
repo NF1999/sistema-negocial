@@ -203,7 +203,9 @@ async function enviar(acctId, msg) {
     await withImap(acct, async (client) => {
       const boxes = await client.list();
       const nomeDe = b => String(b.name || String(b.path || '').split(b.delimiter || '/').pop() || '');
-      let sent = boxes.find(b => b.specialUse === '\\Sent') ||
+      // Locaweb: o Webmail mostra como "Enviados" a pasta INBOX/Sent (há também uma "Sent" vazia fora da INBOX)
+      let sent = boxes.find(b => /^INBOX[./]Sent$/i.test(b.path)) ||
+        boxes.find(b => b.specialUse === '\\Sent') ||
         boxes.find(b => /^(sent|enviad|itens enviados|sent items|sent messages|mensagens enviadas)/i.test(nomeDe(b)));
       if (!sent) {
         // sem pasta de enviados: cria "Sent" (o Thunderbird e o webmail mostram como Enviados)
