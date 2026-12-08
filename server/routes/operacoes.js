@@ -2222,6 +2222,9 @@ router.get('/titulos/consulta', async (req, res) => {
               (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
               (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac)) as avisado, -- 1 leitura só (antes: 1 por linha)
+              (select json_build_object('quando', ac.dt_envio, 'para', ac.email_para, 'canal', ac.canal)
+                 from aviso_cessao ac where ac.canal = 'email' and t.id = any(ac.titulo_ids)
+                order by ac.dt_envio desc limit 1) as aviso_email,
               b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               b.perc_desagio, c.taxa_juros as ced_taxa_juros,
               (select max(bt.dt_baixa)::text from baixa_titulo bt where bt.titulo_id = t.id and bt.estornado = false) as ult_baixa_dt,
