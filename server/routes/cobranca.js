@@ -321,9 +321,11 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               t.dt_digitacao::text as dt_emissao,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
-              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco,
+              ced.nome as cedente, ced.cpf_cnpj as cedente_doc
          from titulo t join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
+         left join pessoa ced on ced.id=b.cedente_id
         where t.tipo_doc_id=2 and t.situacao in ('N','P')
           and t.nosso_numero is not null and t.nosso_numero<>''
           and t.banco_id=$1 and coalesce(t.cobranca_remessa,false)=false and coalesce(t.situacao_cobranca_id,1)=1
@@ -343,10 +345,13 @@ router.post('/boletos/remessa/gerar', exigeLogin, async (req, res) => {
               t.id, t.numero_doc, t.nosso_numero, t.dt_vencimento::text as dt_vencimento,
               t.dt_digitacao::text as dt_emissao,
               coalesce(nullif(t.saldo_devedor,0),t.valor_titulo) as valor_boleto,
-              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco
+              s.nome as sacado, s.cpf_cnpj as sacado_doc, s.cep as sacado_cep, s.endereco as sacado_endereco,
+              ced.nome as cedente, ced.cpf_cnpj as cedente_doc
          from instrucao_bancaria i
          join titulo t on t.id=i.titulo_id
+         join bordero b on b.id=t.bordero_id
          left join pessoa s on s.id=t.sacado_id
+         left join pessoa ced on ced.id=b.cedente_id
         where i.status='P' and t.banco_id=$1${filtroInstr}
         order by i.id`, ip)).rows;
 

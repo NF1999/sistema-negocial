@@ -47,6 +47,7 @@ function detalhe(cfg, t, seq) {
   const dv = dvNossoNumero(cfg.carteira, nn);
   const doc = String(t.sacado_doc || '').replace(/\D/g, '');
   const pf = doc.length <= 11;               // CPF (01) ou CNPJ (02)
+  const cedDoc = String(t.cedente_doc || '').replace(/\D/g, ''); // sacador/avalista = cedente
   // mora por dia (R$) a partir do juros mensal configurado
   const moraDia = cfg.juros_mes ? (Number(t.valor_boleto) * Number(cfg.juros_mes) / 100 / 30) : 0;
   const multa = Number(cfg.multa_pct || 0) > 0;
@@ -96,8 +97,25 @@ function detalhe(cfg, t, seq) {
   r += alpha('', 12);                         // 315-326 1ª mensagem
   r += num(t.sacado_cep_pref, 5);             // 327-331 CEP
   r += num(t.sacado_cep_suf, 3);              // 332-334 sufixo do CEP
-  r += alpha('', 60);                         // 335-394 2ª mensagem / beneficiário final
+  // 335-394 sacador/avalista (o cedente): doc em 15 (335-349) + 2 brancos + nome em 43 (352-394)
+  r += cedDoc ? (num(cedDoc, 15) + '  ' + alpha(t.cedente, 43)) : alpha('', 60);
   r += num(seq, 6);                           // 395-400 sequencial do registro
+  return r;
+}
+
+// Registro de mensagem (tipo 2) — frase impressa no boleto (ex.: juros após o vencimento).
+// Layout da Cuper/Bradesco: '2' + mensagem(365) + carteira(3)+agência(5)+conta(7)+dvConta(1)
+// + nosso número(11)+dv(1) + sequencial(6).
+function mensagem(cfg, t, msg, seq) {
+  const nn = num(t.nosso_numero, 11);
+  const dv = dvNossoNumero(cfg.carteira, nn);
+  // mensagem impressa: maiúsculas, sem acento, mantém o "%" (diferente de alpha, que o remove)
+  let txt = String(msg || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toUpperCase().replace(/[^0-9A-Z %\-.,/]/g, ' ').slice(0, 365);
+  txt = txt + ' '.repeat(365 - txt.length);
+  let r = '2' + txt;
+  r += num(cfg.carteira, 3) + num(cfg.agencia, 5) + num(cfg.conta, 7) + num(cfg.conta_dv, 1) + nn + String(dv);
+  r += num(seq, 6);
   return r;
 }
 
@@ -113,7 +131,13 @@ function gerarRemessa(cfg, titulos, dataGeracao, seqRemessa) {
   const linhas = [];
   linhas.push(header(cfg, dataGeracao, seqRemessa));
   let seq = 2;
-  for (const t of titulos) { linhas.push(detalhe(cfg, t, seq)); seq++; }
+  const msg = cfg.mensagem1 || '';
+  for (const t of titulos) {
+    linhas.push(detalhe(cfg, t, seq)); seq++;
+    // só os boletos novos (entrada, ocorrência 01) levam a mensagem; instruções (baixa etc.) não
+    const ocor = /^\d{2}$/.test(t.ocorrencia || '') ? t.ocorrencia : '01';
+    if (ocor === '01' && msg) { linhas.push(mensagem(cfg, t, msg, seq)); seq++; }
+  }
   linhas.push(trailer(seq));
   // valida tamanho de cada registro
   for (const l of linhas) if (l.length !== 400) throw new Error('registro CNAB com ' + l.length + ' posições (esperado 400)');
