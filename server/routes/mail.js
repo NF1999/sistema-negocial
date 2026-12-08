@@ -248,7 +248,22 @@ async function enviar(acctId, msg) {
       auth: { user: acct.user, pass: acct.pass },
       connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 90000
     });
-    try { info = await tx.sendMail(mail); console.log('[mail] SMTP ok na porta', t.port); break; }
+    // a Locaweb às vezes devolve erro temporário (4xx, ex.: "451 4.3.0 queue file write error"): tenta de novo
+    let tentou = 0;
+    const manda = async () => {
+      for (;;) {
+        try { return await tx.sendMail(mail); }
+        catch (e) {
+          const cod = Number(e.responseCode) || 0;
+          if (cod >= 400 && cod < 500 && tentou < 3) {
+            tentou++; console.error('[mail] erro temporário', cod, e.message, '- nova tentativa', tentou);
+            await new Promise(r => setTimeout(r, 4000 * tentou)); continue;
+          }
+          throw e;
+        }
+      }
+    };
+    try { info = await manda(); console.log('[mail] SMTP ok na porta', t.port, tentou ? '(após ' + tentou + ' nova(s) tentativa(s))' : ''); break; }
     catch (err) {
       ultimoErro = err;
       const semConexao = /ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|timeout|Greeting never received/i.test(String(err.code || '') + ' ' + String(err.message || ''));
