@@ -4904,7 +4904,7 @@ function avCompor(i){
   var def=(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'';
   var arqSel={};(sac.arquivos||[]).forEach(function(a){arqSel[a.id]=!!a.disponivel;});
   AVISO.compor={i:i,acct:def,to:sac.email||'',bcc:AVISO.cedente_bcc||'',
-    assunto:'Aviso de cessão de títulos'+(AVISO.cedente?' — '+AVISO.cedente:''),
+    assunto:avAssunto(sel),
     texto:avMensagem(sac),carta:true,boletos:true,arq:arqSel,nfSel:{},enviando:false,carregandoBol:false};
   (AVISO.nf[i]||[]).forEach(function(f,k){AVISO.compor.nfSel[k]=true;});
   avComporRender();
@@ -4917,6 +4917,12 @@ function avCompor(i){
         AVISO.boletos[i]=bols;if(AVISO.compor&&AVISO.compor.i===i){AVISO.compor.carregandoBol=false;avComporRender();}});
     }
   }
+}
+// assunto com o(s) nº do(s) título(s): "Aviso de cessão — títulos 3540-A, 3540-B — CEDENTE" (até 6 números; depois "e mais N")
+function avAssunto(sel){
+  var nums=(sel||[]).map(function(t){return String(t.numero_doc||'').trim();}).filter(Boolean);
+  var lista=nums.slice(0,6).join(', ')+(nums.length>6?' e mais '+(nums.length-6):'');
+  return 'Aviso de cessão'+(nums.length?' — '+(nums.length===1?'título ':'títulos ')+lista:'')+(AVISO.cedente?' — '+AVISO.cedente:'');
 }
 function avComporCampo(k,v){if(AVISO.compor)AVISO.compor[k]=v;}
 function avComporRender(){
