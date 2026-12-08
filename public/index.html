@@ -214,6 +214,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 /* base padrão das barras de filtro (bordas grandes e arredondadas); telas específicas podem sobrepor */
 .opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .opbar input,.opbar select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+.fbreak{flex-basis:100%;height:0}
+#consulta .opbar #ctCiclo,#baixa .opbar #bxSit,#pror .opbar #prCiclo{width:150px}
+#consulta .opbar #ctSit,#baixa .opbar #bxCob,#pror .opbar #prCob{width:218px}
+#ctDe,#ctAte,#bxDe,#bxAte,#prDe,#prAte{width:134px;padding-left:9px!important;padding-right:6px!important}
+#ctVmin,#ctVmax,#bxVmin,#bxVmax,#prVmin,#prVmax{width:90px!important}
+.ced-wrap .sugX{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#9a9aa5;font-size:16px;line-height:1;padding:2px 4px;cursor:pointer;display:none}
+.ced-wrap .sugX:hover{color:var(--accent)}.ced-wrap.temx input{padding-right:28px!important}.ced-wrap.temx .sugX{display:block}
+.ced-wrap input.sugOk{border-color:var(--accent)!important}
+.ced-wrap .ced-list{min-width:340px}
+.ced-list .sugH{font-size:11px;color:var(--accent);padding:7px 11px;border-bottom:1px solid var(--line);letter-spacing:.5px}
 .ph{text-align:center;padding:50px 16px;color:var(--muted)}
 .ph .big{font-family:"Space Grotesk";font-size:20px;color:var(--fg);margin-bottom:6px}
 .panel > .big{margin-bottom:12px}
@@ -598,9 +608,14 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="big">Consulta de títulos</div>
         <div class="opbar">
 <input id="ctNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,consultaBuscar)" onkeydown="if(event.key==='Enter')consultaBuscar()">
-          <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
-          <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="ctCiclo" title="Situação do título">
+          <input id="ctCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')consultaBuscar()">
+          <input id="ctSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')consultaBuscar()">
+          <button class="mini" onclick="consultaBuscar()">Buscar</button>
+          <button class="mini" onclick="filtroLimpar('ct');consultaBuscar()">Limpar</button>
+          <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
+          <span class="muted" id="ctCount"></span>
+          <div class="fbreak"></div>
+          <select id="ctCiclo" title="Situação do título" onchange="consultaBuscar()">
             <option value="ativos">Ativos</option>
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
@@ -609,12 +624,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
             <option value="parcial">Baixados parcialmente</option>
             <option value="todos">Situação: todas</option>
           </select>
-          <select id="ctSit" title="Situação de cobrança"><option value="">Cobrança: todas</option></select>
+          <select id="ctSit" title="Situação de cobrança" onchange="consultaBuscar()"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="ctDe" title="vencimento de" onchange="dtBusca(this,consultaBuscar)"> a <input type="date" id="ctAte" title="vencimento até" onchange="dtBusca(this,consultaBuscar)"></span>
-          <button class="mini" onclick="consultaBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';document.getElementById('ctNum').value='';consultaBuscar()">Limpar</button>
-          <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
-          <span class="muted" id="ctCount"></span>
+          <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="ctVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')consultaBuscar()" onchange="consultaBuscar()"> a <input type="text" class="money" id="ctVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')consultaBuscar()" onchange="consultaBuscar()"></span>
+          
+          
         </div>
         <div id="ctNumFora" class="numFora" style="display:none"></div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
@@ -645,15 +659,17 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
 <input id="bxNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,baixaBuscar)" onkeydown="if(event.key==='Enter')baixaBuscar()">
-          <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
+          <input id="bxCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')baixaBuscar()">
+          <input id="bxSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')baixaBuscar()">
+          <button class="mini" onclick="baixaBuscar()">Buscar</button>
+          <button class="mini" onclick="filtroLimpar('bx');baixaBuscar()">Limpar</button>
+          <span class="muted" id="bxCount"></span>
+          <div class="fbreak"></div>
+          <select id="bxSit" title="situação do título" onchange="baixaBuscar()"><option value="aberto" selected>Ativos</option><option value="N">Situação: em carteira</option><option value="P">Situação: prorrogados</option><option value="B">Situação: baixados</option></select>
+          <select id="bxCob" title="situação de cobrança" onchange="baixaBuscar()"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="dtBusca(this,baixaBuscar)"> a <input type="date" id="bxAte" title="vencimento até" onchange="dtBusca(this,baixaBuscar)"></span>
           <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="bxVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"> a <input type="text" class="money" id="bxVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"></span>
-          <input id="bxQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:260px;flex:1" onkeydown="if(event.key==='Enter')baixaBuscar()">
-          <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="bxSit" title="situação do título"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
-          <button class="mini" onclick="baixaBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxVmin').value='';document.getElementById('bxVmax').value='';document.getElementById('bxQ').value='';document.getElementById('bxNum').value='';baixaBuscar()">Limpar</button>
-          <span class="muted" id="bxCount"></span>
+          
         </div>
         <div id="bxNumFora" class="numFora" style="display:none"></div>
         <div id="bxLoteBar" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px">
@@ -798,17 +814,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
 <input id="prNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,prorScreenBuscar)" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
-          <input id="prQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
-          <select id="prPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
-          <select id="prCiclo" title="Situação do título">
+          <input id="prCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
+          <input id="prSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
+          <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
+          <button class="mini" onclick="filtroLimpar('pr');prorScreenBuscar()">Limpar</button>
+          <span class="muted" id="prCount"></span>
+          <div class="fbreak"></div>
+          <select id="prCiclo" title="Situação do título" onchange="prorScreenBuscar()">
             <option value="ativos">Ativos</option>
             <option value="N">Situação: em carteira</option>
             <option value="P">Situação: prorrogados</option>
           </select>
+          <select id="prCob" title="situação de cobrança" onchange="prorScreenBuscar()"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="prDe" title="vencimento de" onchange="dtBusca(this,prorScreenBuscar)"> a <input type="date" id="prAte" title="vencimento até" onchange="dtBusca(this,prorScreenBuscar)"></span>
-          <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('prDe').value='';document.getElementById('prAte').value='';document.getElementById('prQ').value='';document.getElementById('prNum').value='';prorScreenBuscar()">Limpar</button>
-          <span class="muted" id="prCount"></span>
+          <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="prVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')prorScreenBuscar()" onchange="prorScreenBuscar()"> a <input type="text" class="money" id="prVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')prorScreenBuscar()" onchange="prorScreenBuscar()"></span>
+          
         </div>
         <div id="prNumFora" class="numFora" style="display:none"></div>
         <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
@@ -2853,14 +2873,14 @@ function openConsulta(){
 }
 // filtros da tela em querystring (a busca e a mudança em lote usam os mesmos)
 function ctFiltroQS(){
-  var q=document.getElementById('ctQ').value.trim(),por=document.getElementById('ctPor').value;
   var ciclo=document.getElementById('ctCiclo').value,cob=document.getElementById('ctSit').value;
   var extra=cicloParam(ciclo);
   if(cob&&cob.charAt(0)==='c')extra+='&sitcob='+cob.slice(1);
   var de=document.getElementById('ctDe').value,ate=document.getElementById('ctAte').value;
-  return 'por='+por+(q?'&q='+encodeURIComponent(q):'')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('ctQ');
+  return 'x=1'+filtroPessoaQS('ct')+extra+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+filtroValorQS('ct');
 }
 function consultaBuscar(){
+  pessoaSugX();
   var somar=document.getElementById('ctSomaChk').checked;
   var url=NUM_SO.ct?numSoUrl('ct',null,''):'/api/operacoes/titulos/consulta?'+ctFiltroQS()+numQS('ct')+(somar?'&soma=1':'');NUM_SO.ct=false;
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
@@ -3046,8 +3066,9 @@ function sitCadAtivo(id,v){apiPatch('/api/operacoes/situacoes-cobranca/'+id,{ati
 function openPror(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('pror').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
-  prorScreenBuscar();
+  if(SIT_COB){prFillCob();prorScreenBuscar();}else loadSitCob(function(){prFillCob();prorScreenBuscar();});
 }
+function prFillCob(){var sel=document.getElementById('prCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;cobPreCarteira(sel);}
 // ===== PENDÊNCIAS DO CLIENTE =====
 function openPendencias(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
@@ -4087,11 +4108,11 @@ function pendSalvar(){
   apiPatch('/api/operacoes/pendencias',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Pendência registrada');pendBuscar();});}
 function prorScreenBuscar(){
-  var q=document.getElementById('prQ').value.trim(),por=document.getElementById('prPor').value;
   var ciclo=document.getElementById('prCiclo').value,sit=(ciclo==='ativos')?'aberto':ciclo;
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('prDe').value,ate=document.getElementById('prAte').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('prQ')+numQS('pr');
+  var cob=(document.getElementById('prCob')||{}).value||'';pessoaSugX();
+  var url='/api/operacoes/titulos/consulta?situacao='+sit+'&empresa='+currentEmp+filtroPessoaQS('pr')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+filtroValorQS('pr')+numQS('pr');
   if(NUM_SO.pr)url=numSoUrl('pr',currentEmp,'aberto');NUM_SO.pr=false;
   buscaUltima('pr',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -4182,17 +4203,19 @@ function openBaixa(){
   if(vazio&&SIT_COB)baixaBuscar();
 }
 // O filtro da Baixa fica guardado até fechar o navegador (sobrevive a sair da tela e a recarregar a página)
-var BX_FILTRO_CAMPOS=['bxNum','bxCob','bxDe','bxAte','bxVmin','bxVmax','bxQ','bxPor','bxSit'];
-function bxFiltroGuarda(){try{var o={};BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e)o[id]=e.value;});sessionStorage.setItem('bxFiltro',JSON.stringify(o));}catch(e){}}
+var BX_FILTRO_CAMPOS=['bxNum','bxCob','bxDe','bxAte','bxVmin','bxVmax','bxCed','bxSac','bxSit'];
+function bxFiltroGuarda(){try{var o={};BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e)o[id]=e.value;});
+  o.bxCedPid=pessoaSugId('bxCed');o.bxSacPid=pessoaSugId('bxSac');sessionStorage.setItem('bxFiltro',JSON.stringify(o));}catch(e){}}
 function bxFiltroLido(){try{return JSON.parse(sessionStorage.getItem('bxFiltro')||'null');}catch(e){return null;}}
-function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e&&id!=='bxCob'&&o[id]!=null)e.value=o[id];});}
+function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e&&id!=='bxCob'&&o[id]!=null)e.value=o[id];});
+  [['bxCed','bxCedPid'],['bxSac','bxSacPid']].forEach(function(a){var e=document.getElementById(a[0]);if(e&&o[a[1]]){e.dataset.pid=o[a[1]];e.dataset.pnome=e.value;}});pessoaSugX();}
 function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;
   var o=bxFiltroLido();if(sel.dataset.pre!=='1'&&o&&o.bxCob!=null){sel.value=o.bxCob;sel.dataset.pre='1';}
   cobPreCarteira(sel);}
 // Sugestões ao digitar o cedente/sacado (Consulta de títulos, Baixa/liquidação, Prorrogação),
 // igual ao Novo borderô: a partir de 2 letras mostra a lista; ao escolher, filtra os títulos
 // exatamente por aquela pessoa (pid), sem depender de o nome bater por texto.
-function pessoaSug(inpId,porId,buscar){
+function pessoaSug(inpId,porId,buscar,cedInpId){
   var inp=document.getElementById(inpId);if(!inp||inp.dataset.sug)return;inp.dataset.sug='1';
   inp.setAttribute('autocomplete','off');
   var wrap=document.createElement('div');wrap.className='ced-wrap';
@@ -4202,21 +4225,47 @@ function pessoaSug(inpId,porId,buscar){
   var tm=null,seq=0;
   function fecha(){list.classList.remove('open');}
   function semPid(){inp.dataset.pid='';}
-  inp.addEventListener('input',function(){semPid();clearTimeout(tm);var q=inp.value.trim();
-    if(q.length<2){fecha();return;}
+  // filtro do Sacado dentro do Cedente: se o campo de cedente (cedInpId) tem uma pessoa escolhida,
+  // a lista mostra só os sacados que têm títulos com aquele cedente (pedido do Leo, 08/12/2026)
+  function cedEsc(){if(!cedInpId)return null;var ci=document.getElementById(cedInpId);
+    if(!ci||!ci.dataset.pid||ci.value.trim()!==(ci.dataset.pnome||'').trim())return null;return {id:ci.dataset.pid,nome:ci.dataset.pnome};}
+  function lista(q){clearTimeout(tm);var ced=cedEsc();
+    if(q.length<2&&!ced){fecha();return;}
     tm=setTimeout(function(){var my=++seq;var tipo=pessoaSugTipo(porId);
-      fetch('/api/cadastro/pessoas?'+(tipo?'tipo='+tipo+'&':'')+'ativos=0&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
+      fetch('/api/cadastro/pessoas?'+(tipo?'tipo='+tipo+'&':'')+'ativos=0&limit='+(ced?50:20)+(ced?'&do_cedente='+ced.id:'')+'&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
         if(my!==seq)return;var arr=d.pessoas||[];list.innerHTML='';
-        if(!arr.length){fecha();return;}
+        if(ced){var h=document.createElement('div');h.className='sugH';h.textContent=arr.length?'SACADOS DE '+ced.nome:'NENHUM SACADO DE '+ced.nome+(q?' COM "'+q.toUpperCase()+'"':'');list.appendChild(h);}
+        else if(!arr.length){fecha();return;}
         arr.forEach(function(c){var b=document.createElement('button');b.type='button';
           b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
-          b.onclick=function(){inp.value=c.nome;inp.dataset.pid=c.id;inp.dataset.pnome=c.nome;fecha();buscar();};
+          b.onclick=function(){inp.value=c.nome;inp.dataset.pid=c.id;inp.dataset.pnome=c.nome;fecha();pessoaSugX();buscar();};
           list.appendChild(b);});
-        list.classList.add('open');}).catch(function(){});},250);});
+        list.classList.add('open');}).catch(function(){});},q.length<2?0:250);}
+  inp.addEventListener('input',function(){semPid();pessoaSugX();lista(inp.value.trim());});
+  if(cedInpId)inp.addEventListener('focus',function(){if(!inp.value.trim())lista('');});
+  // × apaga só este campo e busca de novo
+  var x=document.createElement('button');x.type='button';x.className='sugX';x.title='Limpar este campo';x.textContent='×';
+  x.onclick=function(){inp.value='';semPid();fecha();pessoaSugX();buscar();};wrap.appendChild(x);
+  PESSOA_SUG_INP.push(inp);
   inp.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Escape')fecha();});
   var por=porId?document.getElementById(porId):null;if(por)por.addEventListener('change',function(){semPid();fecha();});
   document.addEventListener('click',function(e){if(!wrap.contains(e.target))fecha();});
 }
+var PESSOA_SUG_INP=[];
+// mostra o × e a borda amarela (pessoa escolhida da lista) nos campos de pessoa
+function pessoaSugX(){PESSOA_SUG_INP.forEach(function(i){var w=i.parentNode;if(!w)return;
+  w.classList.toggle('temx',!!i.value.trim());i.classList.toggle('sugOk',!!pessoaSugId(i.id));});}
+function pessoaSugId(inpId){var p=pessoaSugPid(inpId);return p?p.split('=')[1]:'';}
+// filtros separados de Cedente e Sacado (Consulta 'ct', Baixa 'bx', Prorrogação 'pr') em querystring
+function filtroPessoaQS(pre){var r='';
+  [['Ced','c'],['Sac','s']].forEach(function(a){var el=document.getElementById(pre+a[0]);if(!el)return;
+    var id=pessoaSugId(pre+a[0]),q=el.value.trim();
+    if(id)r+='&'+a[1]+'pid='+id;else if(q)r+='&'+a[1]+'q='+encodeURIComponent(q);});
+  return r;}
+function filtroValorQS(pre){var a=document.getElementById(pre+'Vmin'),b=document.getElementById(pre+'Vmax');
+  var vmin=a?a.value:'',vmax=b?b.value:'';return (vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'');}
+// botão Limpar das três telas: apaga nº, cedente, sacado, período e valor (situação e cobrança ficam)
+function filtroLimpar(pre){['Num','Ced','Sac','De','Ate','Vmin','Vmax'].forEach(function(k){var e=document.getElementById(pre+k);if(e){e.value='';if(e.dataset)e.dataset.pid='';}});pessoaSugX();}
 // pid da pessoa escolhida na lista (só vale se o texto do campo ainda é o nome escolhido)
 function pessoaSugPid(inpId){var i=document.getElementById(inpId);if(!i||!i.dataset.pid)return '';
   if(i.value.trim()!==(i.dataset.pnome||'').trim()){i.dataset.pid='';return '';}return '&pid='+i.dataset.pid;}
@@ -4225,9 +4274,12 @@ function pessoaSugTipo(porId){if(porId==='cedente'||porId==='sacado')return porI
   var el=document.getElementById(porId);var v=el?el.value:'';return (v==='cedente'||v==='sacado')?v:'';}
 // todas as buscas de cedente/sacado do sistema com a lista suspensa do Novo borderô (pedido do Leo, 07/12/2026)
 (function(){
-  pessoaSug('ctQ','ctPor',function(){consultaBuscar();});
-  pessoaSug('bxQ','bxPor',function(){baixaBuscar();});
-  pessoaSug('prQ','prPor',function(){prorScreenBuscar();});
+  pessoaSug('ctCed','cedente',function(){consultaBuscar();});
+  pessoaSug('ctSac','sacado',function(){consultaBuscar();},'ctCed');
+  pessoaSug('bxCed','cedente',function(){baixaBuscar();});
+  pessoaSug('bxSac','sacado',function(){baixaBuscar();},'bxCed');
+  pessoaSug('prCed','cedente',function(){prorScreenBuscar();});
+  pessoaSug('prSac','sacado',function(){prorScreenBuscar();},'prCed');
   pessoaSug('opQ','cedente',function(){loadBorderos(true);});
   pessoaSug('pnQ','cedente',function(){pendBuscar();});
   pessoaSug('dbQ','dbPor',function(){docBaixaBuscar();});
@@ -4275,16 +4327,15 @@ function numForaRender(k,fora,emp,sit,fn){
 }
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
-  var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
+  var sit=document.getElementById('bxSit').value;pessoaSugX();
   var lbl=document.getElementById('bxEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('bxDe').value,ate=document.getElementById('bxAte').value;
   var cob=(document.getElementById('bxCob')||{}).value||'';
   if(BX_LOTE_EMP!==currentEmp){BX_LOTE={};BX_LOTE_EMP=currentEmp;bxLoteUpd();} // lote nunca mistura Negocial e NF
   var _la=document.getElementById('bxLoteAll');if(_la)_la.checked=false;
   bxFiltroGuarda();
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
-  var vmin=document.getElementById('bxVmin').value,vmax=document.getElementById('bxVmax').value;
-  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'')+pessoaSugPid('bxQ')+numQS('bx');
+  var url='/api/operacoes/titulos/consulta?situacao='+sit+'&empresa='+currentEmp+filtroPessoaQS('bx')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
+  url+=filtroValorQS('bx')+numQS('bx');
   if(NUM_SO.bx)url=numSoUrl('bx',currentEmp,'');NUM_SO.bx=false;
   buscaUltima('bx',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}

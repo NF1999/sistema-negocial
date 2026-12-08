@@ -34,6 +34,12 @@ router.get('/pessoas', async (req, res) => {
       where.push(condBusca(q, p, { nomes: ['p.nome', 'p.nome_fantasia'], docs: ['p.cpf_cnpj'] }));
     }
     if (ativos) where.push(ATIVO_CTE);
+    // do_cedente=<id>: só sacados que têm títulos com esse cedente (filtro Sacado dentro do Cedente)
+    if (/^\d+$/.test(String(req.query.do_cedente || ''))) {
+      p.push(Number(req.query.do_cedente));
+      where.push(`p.id in (select t.sacado_id from titulo t join bordero b on b.id = t.bordero_id
+                            where b.cedente_id = $${p.length} and coalesce(b.simulacao,false) = false)`);
+    }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
     const rows = (await query(
       `${CTE}

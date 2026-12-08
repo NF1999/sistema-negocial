@@ -2175,6 +2175,15 @@ function filtroConsulta(qs) {
     const alvo = por === 'sacado' ? 's' : 'c';
     where.push(condBusca(q, p, { nomes: [`${alvo}.nome`, `${alvo}.nome_fantasia`], docs: [`${alvo}.cpf_cnpj`] }));
   }
+  // filtros SEPARADOS de cedente e de sacado (Baixa, Prorrogação, Consulta — pedido do Leo 08/12/2026):
+  // cpid/spid = pessoa escolhida na lista; cq/sq = texto digitado sem escolher da lista. Combinam entre si.
+  const cpid = /^\d+$/.test(String(req.query.cpid || '')) ? Number(req.query.cpid) : null;
+  const spid = /^\d+$/.test(String(req.query.spid || '')) ? Number(req.query.spid) : null;
+  const cq = String(req.query.cq || '').trim(), sq = String(req.query.sq || '').trim();
+  if (cpid) { p.push(cpid); where.push(`b.cedente_id = $${p.length}`); }
+  else if (cq) where.push(condBusca(cq, p, { nomes: ['c.nome', 'c.nome_fantasia'], docs: ['c.cpf_cnpj'] }));
+  if (spid) { p.push(spid); where.push(`t.sacado_id = $${p.length}`); }
+  else if (sq) where.push(condBusca(sq, p, { nomes: ['s.nome', 's.nome_fantasia'], docs: ['s.cpf_cnpj'] }));
   // situação do título (ciclo) e situação de cobrança podem combinar
   if (sit === 'aberto') where.push(`t.situacao in ('N','P')`);
   else if (sit) { p.push(sit); where.push(`t.situacao = $${p.length}`); }
@@ -2535,7 +2544,7 @@ router.post('/titulos/situacao-cobranca-lote', exigeLogin, async (req, res) => {
       const qs = {};
       Object.keys(req.body.filtro).forEach(k => { if (req.body.filtro[k] != null) qs[k] = String(req.body.filtro[k]); });
       // trava: nunca a carteira inteira — precisa de cedente/sacado, período, cobrança ou borderô
-      if (!['q', 'pid', 'de', 'ate', 'sitcob', 'bordero'].some(k => qs[k] && qs[k].trim()))
+      if (!['q', 'pid', 'cq', 'cpid', 'sq', 'spid', 'de', 'ate', 'sitcob', 'bordero'].some(k => qs[k] && qs[k].trim()))
         return res.status(400).json({ error: 'Filtre a consulta antes (cedente/sacado, período ou cobrança)' });
       ({ where, p } = filtroConsulta(qs));
     } else return res.status(400).json({ error: 'Informe os títulos' });
