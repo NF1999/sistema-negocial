@@ -1421,9 +1421,9 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
       <div id="blRemPanel" style="display:none">
         <div class="blbar"><div id="blRemResumo">—</div>
-          <button class="cvbtn2" id="blRemRetirarBtn" onclick="blRemRetirar()" style="border-color:#a44;color:#e8a0a0;display:none">Retirar do envio (0)</button>
+          <div id="blRemSelInfo" class="muted" style="margin-left:auto;font-size:12px">nenhum boleto marcado</div>
           <button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
-        <h3 style="font-size:14px;margin:0 0 8px">Novos títulos a registrar <span class="muted" style="font-size:12px;font-weight:400">— marque para retirar do envio; marcar o borderô marca todos os títulos dele</span></h3>
+        <h3 style="font-size:14px;margin:0 0 8px">Novos títulos a registrar <span class="muted" style="font-size:12px;font-weight:400">— marque os boletos que vão nesta remessa; marcar o borderô marca todos os títulos dele</span></h3>
         <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin-bottom:16px">
           <table><thead><tr><th style="width:28px"><input type="checkbox" id="blRemAll" onchange="blRemMarcarTodos(this.checked)"></th><th>Borderô</th><th>Nº doc</th><th>Sacado</th><th>Nosso número</th><th>Vencimento</th><th style="text-align:right">Valor</th></tr></thead><tbody id="blRemRows"><tr><td colspan="7" class="muted" style="padding:16px">Carregando…</td></tr></tbody></table>
         </div>
@@ -5276,7 +5276,7 @@ function blRemPrevia(){
   var tb=document.getElementById('blRemRows');tb.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px">Carregando…</td></tr>';
   fetch('/api/cobranca/boletos/remessa/previa').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='';return;}
-    BL.rem=d.titulos||[];BL.remSemCep=d.sem_cep||[];BL.retirados=d.retirados||[];BL.remSel={};
+    BL.rem=d.titulos||[];BL.remSemCep=d.sem_cep||[];BL.retirados=d.retirados||[];BL.remSel={};BL.proxSeq=d.proxima_sequencia;
     // instruções pendentes (baixa, prorrogação, abatimento, protesto...)
     BL.instr=d.instrucoes||[];BL.instrSel={};BL.instr.forEach(function(i){BL.instrSel[i.id]=true;});
     blInstrRender();
@@ -5320,7 +5320,12 @@ function blRemRender(){
   blRemSelResumo();
 }
 function blRemSelecionados(){return Object.keys(BL.remSel||{}).filter(function(k){return BL.remSel[k];}).map(Number);}
-function blRemSelResumo(){var n=blRemSelecionados().length;var b=document.getElementById('blRemRetirarBtn');if(b){b.style.display=n?'':'none';b.textContent='Retirar do envio ('+n+')';}}
+function blRemSelResumo(){
+  var sel=(BL.rem||[]).filter(function(t){return BL.remSel[t.id];});
+  var tot=sel.reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
+  var el=document.getElementById('blRemSelInfo');
+  if(el)el.innerHTML=sel.length?('<b style="color:var(--accent)">'+sel.length+'</b> marcado(s) · R$ '+blMoeda(tot)):'nenhum boleto marcado';
+}
 function blRemToggle(id,gi,v){BL.remSel[id]=v;blRemSyncGrupo(gi);blRemSelResumo();}
 function blRemMarcarGrupo(gi,v){document.querySelectorAll('#blRemRows .blremck[data-g="'+gi+'"]').forEach(function(c){c.checked=v;BL.remSel[+c.value]=v;});blRemSelResumo();}
 function blRemMarcarTodos(v){(BL.rem||[]).forEach(function(t){BL.remSel[t.id]=v;});blRemRender();var a=document.getElementById('blRemAll');if(a)a.checked=v;}
@@ -5377,18 +5382,21 @@ function blInstrRender(){
 function blInstrToggle(id){BL.instrSel[id]=!BL.instrSel[id];blInstrRender();}
 function blInstrMarcar(v){(BL.instr||[]).forEach(function(i){BL.instrSel[i.id]=v;});blInstrRender();}
 function blRemGerar(){
-  var nBol=(BL.rem||[]).length;
+  var ids=blRemSelecionados();
   var instrIds=(BL.instr||[]).filter(function(i){return BL.instrSel[i.id];}).map(function(i){return i.id;});
-  if(!nBol&&!instrIds.length){toast('Nada marcado para a remessa (sem boletos novos nem instruções)');return;}
-  var btn=event&&event.target;if(btn){btn.disabled=true;btn.textContent='Gerando…';}
-  apiPatch('/api/cobranca/boletos/remessa/gerar',{instrucao_ids:instrIds},'POST').then(function(r){
-    if(btn){btn.disabled=false;btn.textContent='Gerar remessa e baixar arquivo';}
-    if(r.error){toast('Erro: '+r.error);return;}
-    var blob=new Blob([r.conteudo],{type:'text/plain'});
-    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.arquivo_nome;document.body.appendChild(a);a.click();a.remove();
-    toast('Remessa '+r.sequencia+' gerada: '+r.qtd+' boleto(s)'+(r.instrucoes?' + '+r.instrucoes+' instrução(ões)':''));
-    blRemPrevia();blRemHist();
-  }).catch(function(e){if(btn){btn.disabled=false;btn.textContent='Gerar remessa e baixar arquivo';}toast('Falha: '+e.message);});
+  if(!ids.length&&!instrIds.length){toast('Marque os boletos que vão nesta remessa');return;}
+  var tot=(BL.rem||[]).filter(function(t){return BL.remSel[t.id];}).reduce(function(a,t){return a+(Number(t.valor_boleto)||0);},0);
+  var msg='Vai gerar a remessa'+(BL.proxSeq?(' nº '+BL.proxSeq):'')+' com '+ids.length+' boleto(s), total R$ '+blMoeda(tot)+
+    (instrIds.length?(' + '+instrIds.length+' instrução(ões) ao banco'):'')+'.\n\nSomente os boletos marcados vão ao banco. Confirmar?';
+  confirmaAcao({titulo:'Gerar remessa ao banco',rotulo:'Gerar e baixar',msg:msg,onOk:function(){
+    apiPatch('/api/cobranca/boletos/remessa/gerar',{titulo_ids:ids,instrucao_ids:instrIds},'POST').then(function(r){
+      if(r.error){toast('Erro: '+r.error);return;}
+      var blob=new Blob([r.conteudo],{type:'text/plain'});
+      var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=r.arquivo_nome;document.body.appendChild(a);a.click();a.remove();
+      toast('Remessa '+r.sequencia+' gerada: '+r.qtd+' boleto(s)'+(r.instrucoes?' + '+r.instrucoes+' instrução(ões)':''));
+      blRemPrevia();blRemHist();
+    }).catch(function(e){toast('Falha: '+e.message);});
+  }});
 }
 function blRemHist(){
   fetch('/api/cobranca/boletos/remessa/historico').then(function(r){return r.json();}).then(function(d){
