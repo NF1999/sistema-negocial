@@ -37,6 +37,24 @@ router.get('/me', a.exigeLogin, async (req, res) => {
   res.json({ usuario: u });
 });
 
+// GET /api/auth/assinatura -> assinatura de e-mail do usuário logado
+router.get('/assinatura', a.exigeLogin, async (req, res) => {
+  try {
+    const u = (await query('select assinatura_html from usuario where id=$1', [req.user.id])).rows[0];
+    res.json({ html: (u && u.assinatura_html) || '' });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+// PUT /api/auth/assinatura { html } -> grava (vazio = remove)
+router.put('/assinatura', a.exigeLogin, async (req, res) => {
+  try {
+    let html = String((req.body && req.body.html) || '').trim();
+    if (html.length > 3000000) return res.status(400).json({ error: 'Assinatura muito grande (máx. 3 MB)' });
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+    await query('update usuario set assinatura_html=$2 where id=$1', [req.user.id, html || null]);
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // POST /api/auth/trocar-senha  { senha_atual, nova }
 router.post('/trocar-senha', a.exigeLogin, async (req, res) => {
   try {

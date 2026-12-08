@@ -334,7 +334,8 @@ router.post('/borderos/:id/aviso-email', exigeLogin, async (req, res) => {
       texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
     const r = await mail.enviar(req.body.acct, {
       to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: String(req.body.assunto || 'Aviso de cessão de títulos').slice(0, 300),
-      text: texto, html, attachments: anexos
+      text: texto, html, attachments: anexos,
+      assinatura: req.body.assinatura === false ? null : await mail.assinaturaDe(req.user)
     });
     if (r.aceitos && !r.aceitos.length) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
     const enviados = r.copiaEnviados ? r.pastaEnviados : ('não gravou: ' + (r.erroEnviados || 'pasta Enviados não encontrada'));
@@ -364,7 +365,8 @@ router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
     const envios = (await query(
       `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados, ok, erro, aceitos, recusados
          from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 8`, [id])).rows;
-    res.json({ cedente: b.cedente || '', para: para.join(', '), envios,
+    const temSig = !!(await mail.assinaturaDe(req.user));
+    res.json({ cedente: b.cedente || '', para: para.join(', '), envios, tem_assinatura: temSig,
       contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })) });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -401,7 +403,8 @@ router.post('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
     try {
       r = await mail.enviar(req.body.acct, {
         to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: assunto,
-        text: texto, html, attachments: anexos
+        text: texto, html, attachments: anexos,
+        assinatura: req.body.assinatura === false ? null : await mail.assinaturaDe(req.user)
       });
     } catch (e) {
       const erro = String(e.message || e).slice(0, 300);
