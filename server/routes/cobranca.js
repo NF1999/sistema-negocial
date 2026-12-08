@@ -504,31 +504,6 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
   finally { client.release(); }
 });
 
-// ---- Sacados PJ ainda sem CEP (para correção manual no cadastro) ----
-function sqlPendentesCep(escopo) {
-  // sacados PJ (CNPJ 14 díg) sem CEP; escopo 'carteira' = só os com duplicata ativa (prioridade p/ boletos)
-  if (escopo === 'todos') {
-    const base = `from pessoa s where eh_sacado and (cep is null or cep='')
-                    and length(regexp_replace(coalesce(cpf_cnpj,''),'[^0-9]','','g'))=14`;
-    return { sql: `select id, nome, cpf_cnpj, cidade, uf ${base}`, cnt: `select count(*) as n ${base}` };
-  }
-  const base = `from pessoa s where (s.cep is null or s.cep='')
-                  and length(regexp_replace(coalesce(s.cpf_cnpj,''),'[^0-9]','','g'))=14
-                  and exists (select 1 from titulo t where t.sacado_id=s.id and t.tipo_doc_id=2
-                              and t.situacao in ('N','P') and coalesce(t.situacao_cobranca_id,1)=1)`;
-  return { sql: `select s.id, s.nome, s.cpf_cnpj, s.cidade, s.uf ${base}`, cnt: `select count(*) as n ${base}` };
-}
-
-// GET /boletos/cep-lote/pendentes?escopo=carteira|todos -> quantos faltam + lista (nome, CNPJ, cidade/UF)
-router.get('/boletos/cep-lote/pendentes', exigeLogin, async (req, res) => {
-  try {
-    const q = sqlPendentesCep(req.query.escopo === 'todos' ? 'todos' : 'carteira');
-    const n = Number((await query(q.cnt)).rows[0].n);
-    const itens = (await query(q.sql + ` order by nome limit 100`)).rows;
-    res.json({ restantes: n, itens });
-  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
-});
-
 // GET /boletos/retorno/historico
 router.get('/boletos/retorno/historico', exigeLogin, async (req, res) => {
   try {

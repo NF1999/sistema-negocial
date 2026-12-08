@@ -1420,10 +1420,6 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </div>
 
       <div id="blRemPanel" style="display:none">
-        <div class="blbar" id="blCepFaltaBar" style="display:none;border-left-color:#e8a047;flex-direction:column;align-items:stretch;gap:8px">
-          <div id="blCepFaltaTxt" style="color:#e8a047"></div>
-          <div id="blCepFaltaLista" style="font-size:12.5px"></div>
-        </div>
         <div class="blbar"><div id="blRemResumo">—</div>
           <button class="cvbtn2" id="blRemRetirarBtn" onclick="blRemRetirar()" style="border-color:#a44;color:#e8a0a0;display:none">Retirar do envio (0)</button>
           <button class="cvbtn2" onclick="blRemGerar()">Gerar remessa e baixar arquivo</button></div>
@@ -5281,7 +5277,6 @@ function blRemPrevia(){
   fetch('/api/cobranca/boletos/remessa/previa').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='';return;}
     BL.rem=d.titulos||[];BL.remSemCep=d.sem_cep||[];BL.retirados=d.retirados||[];BL.remSel={};
-    blCepPendentes();
     // instruções pendentes (baixa, prorrogação, abatimento, protesto...)
     BL.instr=d.instrucoes||[];BL.instrSel={};BL.instr.forEach(function(i){BL.instrSel[i.id]=true;});
     blInstrRender();
@@ -5361,19 +5356,6 @@ function blRemRetomar(id){
     if(r.error){toast('Erro: '+r.error);return;}
     toast('Boleto devolvido à remessa.');blRemPrevia();
   }).catch(function(e){toast('Falha: '+e.message);});
-}
-function blCepPendentes(){
-  // Sacados PJ ainda sem CEP, para o Leo corrigir à mão no cadastro do sacado.
-  fetch('/api/cobranca/boletos/cep-lote/pendentes?escopo=todos').then(function(r){return r.json();}).then(function(d){
-    var bar=document.getElementById('blCepFaltaBar');var n=d.restantes||0;var itens=d.itens||[];
-    if(!n){bar.style.display='none';return;}
-    bar.style.display='';
-    document.getElementById('blCepFaltaTxt').innerHTML='⚠ <b>'+n.toLocaleString('pt-BR')+'</b> sacado(s) sem CEP. Corrija o CEP no cadastro de cada um (COBRANÇA só gera boleto com CEP correto):';
-    document.getElementById('blCepFaltaLista').innerHTML=itens.map(function(s){
-      var loc=[s.cidade,s.uf].filter(Boolean).join('/');
-      return '<div style="padding:3px 0;border-top:1px solid rgba(255,255,255,.06)"><b>'+esc(s.nome||'—')+'</b> · '+esc(fmtDoc(s.cpf_cnpj))+(loc?' · '+esc(loc):'')+'</div>';
-    }).join('')+(n>itens.length?'<div class="muted" style="padding-top:4px">… e mais '+(n-itens.length)+'</div>':'');
-  }).catch(function(){});
 }
 function blInstrDet(i){
   if(i.ocorrencia==='06')return 'novo venc. '+blData(i.nova_data);
