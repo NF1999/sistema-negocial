@@ -22,4 +22,4 @@ update banco_config
 
 delete from cnab_remessa
  where sequencia = 9004305
-   and banco_config_id = (select id from banco_config where empresa_id = 1 and banco = '237');
+   and banco_config_id in (select id from banco_config where empresa_id = 1 and banco = '237');
