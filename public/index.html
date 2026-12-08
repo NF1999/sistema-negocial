@@ -586,6 +586,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #consulta td.ctv{cursor:pointer;border-radius:6px}
       #consulta td.ctv:hover{outline:1px dashed var(--accent)}
       #consulta td.ctv.sel{background:var(--accent);color:#000;font-weight:700}
+      #consulta td.cedCol,#pror td.cedCol{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .numFora{margin:0 0 10px;border:1px solid var(--accent);border-radius:14px;padding:10px 16px;font-size:13px}
       .numFora .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
       .numFora .emp.e1{color:var(--accent);border:1px solid var(--accent)}.numFora .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
@@ -618,7 +619,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div id="ctNumFora" class="numFora" style="display:none"></div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div id="ctSel" style="display:none;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px"></div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
       </div>
     </div>
 
@@ -810,7 +811,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <span class="muted" id="prCount"></span>
         </div>
         <div id="prNumFora" class="numFora" style="display:none"></div>
-        <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
       </div>
     </div>
 
@@ -2876,9 +2877,9 @@ function consultaBuscar(){
       var pode=t.situacao==='N'||t.situacao==='P';
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td style="white-space:nowrap">'+esc(t.numero_doc||'—')+(t.aviso_email?' '+ecIcone(t.aviso_email.quando,t.aviso_email.para).replace('Borderô enviado ao cedente','Aviso de cessão enviado ao sacado por e-mail'):(t.avisado?' <span title="Aviso de cessão registrado (WhatsApp ou marcado à mão)" style="opacity:.65;font-size:12px;cursor:help">📣</span>':''))+(t.nosso_numero?' <span title="Boleto emitido — nº '+esc(t.nosso_numero)+'" style="opacity:.55;font-size:11px;cursor:help">🧾</span>':'')+'</td>'+
-        '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num ctv'+(CT_SEL[t.id]?' sel':'')+'" title="Clique para somar" onclick="ctSelToggle(this,'+t.id+','+(+t.valor_titulo||0)+','+(+t.empresa_id||0)+',\''+esc(t.empresa||'').replace(/'/g,'')+'\')">'+fmtM(t.valor_titulo)+'</td>'+
-        '<td>'+fmtD(t.dt_vencimento)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+jpTag(t.juros_pendentes)+'</td>'+
+        '<td>'+fmtD(t.dt_vencimento)+'</td><td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+jpTag(t.juros_pendentes)+'</td>'+
         '<td style="white-space:nowrap">'+sitCobSelect(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
@@ -4104,9 +4105,10 @@ function prorScreenBuscar(){
       var atraso=venc&&venc<hj;bxInfoSet(t);
       var aberto=t.situacao==='N'||t.situacao==='P',saldoP=(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo),sacP=esc(String(t.sacado||'')).replace(/'/g,'');
       tr.innerHTML='<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
-        '<td>'+esc(t.cedente||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td class="'+(atraso?'atraso':'')+'">'+fmtD(t.dt_vencimento)+(atraso?' ⚠':'')+'</td>'+
+        '<td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td>'+
         '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+jpTag(t.juros_pendentes)+'</td>'+
         '<td style="white-space:nowrap"><button class="mini on" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\','+(t.perc_desagio!=null?t.perc_desagio:'null')+')">Prorrogar</button>'+
         (aberto?' <button class="mini" title="Recebe só os juros (ou parte deles): o título continua em aberto" onclick="baixaAbrir('+t.id+',\''+venc+'\','+saldoP+',\''+sacP+'\','+(t.parcial?1:0)+',\'juros\')">Baixa de juros</button>':'')+'</td>';
