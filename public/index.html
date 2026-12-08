@@ -586,10 +586,17 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #consulta td.ctv{cursor:pointer;border-radius:6px}
       #consulta td.ctv:hover{outline:1px dashed var(--accent)}
       #consulta td.ctv.sel{background:var(--accent);color:#000;font-weight:700}
+      .numFora{margin:0 0 10px;border:1px solid var(--accent);border-radius:14px;padding:10px 16px;font-size:13px}
+      .numFora .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
+      .numFora .emp.e1{color:var(--accent);border:1px solid var(--accent)}.numFora .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
+      .numFora .tag{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px}
+      .numFora .tag.N{color:var(--accent)}.numFora .tag.P{color:#8bd0e0}.numFora .tag.B{color:#9fe0a0;border-color:#2e5531}.numFora .tag.C{color:#e8a0a0;border-color:#a44}
+      .numFora .muted{color:#9a9aa5}
       </style>
       <div class="panel">
         <div class="big">Consulta de títulos</div>
         <div class="opbar">
+<input id="ctNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,consultaBuscar)" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <input id="ctQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <select id="ctPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="ctCiclo" title="Situação do título">
@@ -604,10 +611,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <select id="ctSit" title="Situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="ctDe" title="vencimento de" onchange="dtBusca(this,consultaBuscar)"> a <input type="date" id="ctAte" title="vencimento até" onchange="dtBusca(this,consultaBuscar)"></span>
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';consultaBuscar()">Limpar</button>
+          <button class="mini" onclick="document.getElementById('ctDe').value='';document.getElementById('ctAte').value='';document.getElementById('ctQ').value='';document.getElementById('ctNum').value='';consultaBuscar()">Limpar</button>
           <label class="ck" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft);cursor:pointer"><input type="checkbox" id="ctSomaChk" onchange="consultaBuscar()"> Valor dos títulos</label>
           <span class="muted" id="ctCount"></span>
         </div>
+        <div id="ctNumFora" class="numFora" style="display:none"></div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div id="ctSel" style="display:none;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
@@ -635,6 +643,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
+<input id="bxNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,baixaBuscar)" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <select id="bxCob" title="situação de cobrança"><option value="">Cobrança: todas</option></select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="bxDe" title="vencimento de" onchange="dtBusca(this,baixaBuscar)"> a <input type="date" id="bxAte" title="vencimento até" onchange="dtBusca(this,baixaBuscar)"></span>
           <span class="perlbl" title="Faixa de valor do título" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Valor: <input type="text" class="money" id="bxVmin" placeholder="mínimo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"> a <input type="text" class="money" id="bxVmax" placeholder="máximo" style="width:100px" onkeydown="if(event.key==='Enter')baixaBuscar()" onchange="baixaBuscar()"></span>
@@ -642,9 +651,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <select id="bxPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="bxSit" title="situação do título"><option value="aberto" selected>Ativos</option><option value="N">Em carteira</option><option value="P">Prorrogados</option><option value="B">Baixados</option></select>
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxVmin').value='';document.getElementById('bxVmax').value='';document.getElementById('bxQ').value='';baixaBuscar()">Limpar</button>
+          <button class="mini" onclick="document.getElementById('bxDe').value='';document.getElementById('bxAte').value='';document.getElementById('bxVmin').value='';document.getElementById('bxVmax').value='';document.getElementById('bxQ').value='';document.getElementById('bxNum').value='';baixaBuscar()">Limpar</button>
           <span class="muted" id="bxCount"></span>
         </div>
+        <div id="bxNumFora" class="numFora" style="display:none"></div>
         <div id="bxLoteBar" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px">
           <span id="bxLoteTxt"></span>
           <button class="mini" onclick="bxLoteLimpar()">Desmarcar</button>
@@ -786,6 +796,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
+<input id="prNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,prorScreenBuscar)" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <input id="prQ" placeholder="cedente ou sacado — nome ou CNPJ/CPF…" style="min-width:300px;flex:1" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <select id="prPor"><option value="cedente">por cedente</option><option value="sacado">por sacado</option></select>
           <select id="prCiclo" title="Situação do título">
@@ -795,9 +806,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           </select>
           <span class="perlbl" title="Período por vencimento" style="color:#9a9aa5;font-size:13px;display:inline-flex;align-items:center;gap:6px">Venc.: <input type="date" id="prDe" title="vencimento de" onchange="dtBusca(this,prorScreenBuscar)"> a <input type="date" id="prAte" title="vencimento até" onchange="dtBusca(this,prorScreenBuscar)"></span>
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
-          <button class="mini" onclick="document.getElementById('prDe').value='';document.getElementById('prAte').value='';document.getElementById('prQ').value='';prorScreenBuscar()">Limpar</button>
+          <button class="mini" onclick="document.getElementById('prDe').value='';document.getElementById('prAte').value='';document.getElementById('prQ').value='';document.getElementById('prNum').value='';prorScreenBuscar()">Limpar</button>
           <span class="muted" id="prCount"></span>
         </div>
+        <div id="prNumFora" class="numFora" style="display:none"></div>
         <div class="wrapsc"><table><thead><tr><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
       </div>
     </div>
@@ -2853,10 +2865,11 @@ function ctFiltroQS(){
 }
 function consultaBuscar(){
   var somar=document.getElementById('ctSomaChk').checked;
-  var url='/api/operacoes/titulos/consulta?'+ctFiltroQS()+(somar?'&soma=1':'');
+  var url=NUM_SO.ct?numSoUrl('ct',null,''):'/api/operacoes/titulos/consulta?'+ctFiltroQS()+numQS('ct')+(somar?'&soma=1':'');NUM_SO.ct=false;
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
   buscaUltima('ct',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
+    numForaRender('ct',d.fora,null,'',consultaBuscar);
     if(somar&&document.getElementById('ctSomaChk').checked)ctSomaRender(d.soma||[]);
     var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
@@ -4081,9 +4094,11 @@ function prorScreenBuscar(){
   var ciclo=document.getElementById('prCiclo').value,sit=(ciclo==='ativos')?'aberto':ciclo;
   var lbl=document.getElementById('prEmpLabel');if(lbl){lbl.textContent=empName(currentEmp);lbl.className='emp e'+currentEmp;}
   var de=document.getElementById('prDe').value,ate=document.getElementById('prAte').value;
-  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('prQ');
+  var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'')+pessoaSugPid('prQ')+numQS('pr');
+  if(NUM_SO.pr)url=numSoUrl('pr',currentEmp,'aberto');NUM_SO.pr=false;
   buscaUltima('pr',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
+    numForaRender('pr',d.fora,currentEmp,'aberto',prorScreenBuscar);
     var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var atraso=venc&&venc<hj;bxInfoSet(t);
@@ -4169,7 +4184,7 @@ function openBaixa(){
   if(vazio&&SIT_COB)baixaBuscar();
 }
 // O filtro da Baixa fica guardado até fechar o navegador (sobrevive a sair da tela e a recarregar a página)
-var BX_FILTRO_CAMPOS=['bxCob','bxDe','bxAte','bxVmin','bxVmax','bxQ','bxPor','bxSit'];
+var BX_FILTRO_CAMPOS=['bxNum','bxCob','bxDe','bxAte','bxVmin','bxVmax','bxQ','bxPor','bxSit'];
 function bxFiltroGuarda(){try{var o={};BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e)o[id]=e.value;});sessionStorage.setItem('bxFiltro',JSON.stringify(o));}catch(e){}}
 function bxFiltroLido(){try{return JSON.parse(sessionStorage.getItem('bxFiltro')||'null');}catch(e){return null;}}
 function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e&&id!=='bxCob'&&o[id]!=null)e.value=o[id];});}
@@ -4229,6 +4244,37 @@ function pessoaSugTipo(porId){if(porId==='cedente'||porId==='sacado')return porI
   pessoaSug('blQ','',function(){blBuscar();});
   pessoaSug('ctLoteQ','ctLotePor',function(){ctLotePrevia();});
 })();
+// ===== Busca pelo número do título (Consulta, Baixa/liquidação, Prorrogação — pedido do Leo 08/12/2026) =====
+// Combina com os outros filtros; se o número existir fora deles (outra empresa, baixado, outra cobrança,
+// outro cedente, fora do período), mostra o aviso e o botão para ver só pelo número.
+var NUM_SO={ct:false,bx:false,pr:false},_NUM_TMR={};
+function numVal(k){var e=document.getElementById(k+'Num');return e?e.value.trim():'';}
+function numQS(k){var v=numVal(k);return v?'&num='+encodeURIComponent(v):'';}
+function numDigita(inp,fn){var k=inp.id;clearTimeout(_NUM_TMR[k]);_NUM_TMR[k]=setTimeout(fn,450);}
+// só pelo número: ignora os outros filtros (mantém a empresa do topo na Baixa/Prorrogação e só títulos em aberto na Prorrogação)
+function numSoUrl(k,emp,sit){return '/api/operacoes/titulos/consulta?incluir_escondidos=1'+(emp?'&empresa='+emp:'')+(sit?'&situacao='+sit:'')+numQS(k);}
+function numSoMostrar(k,fn){NUM_SO[k]=true;fn();}
+function numForaRender(k,fora,emp,sit,fn){
+  var box=document.getElementById(k+'NumFora');if(!box)return;
+  var v=numVal(k);
+  if(!v||!fora||!fora.length){box.style.display='none';box.innerHTML='';return;}
+  var mostraveis=0;
+  var linhas=fora.slice(0,8).map(function(t){
+    var outraEmp=emp&&+t.empresa_id!==+emp;
+    var fechado=sit==='aberto'&&!(t.situacao==='N'||t.situacao==='P');
+    var motivo=outraEmp?'está na '+esc(t.empresa)+': troque a empresa no topo':(fechado?esc(t.situacao_label)+': não dá para prorrogar':'');
+    if(!outraEmp&&!fechado)mostraveis++;
+    return '<div style="padding:3px 0"><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span> Nº <b>'+esc(t.numero_doc||'—')+'</b>'+
+      ' · borderô '+esc(t.bordero_numero||'—')+' · '+esc(t.cedente||'—')+(t.sacado?' / '+esc(t.sacado):'')+
+      ' · R$ '+fmtM(t.valor_titulo)+' · venc. '+fmtD(t.dt_vencimento)+
+      ' · <span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.situacao_cobranca?' · Cobrança: '+esc(t.situacao_cobranca):'')+
+      (motivo?' <span class="muted">('+motivo+')</span>':'')+'</div>';}).join('');
+  var mais=fora.length>8?'<div class="muted">… e mais '+(fora.length-8)+(fora.length>=30?'+':'')+'. Digite o número mais completo.</div>':'';
+  box.innerHTML='<b style="color:var(--accent)">Nº "'+esc(v)+'": '+fora.length+(fora.length>=30?'+':'')+' título(s) fora dos filtros desta busca</b>'+
+    (mostraveis?' &nbsp; <button class="mini on" onclick="numSoMostrar(\''+k+'\','+fn.name+')">Mostrar só pelo número</button>':'')+
+    '<div style="margin-top:6px;font-size:12.5px">'+linhas+mais+'</div>';
+  box.style.display='';
+}
 function hojeISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function baixaBuscar(){
   var q=document.getElementById('bxQ').value.trim(),por=document.getElementById('bxPor').value,sit=document.getElementById('bxSit').value;
@@ -4240,9 +4286,11 @@ function baixaBuscar(){
   bxFiltroGuarda();
   var url='/api/operacoes/titulos/consulta?por='+por+'&situacao='+sit+'&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')+(cob?'&sitcob='+cob:'')+(de?'&de='+de:'')+(ate?'&ate='+ate:'');
   var vmin=document.getElementById('bxVmin').value,vmax=document.getElementById('bxVmax').value;
-  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'')+pessoaSugPid('bxQ');
+  url+=(vmin!==''?'&vmin='+vmin:'')+(vmax!==''?'&vmax='+vmax:'')+pessoaSugPid('bxQ')+numQS('bx');
+  if(NUM_SO.bx)url=numSoUrl('bx',currentEmp,'');NUM_SO.bx=false;
   buscaUltima('bx',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
+    numForaRender('bx',d.fora,currentEmp,'',baixaBuscar);
     var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var atraso=(t.situacao==='N'||t.situacao==='P')&&venc&&venc<hj;

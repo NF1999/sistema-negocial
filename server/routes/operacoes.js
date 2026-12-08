@@ -2152,6 +2152,11 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
 });
 
 // Filtros da Consulta de títulos (usados na busca e na mudança de cobrança em lote)
+// número do título normalizado: só letras e dígitos, maiúsculo
+const NUM_TIT_SQL = `regexp_replace(upper(coalesce(t.numero_doc,'')), '[^0-9A-Z]', '', 'g')`;
+function numTitNorm(v) {
+  return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 30);
+}
 function filtroConsulta(qs) {
   const req = { query: qs || {} };
   const q = String(req.query.q || '').trim();
@@ -2189,6 +2194,9 @@ function filtroConsulta(qs) {
   const vmax = req.query.vmax != null && req.query.vmax !== '' && isFinite(Number(req.query.vmax)) ? Number(req.query.vmax) : null;
   if (vmin != null) { p.push(vmin); where.push(`t.valor_titulo >= $${p.length}`); }
   if (vmax != null) { p.push(vmax); where.push(`t.valor_titulo <= $${p.length}`); }
+  // número do título (nº documento): parcial, sem ligar para traço/espaço/maiúscula ("3540a" acha "3540-A")
+  const num = numTitNorm(req.query.num);
+  if (num) { p.push('%' + num + '%'); where.push(`${NUM_TIT_SQL} like $${p.length}`); }
   // filtro por número de borderô
   if (req.query.bordero) {
     const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
@@ -2241,7 +2249,28 @@ ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc n
                 coalesce(sum(t.valor_titulo),0) as valor, coalesce(sum(coalesce(t.saldo_devedor, t.valor_titulo)),0) as saldo
          ${fromSql} group by b.empresa_id, e.nome_fantasia order by b.empresa_id`, p)).rows;
     }
-    res.json({ titulos: rows, soma });
+    // Busca pelo número: avisa dos títulos com esse número que os OUTROS filtros esconderam
+    // (outra empresa, baixado, outra cobrança, fora do período, outro cedente...)
+    let fora;
+    const num = numTitNorm(req.query.num);
+    if (num) {
+      const ids = rows.map(r => r.id);
+      fora = (await query(
+        `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, b.numero as bordero_numero,
+                b.empresa_id, e.nome_fantasia as empresa, sc.nome as situacao_cobranca, coalesce(sc.esconde,false) as esconde,
+                c.nome as cedente, s.nome as sacado
+           from titulo t
+           join bordero b on b.id = t.bordero_id
+           join empresa e on e.id = b.empresa_id
+           left join pessoa c on c.id = b.cedente_id
+           left join pessoa s on s.id = t.sacado_id
+           left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+          where ${NUM_TIT_SQL} like $1 and not (t.id = any($2::int[]))
+            and coalesce(b.simulacao,false) = false
+          order by (${NUM_TIT_SQL} = $3) desc, t.dt_vencimento desc nulls last, t.id desc
+          limit 30`, ['%' + num + '%', ids, num])).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+    }
+    res.json({ titulos: rows, soma, fora });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
