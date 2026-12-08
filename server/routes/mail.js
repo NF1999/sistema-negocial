@@ -6,6 +6,7 @@ const { ImapFlow } = require('imapflow');
 const nodemailer = require('nodemailer');
 const { simpleParser } = require('mailparser');
 const { exigeLogin } = require('../auth');
+const { query } = require('../db');
 const router = express.Router();
 
 function dom(email) { return String(email || '').split('@')[1] || ''; }
@@ -174,10 +175,17 @@ router.post('/teste', exigeLogin, async (req, res) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return res.status(400).json({ error: 'Informe um e-mail válido' });
   try {
     const r = await enviar(req.body.acct, { to, subject: 'Teste do sistema Negocial',
-      text: 'Teste de envio do sistema Negocial (sem anexo). Pode apagar.' });
+      text: 'Teste de envio do sistema Negocial (sem anexo). Pode apagar.', assinatura: await assinaturaDe(req.user) });
     res.json({ ok: true, conta: r.conta, aceitos: r.aceitos, resposta: r.resposta });
   } catch (err) { res.status(502).json({ error: String(err.message || err) }); }
 });
+
+// assinatura do usuário logado (ou null)
+async function assinaturaDe(user) {
+  if (!user || !user.id) return null;
+  try { const r = (await query('select assinatura_html from usuario where id=$1', [user.id])).rows[0]; return (r && r.assinatura_html) || null; }
+  catch (e) { return null; }
+}
 
 function traduzErro(err) {
   const m = String((err && err.message) || err || '');
@@ -189,7 +197,37 @@ function traduzErro(err) {
 
 // Envia por SMTP e guarda uma cópia na pasta Enviados da própria conta (IMAP), para aparecer
 // no Thunderbird como se tivesse saído de lá. msg: { to, cc, bcc, subject, text, html, attachments }
+// Assinatura (HTML do Thunderbird): tira <head>/<link>/<script>, e as imagens embutidas (data:) viram
+// anexos inline (cid), porque Gmail/Yahoo/Outlook bloqueiam imagem data: no corpo do e-mail.
+function preparaAssinatura(sigHtml) {
+  let h = String(sigHtml || '');
+  const m = h.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  if (m) h = m[1];
+  h = h.replace(/<head[\s\S]*?<\/head>/gi, '').replace(/<link[^>]*>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '')
+       .replace(/<\/?(html|body)[^>]*>/gi, '').trim();
+  const anexos = [];
+  h = h.replace(/src=(["'])data:(image\/[a-z0-9.+-]+);base64,([^"']+)\1/gi, (x, q, mime, b64) => {
+    const n = anexos.length + 1, cid = 'assinatura' + n + '@negocial';
+    const ext = (mime.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '');
+    anexos.push({ filename: 'assinatura' + n + '.' + ext, content: Buffer.from(b64.replace(/\s+/g, ''), 'base64'), contentType: mime, cid, contentDisposition: 'inline' });
+    return 'src=' + q + 'cid:' + cid + q;
+  });
+  return { html: h, anexos };
+}
+
 async function enviar(acctId, msg) {
+  if (msg && msg.assinatura) {
+    const sig = preparaAssinatura(msg.assinatura);
+    msg = Object.assign({}, msg);
+    delete msg.assinatura;
+    if (sig.html) {
+      const corpo = msg.html || ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">' +
+        String(msg.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>');
+      msg.html = corpo + '<br>' + sig.html;
+      msg.attachments = (msg.attachments || []).concat(sig.anexos);
+    }
+  }
+
   const acct = acctById(acctId) || accounts()[0];
   if (!acct) throw new Error('Nenhuma conta de e-mail configurada no servidor (MAIL_LOCAWEB_* ou MAIL_YAHOO_* no Render).');
   const MailComposer = require('nodemailer/lib/mail-composer');
@@ -251,3 +289,5 @@ async function enviar(acctId, msg) {
 module.exports = router;
 module.exports.accounts = accounts;
 module.exports.enviar = enviar;
+module.exports.assinaturaDe = assinaturaDe;
+module.exports.preparaAssinatura = preparaAssinatura;

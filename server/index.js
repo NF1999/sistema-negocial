@@ -21,6 +21,7 @@ const app = express();
 // o aviso de cessão por e-mail leva a carta e os boletos (HTML) no corpo: limite maior só nessa rota
 app.use('/api/operacoes/borderos/:id/aviso-email', express.json({ limit: '15mb' }));
 app.use('/api/operacoes/borderos/:id/envio-cedente', express.json({ limit: '15mb' }));
+app.use('/api/auth/assinatura', express.json({ limit: '4mb' }));
 app.use(express.json());
 // CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
 app.use('/api', docsNaResposta);

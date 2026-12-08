@@ -1866,6 +1866,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="avBody"></div>
 </div></div>
 
+<!-- MODAL: assinatura de e-mail do usuário -->
+<div class="modal" id="sigModal"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2">Minha assinatura de e-mail</div><div class="rl">vai no fim dos e-mails que o sistema envia em seu nome</div></div><button class="x" onclick="sigFechar()">×</button></div>
+  <div class="mbody" id="sigBody"></div>
+</div></div>
+
 <!-- MODAL: enviar borderô ao cedente por e-mail -->
 <div class="modal" id="envCedModal"><div class="sheet" style="max-width:720px">
   <div class="mh"><div><div class="nm2" id="ecTitle">Enviar borderô ao cedente</div><div class="rl">e-mail com o borderô em PDF anexado</div></div><button class="x" data-close>×</button></div>
@@ -4643,7 +4649,7 @@ var EC=null;
 function ecIcone(quando,para){if(!quando)return '';
   return '<span class="ecico" title="Borderô enviado ao cedente'+(para?' ('+esc(para)+')':'')+' em '+esc(ecDH(quando))+'"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>';}
 function ecDH(s){if(!s)return '';var d=new Date(s);return isNaN(d)?'':d.toLocaleDateString('pt-BR')+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
-function ecTexto(d){
+function ecTexto(d,semNome){
   var b=d.bordero,sim=!!b.simulacao,isNF=!b.oficial;
   var data=fmtD(b.dt_movimentacao);var q=(d.titulos||[]).length;
   var emp=isNF?'NF':'Negocial Factoring';
@@ -4653,7 +4659,7 @@ function ecTexto(d){
     ', com '+q+' título(s) no valor total de R$ '+fmtM(b.valor_titulos)+'.\n'+
     'Líquido a pagar: R$ '+fmtM(borderoAPagar(d))+'.\n\n'+
     'Qualquer dúvida, estamos à disposição.\n\n'+
-    'Atenciosamente,\n'+(quem?quem+'\n':'')+emp;
+    'Atenciosamente,'+(semNome?'':'\n'+(quem?quem+'\n':'')+emp);
 }
 function ecAbrir(id){
   EC={id:id,carregando:true};document.getElementById('ecTitle').textContent='Enviar borderô ao cedente';
@@ -4667,7 +4673,7 @@ function ecAbrir(id){
     EC={id:id,d:d,contas:contas,envios:e.envios||[],enviando:false,
       acct:(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'',
       to:e.para||'',bcc:'',assunto:'Envio de '+(sim?'simulação de borderô nº '+b.id:'borderô nº '+b.numero)+' — '+(b.oficial?'Negocial Factoring':'NF'),
-      texto:ecTexto(d),arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||''};
+      texto:ecTexto(d,!!e.tem_assinatura),temSig:!!e.tem_assinatura,sig:!!e.tem_assinatura,arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||''};
     document.getElementById('ecTitle').textContent='Enviar o '+nome+' ao cedente';
     ecRender();
   }).catch(function(err){toast('Falha: '+err.message);});
@@ -4694,6 +4700,9 @@ function ecRender(){
     '<div class="avfield"><label>Cco (cópia oculta)</label><input value="'+esc(c.bcc)+'" oninput="ecCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
     '<div class="avfield"><label>Assunto</label><input value="'+esc(c.assunto)+'" oninput="ecCampo(\'assunto\',this.value)"></div>'+
     '<div class="avfield"><label>Mensagem</label><textarea rows="11" oninput="ecCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
+    '<div class="avfield"><label>Assinatura</label><div style="display:flex;align-items:center;gap:12px;font-size:13px;flex-wrap:wrap">'+
+      (c.temSig?'<label class="avck"><input type="checkbox" '+(c.sig?'checked ':'')+'onchange="ecCampo(\'sig\',this.checked)"> <span>Incluir minha assinatura no fim do e-mail</span></label>':'<span class="muted">Você ainda não cadastrou sua assinatura.</span>')+
+      '<button class="avlink" onclick="sigAbrir()">'+(c.temSig?'ver / trocar':'cadastrar minha assinatura')+'</button></div></div>'+
     '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="borderoPDF('+c.id+')">ver o PDF</button></div></div>'+
     '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="ecEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
     (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
@@ -4706,7 +4715,7 @@ async function ecEnviar(){
   try{
     var html=borderoPdfHtml(c.d);
     var res=await fetch('/api/operacoes/borderos/'+c.id+'/envio-cedente',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:html})}).then(function(x){return x.json();});
+      body:JSON.stringify({acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:html,assinatura:!!c.sig})}).then(function(x){return x.json();});
     if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
     c.enviando=false;c.ultimo=res;c.falha=null;
     c.envios.unshift({ok:true,dt_envio:res.quando,email_para:res.para,email_cco:res.cco,aceitos:res.aceitos,recusados:res.recusados,criado_por:(NEG_USER&&NEG_USER.nome)||'',enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
@@ -4727,6 +4736,32 @@ async function ecTeste(){
   catch(e){c.teste='✗ O teste também falhou: '+e.message;}
   ecRender();ecMostraResultado();
 }
+// ===== Assinatura de e-mail (por usuário) =====
+var SIG={html:'',novo:null,salvando:false};
+function sigAbrir(){var ab=document.querySelector('.modal.open');SIG={html:'',novo:null,salvando:false,volta:ab?ab.id:null};document.getElementById('sigBody').innerHTML='<div class="muted" style="padding:16px 0">Carregando…</div>';openModal('sigModal');
+  fetch('/api/auth/assinatura').then(function(r){return r.json();}).then(function(d){SIG.html=d.html||'';sigRender();}).catch(function(e){toast('Falha: '+e.message);});}
+function sigRender(){
+  var el=document.getElementById('sigBody');var h=SIG.novo!=null?SIG.novo:SIG.html;
+  el.innerHTML='<div class="avnote">Escolha o arquivo da assinatura do Thunderbird (.html). No PC do escritório ele está em <b>Documentos › assinatura-thunderbird › assinatura.html</b>. As imagens vão junto no e-mail.</div>'+
+    '<div class="avfield"><label class="btnghost" style="cursor:pointer;display:inline-flex;width:auto">📂 Escolher arquivo da assinatura (.html)<input type="file" accept=".html,.htm,text/html" style="display:none" onchange="sigArquivo(this.files[0]);this.value=\'\'"></label></div>'+
+    '<div class="avfield"><label>'+(SIG.novo!=null?'Nova assinatura (ainda não salva)':'Assinatura atual')+'</label>'+
+      (h?'<iframe id="sigPrev" style="width:100%;height:240px;border:1px solid var(--line);border-radius:9px;background:#fff"></iframe>':'<div class="muted" style="font-size:13px">Nenhuma assinatura cadastrada.</div>')+'</div>'+
+    '<div class="avacts" style="display:flex;gap:10px;flex-wrap:wrap">'+(SIG.novo!=null?'<button class="btnmini-ok" onclick="sigSalvar(SIG.novo)" '+(SIG.salvando?'disabled':'')+'>'+(SIG.salvando?'Salvando…':'✓ Salvar assinatura')+'</button>':'')+
+      (SIG.html&&SIG.novo==null?'<button class="btnghost" onclick="sigSalvar(\'\')">Remover assinatura</button>':'')+
+      '<button class="btnghost" onclick="sigFechar()">Fechar</button></div>';
+  var f=document.getElementById('sigPrev');if(f)f.srcdoc=h;
+}
+function sigFechar(){closeModalId('sigModal');if(SIG.volta&&SIG.volta!=='sigModal')openModal(SIG.volta);}
+function sigArquivo(f){if(!f)return;if(f.size>3000000){toast('Arquivo grande demais (máx. 3 MB)');return;}
+  var r=new FileReader();r.onload=function(){SIG.novo=String(r.result||'');sigRender();};r.readAsText(f,'utf-8');}
+function sigSalvar(html){SIG.salvando=true;sigRender();
+  fetch('/api/auth/assinatura',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:html})}).then(function(r){return r.json();}).then(function(d){
+    SIG.salvando=false;if(!d.ok){toast('Erro: '+(d.error||''));sigRender();return;}
+    SIG.html=html;SIG.novo=null;sigRender();toast(html?'Assinatura salva':'Assinatura removida');
+    if(EC&&EC.d){var tinha=EC.temSig;EC.temSig=!!html;EC.sig=!!html;
+      if(tinha!==EC.temSig&&EC.texto===ecTexto(EC.d,tinha))EC.texto=ecTexto(EC.d,EC.temSig);ecRender();}
+  }).catch(function(e){SIG.salvando=false;sigRender();toast('Falha: '+e.message);});}
+
 // leva a tela até o quadro do resultado (fica no topo; o botão Enviar fica lá embaixo)
 function ecMostraResultado(){var r=document.getElementById('ecResultado');if(r)r.scrollIntoView({behavior:'smooth',block:'center'});}
 
