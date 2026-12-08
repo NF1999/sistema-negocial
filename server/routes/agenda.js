@@ -39,13 +39,17 @@ router.get('/drive-oauth/callback', async (req, res) => {
 // upload de anexo para o Drive: corpo = bytes do arquivo; ?nome= e ?pasta=
 router.post('/anexo', exigeLogin, express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
   try {
-    if (!(await drive.configurado())) return res.status(503).json({ error: 'O Google Drive ainda não foi configurado no servidor.' });
+    // usa a mesma conexão do Google Drive do resto do sistema (UTILITÁRIOS › Google Drive)
+    if (!(await query(`select 1 from app_config where chave='google_refresh_token'`)).rows[0])
+      return res.status(503).json({ error: 'O Google Drive ainda não foi conectado.' });
     if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio' });
     const nome = String(req.query.nome || 'anexo').slice(0, 200);
     const pasta = req.query.pasta ? String(req.query.pasta).slice(0, 120) : 'Agenda';
     const mime = req.headers['content-type'] || 'application/octet-stream';
-    const r = await drive.uploadArquivo(req.body, nome, mime, pasta);
-    res.json({ ok: true, link: r.link, nome: r.nome });
+    const { root } = await google.ensureTree();
+    const dest = await google.ensureFolder(pasta, root.id);
+    const r = await google.uploadNaPasta(dest.id, req.body, nome, mime);
+    res.json({ ok: true, link: r.link, nome: r.name });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
