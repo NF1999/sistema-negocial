@@ -33,6 +33,9 @@ async function setCfgVal(chave, valor) {
 }
 
 // ----- token em memória com validade -----
+// Quando o Google recusa o refresh_token (invalid_grant: expirou ou foi revogado), o sistema
+// marca 'google_expirado' e devolve sempre a mesma mensagem; a tela reconhece e oferece "Reconectar".
+const MSG_EXPIRADO = 'A conexão com o Google Drive expirou. Clique em "Reconectar Google Drive" para autorizar de novo.';
 let _tok = { access: '', exp: 0 };
 async function accessToken() {
   if (_tok.access && Date.now() < _tok.exp - 60000) return _tok.access;
@@ -45,7 +48,13 @@ async function accessToken() {
   });
   const r = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
   const j = await r.json();
-  if (!j.access_token) throw new Error('Falha ao renovar token: ' + (j.error_description || j.error || 'desconhecido'));
+  if (!j.access_token) {
+    if (j.error === 'invalid_grant') {
+      try { await setCfgVal('google_expirado', new Date().toISOString()); } catch (e) {}
+      const e = new Error(MSG_EXPIRADO); e.codigo = 'GDRIVE_EXPIRADO'; throw e;
+    }
+    throw new Error('Falha ao renovar token: ' + (j.error_description || j.error || 'desconhecido'));
+  }
   _tok = { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
   return _tok.access;
 }
@@ -80,6 +89,7 @@ router.get('/callback', async (req, res) => {
     const j = await r.json();
     if (!j.access_token) return res.redirect('/?gdrive=erro');
     if (j.refresh_token) await setCfgVal('google_refresh_token', j.refresh_token);
+    await query(`delete from app_config where chave='google_expirado'`);
     _tok = { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
     // descobre o e-mail da conta conectada
     let email = '';
@@ -100,9 +110,15 @@ router.get('/status', exigeLogin, async (req, res) => {
   try {
     const c = cfg();
     const refresh = await getCfgVal('google_refresh_token');
+    // testa de verdade se o token ainda vale (usa o token em memória quando houver)
+    let expirado = false;
+    if (refresh && c.id && c.secret) {
+      try { await accessToken(); } catch (e) { expirado = e.codigo === 'GDRIVE_EXPIRADO'; }
+    }
     res.json({
       configurado: !!(c.id && c.secret),
-      conectado: !!refresh,
+      conectado: !!refresh && !expirado,
+      expirado,
       email: (await getCfgVal('google_email')) || '',
       desde: (await getCfgVal('google_connected_at')) || '',
       redirect: c.redirect
@@ -112,7 +128,7 @@ router.get('/status', exigeLogin, async (req, res) => {
 
 router.post('/disconnect', exigeLogin, exigeDiretoria, async (req, res) => {
   try {
-    await query(`delete from app_config where chave in ('google_refresh_token','google_email','google_connected_at')`);
+    await query(`delete from app_config where chave in ('google_refresh_token','google_email','google_connected_at','google_expirado')`);
     _tok = { access: '', exp: 0 };
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -308,6 +324,7 @@ router.get('/test', exigeLogin, async (req, res) => {
 
 module.exports = router;
 module.exports.accessToken = accessToken;
+module.exports.MSG_EXPIRADO = MSG_EXPIRADO;
 module.exports.ensureTree = ensureTree;
 module.exports.pastaCedente = pastaCedente;
 module.exports.pastaSacado = pastaSacado;
