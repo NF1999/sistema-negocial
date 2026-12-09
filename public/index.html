@@ -424,7 +424,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div class="field"><label>Senha (8 dígitos)</label><input id="lpass" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="••••••••"></div>
     <label class="remember"><input type="checkbox" id="lremember"> Lembrar usuário</label>
     <button class="enter" id="enterBtn">Entrar</button>
-    <div id="srvStatus" class="srvst"><i></i><span>Verificando o servidor…</span></div>
+    <div id="srvStatus" class="srvst" title="Verificando o servidor…"><i></i><span>Status do Servidor</span></div>
     <br><a href="#" class="forgot" onclick="toast('Recuperar senha (exemplo)');return false">Esqueci minha senha</a>
   </div>
 </div>
@@ -2444,14 +2444,14 @@ function fazLogin(){
 // Status do servidor no login: a tela abre na hora (guardada neste computador) e o
 // servidor (que dorme quando ninguém usa) vai acordando em paralelo; dá para digitar a senha enquanto isso.
 var SRV_OK=false;
-(function srvCheca(){var t0=Date.now(),n=0;
-  function pinta(ok,txt){var el=document.getElementById('srvStatus');if(!el)return;el.classList.toggle('ok',ok);el.querySelector('span').textContent=txt;}
+(function srvCheca(){var n=0;
+  function pinta(ok,txt){var el=document.getElementById('srvStatus');if(!el)return;el.classList.toggle('ok',ok);el.title=txt;}
   function vai(){n++;var ctl=('AbortController' in window)?new AbortController():null;var to=setTimeout(function(){if(ctl)ctl.abort();},8000);
     fetch('/api/health',{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){return r.ok?r.json():null;}).then(function(d){clearTimeout(to);
       if(d&&d.ok){SRV_OK=true;pinta(true,'Servidor pronto');return;}
       throw new Error('x');
-    }).catch(function(){clearTimeout(to);var s=Math.round((Date.now()-t0)/1000);
-      pinta(false,'Servidor acordando… '+(s>3?s+'s · ':'')+'pode digitar a senha');setTimeout(vai,n<3?1500:3000);});}
+    }).catch(function(){clearTimeout(to);
+      pinta(false,'Servidor acordando… pode digitar a senha');setTimeout(vai,n<3?1500:3000);});}
   setTimeout(function(){if(!SRV_OK)pinta(false,'Servidor acordando… pode digitar a senha');},1200);
   vai();})();
 function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();setTimeout(agLembrete0512,1500);}
