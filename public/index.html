@@ -4234,7 +4234,7 @@ function prorCalc(origem){
       prorUlt=r;if(r.juros_pendentes!=null)prorJpendSet(r.juros_pendentes);
       if(origem==='abrir'){tf.value=r.tarifa_sugerida;prorTotalUpd();return;} // ao abrir só traz a tarifa; juros aparecem ao escolher o vencimento
       if(origem==='juros')tj.value=r.taxa;else jv.value=r.juros_valor;
-      document.getElementById('prorJurosInfo').textContent=r.dias+' dias sobre R$ '+fmtM(r.base)+(r.parcial?' (saldo após baixa parcial)':'')+(r.desde_juros?' · juros contados a partir da baixa de juros de '+fmtD(r.desde_juros):'')+'. Mudar o valor dos juros ajusta a taxa ao lado.';
+      document.getElementById('prorJurosInfo').textContent=(r.dias_juros!=null?r.dias_juros+' dia'+(r.dias_juros===1?'':'s')+' de juros':r.dias+' dias')+' sobre R$ '+fmtM(r.base)+(r.parcial?' (saldo após baixa parcial)':'')+(r.desde_juros?' · juros contados a partir da baixa de juros de '+fmtD(r.desde_juros):'')+'. Mudar o valor dos juros ajusta a taxa ao lado.';
       prorTotalUpd();
     }).catch(function(){});
   },origem==='abrir'?0:300);}

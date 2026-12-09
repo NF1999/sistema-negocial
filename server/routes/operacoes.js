@@ -2325,8 +2325,16 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // a prorrogação cobra só da data da baixa de juros até o novo vencimento.
     const venc0 = String(t.venc_atual || '').slice(0, 10);
     const desdeJuros = (!parcial && t.ult_juros && t.base_mov && t.ult_juros > venc0) ? t.ult_juros : null;
-    const liqRef = j => desdeJuros
-      ? calcTitulo(baseValor, diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00')), j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
+    // Referência = o MESMO cálculo (mesma base, mesma taxa, mesmas regras de dia útil/float/feriado)
+    // até o vencimento atual. Antes comparava com o líquido gravado no borderô: em títulos migrados da
+    // Cuper o líquido gravado inclui o float do cheque (que não veio na migração), então numa
+    // prorrogação curta o "novo" ficava com menos dias que o gravado e os juros davam zero.
+    let diasRef = null;
+    if (desdeJuros) diasRef = diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00'));
+    else if (baseData && venc0) diasRef = Math.max(0, diasEntre(baseData, vencEfetivo(venc0, floatD)));
+    if (diasRef != null && diasRef > dias) diasRef = dias;
+    const liqRef = j => diasRef != null
+      ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
       : liqAntigo;
     const custo = j => r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
     // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
@@ -2363,7 +2371,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const jpendTit = r2(t.juros_pendentes);
     // só simulação: mostra na tela os juros em R$ antes de gravar
     if (req.body.simular) {
-      return res.json({ ok: true, simulacao: true, taxa: juros, dias, base: baseValor, parcial, juros_valor: jurosPend,
+      return res.json({ ok: true, simulacao: true, taxa: juros, dias, dias_juros: diasRef != null ? dias - diasRef : null, base: baseValor, parcial, juros_valor: jurosPend,
         tarifa_sugerida: tarifaSug, tarifa, juros_pendentes: jpendTit, desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
