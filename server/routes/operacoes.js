@@ -2316,7 +2316,8 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const baseValor = parcial ? Number(t.saldo) : Number(t.valor_titulo);
     const baseData = (parcial && t.ult_baixa) ? t.ult_baixa : t.base_mov;
     // Regra do Leo (09/12): na prorrogação NÃO entra float nem ajuste de dia útil — juros em dias
-    // corridos, do dia seguinte ao vencimento atual até a nova data (05/12 -> 09/12 = 4 dias).
+    // corridos, do dia seguinte ao vencimento atual até a nova data. Vencimento atual em fim de semana/
+    // feriado conta a partir do próximo dia útil (05/12 sáb -> 07/12; até 09/12 = 2 dias).
     let dias = Number(t.qtd_dias) || 0;
     if (baseData) dias = diasEntre(baseData, new Date(String(novo).slice(0, 10) + 'T00:00:00'));
     const liqAntigo = Number(t.valor_liquido) || 0;
@@ -2331,7 +2332,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // numa prorrogação curta os juros davam zero.
     let diasRef = null;
     if (desdeJuros) diasRef = diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00'));
-    else if (baseData && venc0) diasRef = Math.max(0, diasEntre(baseData, new Date(venc0 + 'T00:00:00')));
+    else if (baseData && venc0) diasRef = Math.max(0, diasEntre(baseData, vencEfetivo(venc0, 0))); // venc em fim de semana/feriado conta do próximo dia útil (sem float)
     if (diasRef != null && diasRef > dias) diasRef = dias;
     const liqRef = j => diasRef != null
       ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
