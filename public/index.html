@@ -5788,11 +5788,11 @@ function boletoHtml(boletos,conta){
       '<tr><td class="l">Beneficiário (Cedente)<br><b>'+esc(benef)+'</b></td><td class="l">Agência / Código beneficiário<br><b>'+esc(agCod)+'</b></td></tr>'+
       '<tr>'+
         '<td class="l"><table class="sub"><tr>'+
-          '<td>Data documento<br><b>'+d(new Date().toISOString())+'</b></td>'+
+          '<td>Data documento<br><b>'+d(hojeISO())+'</b></td>'+
           '<td>Nº documento<br><b>'+esc(b.numero_doc||'')+'</b></td>'+
           '<td>Espécie<br><b>'+esc(b.especie||'DM')+'</b></td>'+
           '<td>Aceite<br><b>N</b></td>'+
-          '<td>Data process.<br><b>'+d(new Date().toISOString())+'</b></td>'+
+          '<td>Data process.<br><b>'+d(hojeISO())+'</b></td>'+
         '</tr></table></td>'+
         '<td class="l">Nosso número<br><b>'+esc(b.nosso_numero||'')+'</b></td>'+
       '</tr>'+
@@ -6400,7 +6400,7 @@ function openNovoBordero(modo,edicao){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('novobord').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   var _empB=eb?eb.empresa_id:currentEmp;var lbl=document.getElementById('nbEmpLabel');if(lbl){lbl.textContent=empName(_empB);lbl.className='emp e'+_empB;}
-  var dt=document.getElementById('nbData');if(!dt.value)dt.value=new Date().toISOString().slice(0,10);
+  var dt=document.getElementById('nbData');if(!dt.value)dt.value=hojeISO();
   ensureTipos(function(){var sel=document.getElementById('nbTipo');if(sel&&!sel.children.length){sel.innerHTML=tipoOptions(null);}});
   if(!document.getElementById('nbRows').children.length){nbAddRow();}
   nbRecalc();

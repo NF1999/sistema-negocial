@@ -1,4 +1,7 @@
 'use strict';
+// Datas do sistema sempre no horário da Bahia (o servidor do Render roda em UTC; às 21h na Bahia
+// já seria "amanhã" e títulos que vencem hoje apareciam como vencidos). Pedido do Leo, 08/12.
+process.env.TZ = process.env.TZ || 'America/Bahia';
 require('dotenv').config();
 const path = require('path');
 const fs = require('fs');

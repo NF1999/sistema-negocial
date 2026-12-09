@@ -8,6 +8,8 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: useSsl ? { rejectUnauthorized: false } : false,
   max: 10,
+  // current_date / now() no horário da Bahia (o Postgres do Render roda em UTC).
+  options: '-c TimeZone=America/Bahia',
 });
 
 module.exports = {
