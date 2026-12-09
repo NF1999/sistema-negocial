@@ -1,0 +1,41 @@
+-- Feriados de Salvador/Bahia e móveis (2026-2030), pedido do Leo em 09/12/2026: o feriado de
+-- 08/12 (Conceição da Praia) não estava cadastrado e o INÍCIO mostrou como vencidos os títulos de 08/12.
+-- O sistema também passa a considerar essas datas no código (server/calc.js); aqui ficam visíveis em
+-- UTILITÁRIOS > Feriados e valem para a agenda. Não altera datas já cadastradas.
+insert into feriado (data, descricao) values
+  ('2026-06-24', 'São João (Salvador)'),
+  ('2026-07-02', 'Independência da Bahia'),
+  ('2026-12-08', 'N. Sra. da Conceição da Praia (Salvador)'),
+  ('2026-02-16', 'Carnaval (segunda)'),
+  ('2026-02-17', 'Carnaval (terça)'),
+  ('2026-04-03', 'Sexta-feira Santa'),
+  ('2026-06-04', 'Corpus Christi'),
+  ('2027-06-24', 'São João (Salvador)'),
+  ('2027-07-02', 'Independência da Bahia'),
+  ('2027-12-08', 'N. Sra. da Conceição da Praia (Salvador)'),
+  ('2027-02-08', 'Carnaval (segunda)'),
+  ('2027-02-09', 'Carnaval (terça)'),
+  ('2027-03-26', 'Sexta-feira Santa'),
+  ('2027-05-27', 'Corpus Christi'),
+  ('2028-06-24', 'São João (Salvador)'),
+  ('2028-07-02', 'Independência da Bahia'),
+  ('2028-12-08', 'N. Sra. da Conceição da Praia (Salvador)'),
+  ('2028-02-28', 'Carnaval (segunda)'),
+  ('2028-02-29', 'Carnaval (terça)'),
+  ('2028-04-14', 'Sexta-feira Santa'),
+  ('2028-06-15', 'Corpus Christi'),
+  ('2029-06-24', 'São João (Salvador)'),
+  ('2029-07-02', 'Independência da Bahia'),
+  ('2029-12-08', 'N. Sra. da Conceição da Praia (Salvador)'),
+  ('2029-02-12', 'Carnaval (segunda)'),
+  ('2029-02-13', 'Carnaval (terça)'),
+  ('2029-03-30', 'Sexta-feira Santa'),
+  ('2029-05-31', 'Corpus Christi'),
+  ('2030-06-24', 'São João (Salvador)'),
+  ('2030-07-02', 'Independência da Bahia'),
+  ('2030-12-08', 'N. Sra. da Conceição da Praia (Salvador)'),
+  ('2030-03-04', 'Carnaval (segunda)'),
+  ('2030-03-05', 'Carnaval (terça)'),
+  ('2030-04-19', 'Sexta-feira Santa'),
+  ('2030-06-20', 'Corpus Christi')
+on conflict (data) do nothing;

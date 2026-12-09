@@ -4,6 +4,7 @@
 const express = require('express');
 const { query, pool } = require('../db');
 const { condBusca } = require('../busca');
+const { ultimoUtilAntes, carregaFeriados } = require('../calc');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const bb = require('../boleto_bradesco');
 const { OCORRENCIAS, criarInstrucao } = require('../instrucoes');
@@ -560,7 +561,11 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
     // situação do título (ciclo): ativos = N+P (padrão), N, P
     const ciclo = req.query.ciclo === 'N' ? 'N' : (req.query.ciclo === 'P' ? 'P' : 'ativos');
 
-    const cond = [`t.dt_vencimento < current_date`];
+    // vencido = vencimento até o último dia útil antes de hoje (vencimento em fim de semana/feriado
+    // só vence depois do próximo dia útil; feriados fixos + móveis + UTILITÁRIOS > Feriados)
+    const hojeS = (await query(`select current_date::text as d`)).rows[0].d;
+    const vencAte = ultimoUtilAntes(hojeS, await carregaFeriados(query));
+    const cond = [`t.dt_vencimento <= '${vencAte}'::date`];
     cond.push(ciclo === 'ativos' ? `t.situacao in ('N','P')` : `t.situacao = '${ciclo}'`);
     const params = [];
     const add = (sql, val) => { params.push(val); cond.push(sql.replace('$$', '$' + params.length)); };
