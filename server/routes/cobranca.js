@@ -100,7 +100,7 @@ router.get('/boletos/titulos', exigeLogin, async (req, res) => {
          left join pessoa ced on ced.id=b.cedente_id
          left join tipo_documento td on td.id=t.tipo_doc_id
         where ${cond.join(' and ')}
-        order by b.numero nulls last, b.id, t.dt_vencimento, t.id
+        order by b.dt_movimentacao desc nulls last, b.numero desc nulls last, b.id desc, t.dt_vencimento, t.id
         limit 2000`, params)).rows;
     res.json({ conta: cfg ? { banco: cfg.banco, carteira: cfg.carteira, agencia: cfg.agencia, conta: cfg.conta } : null, titulos: rows });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
