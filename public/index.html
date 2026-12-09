@@ -6215,7 +6215,15 @@ function caBuscarCnpj(){
 
 // ===== Vencimento efetivo (igual à Cuper e ao servidor, server/calc.js) =====
 // 1) vencimento em fim de semana/feriado vai para o próximo dia útil; 2) soma o float em dias úteis. Feriados: nacionais fixos + UTILITÁRIOS > Feriados.
-var FERIADOS_FIXOS=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'];
+var FERIADOS_FIXOS=['01-01','04-21','05-01','06-24','07-02','09-07','10-12','11-02','11-15','11-20','12-08','12-25'];
+var FER_MOVEIS={};
+function feriadosMoveisCalc(ano){
+  if(FER_MOVEIS[ano])return FER_MOVEIS[ano];
+  var a=ano%19,b=Math.floor(ano/100),c=ano%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30;
+  var i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;
+  var o={};[-48,-47,-2,60].forEach(function(n){var x=new Date(ano,mes-1,dia+n);o[x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')]=1;});
+  return (FER_MOVEIS[ano]=o);
+}
 var FERIADOS_SET={},FERIADOS_OK=false;
 function carregaFeriadosCalc(cb){
   fetch('/api/config/feriados').then(function(r){return r.json();}).then(function(d){
@@ -6225,7 +6233,7 @@ function carregaFeriadosCalc(cb){
 function diaUtilCalc(d){
   if(d.getDay()===0||d.getDay()===6)return false;
   var s=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  return FERIADOS_FIXOS.indexOf(s.slice(5))<0&&!FERIADOS_SET[s];
+  return FERIADOS_FIXOS.indexOf(s.slice(5))<0&&!FERIADOS_SET[s]&&!feriadosMoveisCalc(d.getFullYear())[s];
 }
 function vencEfetivoCalc(venc,fl){
   var d=new Date(String(venc).slice(0,10)+'T00:00:00');

@@ -2,7 +2,7 @@
 const express = require('express');
 const { consultaCnpj } = require('../receita');
 const { query, pool } = require('../db');
-const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados, diaUtil } = require('../calc');
+const { calcTitulo, vencEfetivo: vencEfetivoBase, diasEntre, carregaFeriados, diaUtil, ultimoUtilAntes } = require('../calc');
 const { exigeLogin, exigeDiretoria, verificaSenha } = require('../auth');
 const { parseDuplicataText } = require('../duplicata');
 const { criarInstrucao } = require('../instrucoes');
@@ -20,6 +20,8 @@ router.use(async (req, res, next) => {
   next();
 });
 function vencEfetivo(venc, floatD) { return vencEfetivoBase(venc, floatD, FER); }
+// limite de "vencido" (último dia útil antes de hoje, horário da Bahia) como literal SQL
+async function vencAte() { return `'${ultimoUtilAntes((await query(`select current_date::text as d`)).rows[0].d, FER)}'::date`; }
 
 // POST /importar-duplicata  (corpo = bytes do PDF) -> extrai texto e devolve as duplicatas
 router.post('/importar-duplicata', exigeLogin,
@@ -1601,7 +1603,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
     const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const passo = (s, n) => { const x = new Date(s + 'T00:00:00'); do { x.setDate(x.getDate() + n); } while (!diaUtil(x, FER)); return iso(x); };
     const hojeUtil = diaUtil(new Date(hojeS + 'T00:00:00'), FER);
-    const L = passo(hojeS, -1);            // último dia útil antes de hoje
+    const L = ultimoUtilAntes(hojeS, FER); // último dia útil antes de hoje
     const L2 = passo(L, -1);               // dia útil anterior a L ("vencidos ontem" = (L2, L])
     const N = passo(hojeS, 1);             // próximo dia útil depois de hoje
     const vc = `t.dt_vencimento <= '${L}'::date`;                                   // vencido
@@ -1845,6 +1847,7 @@ router.get('/relatorios/borderos', exigeLogin, async (req, res) => {
 // GET /relatorios/cedentes -> cedentes com títulos em aberto e última operação
 router.get('/relatorios/cedentes', exigeLogin, async (req, res) => {
   try {
+    const VENC_ATE = await vencAte();
     const p = []; const bcond = [];
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
@@ -1855,7 +1858,7 @@ router.get('/relatorios/cedentes', exigeLogin, async (req, res) => {
       `select c.id, c.nome, c.cpf_cnpj, c.status,
               count(t.id) filter (where t.situacao in ('N','P')) as qtd_aberto,
               coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P')),0) as valor_aberto,
-              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<current_date),0) as valor_vencido,
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<=${VENC_ATE}),0) as valor_vencido,
               max(b.dt_movimentacao)::text as ultima_mov
          from pessoa c
          left join bordero b on b.cedente_id=c.id${bOn}
@@ -1871,6 +1874,7 @@ router.get('/relatorios/cedentes', exigeLogin, async (req, res) => {
 // GET /relatorios/sacados -> sacados com títulos em aberto e vencidos
 router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
   try {
+    const VENC_ATE = await vencAte();
     const p = []; const bcond = [];
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
@@ -1881,7 +1885,7 @@ router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
       `select s.id, s.nome, s.cpf_cnpj,
               count(t.id) filter (where t.situacao in ('N','P')) as qtd_aberto,
               coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P')),0) as valor_aberto,
-              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<current_date),0) as valor_vencido
+              coalesce(sum(t.valor_titulo) filter (where t.situacao in ('N','P') and t.dt_vencimento<=${VENC_ATE}),0) as valor_vencido
          from pessoa s
          left join titulo t on t.sacado_id=s.id
          left join bordero b on b.id=t.bordero_id${bOn}
@@ -1897,6 +1901,7 @@ router.get('/relatorios/sacados', exigeLogin, async (req, res) => {
 //   filtros: empresa (1/2/vazio=ambas), q, mostrar=expostos|vencidos|todos
 router.get('/relatorios/risco', exigeLogin, async (req, res) => {
   try {
+    const VENC_ATE = await vencAte();
     const p = []; const bcond = [];
     if (req.query.empresa === '1' || req.query.empresa === '2') { p.push(Number(req.query.empresa)); bcond.push(`b.empresa_id = $${p.length}`); }
     const bOn = bcond.length ? ' and ' + bcond.join(' and ') : '';
@@ -1905,14 +1910,14 @@ router.get('/relatorios/risco', exigeLogin, async (req, res) => {
     const mostrar = req.query.mostrar || 'expostos';
     const ab = `t.situacao in ('N','P')`;
     const having = mostrar === 'vencidos'
-      ? `having coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) > 0`
+      ? `having coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento <= ${VENC_ATE}),0) > 0`
       : (mostrar === 'todos' ? '' : `having coalesce(sum(t.valor_titulo) filter (where ${ab}),0) > 0`);
     const rows = (await query(
       `select c.id, c.nome, c.cpf_cnpj, c.status, c.risco_score, r.descricao as restricao,
               coalesce(c.limite,0) as limite,
               coalesce(sum(t.valor_titulo) filter (where ${ab}),0) as em_aberto,
-              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento >= current_date),0) as a_vencer,
-              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento < current_date),0) as vencido,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento > ${VENC_ATE}),0) as a_vencer,
+              coalesce(sum(t.valor_titulo) filter (where ${ab} and t.dt_vencimento <= ${VENC_ATE}),0) as vencido,
               coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 1 and 30),0) as d1_30,
               coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 31 and 60),0) as d31_60,
               coalesce(sum(t.valor_titulo) filter (where ${ab} and current_date - t.dt_vencimento between 61 and 90),0) as d61_90,
