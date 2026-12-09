@@ -8,6 +8,8 @@ const { ultimoUtilAntes, carregaFeriados } = require('../calc');
 const { exigeLogin, exigeDiretoria } = require('../auth');
 const bb = require('../boleto_bradesco');
 const { OCORRENCIAS, criarInstrucao } = require('../instrucoes');
+const mail = require('./mail');
+const { htmlsParaPdf } = require('../pdf_html');
 const router = express.Router();
 
 const MODELO_CHAVE = 'cobranca_vencidos_modelo';
@@ -589,13 +591,14 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
               t.sacado_id, s.nome as sacado, s.email as sac_email, s.celular as sac_celular, s.telefone as sac_telefone,
               s.cpf_cnpj as sacado_doc,
               b.cedente_id, ced.nome as cedente, ced.email as ced_email, ced.celular as ced_celular,
-              ced.telefone as ced_telefone, ced.cpf_cnpj as cedente_doc,
+              ced.telefone as ced_telefone, ced.cpf_cnpj as cedente_doc, rf.email as rf_email,
               b.numero as bordero_numero, e.nome_fantasia as empresa_nome
          from titulo t
          join bordero b on b.id = t.bordero_id
          join empresa e on e.id = b.empresa_id
          left join pessoa s on s.id = t.sacado_id
          left join pessoa ced on ced.id = b.cedente_id
+         left join pessoa rf on rf.id = ced.resp_financeiro_id
          left join tipo_documento td on td.id = t.tipo_doc_id
          left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
         where ${cond.join(' and ')}
@@ -614,12 +617,12 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
     const tMap = {};
     if (rows.length) {
       const ult = (await query(
-        `select distinct on (tid) tid, dt_envio as ultimo, canal, criado_por
-           from (select unnest(titulo_ids) as tid, dt_envio, canal, criado_por
+        `select distinct on (tid) tid, envio_id, dt_envio as ultimo, canal, criado_por
+           from (select unnest(titulo_ids) as tid, id as envio_id, dt_envio, canal, criado_por
                    from cobranca_envio where titulo_ids && $1::bigint[]) x
           where tid = any($1::bigint[])
           order by tid, dt_envio desc`, [rows.map(r => r.id)])).rows;
-      ult.forEach(u => { tMap[u.tid] = { ultimo: u.ultimo, canal: u.canal, por: u.criado_por }; });
+      ult.forEach(u => { tMap[u.tid] = { id: u.envio_id, ultimo: u.ultimo, canal: u.canal, por: u.criado_por }; });
     }
     const grupos = {};
     for (const t of rows) {
@@ -628,6 +631,7 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
         alvo_id: k, sacado_id: alvo === 'sacado' ? t.sacado_id : null, cedente_id: alvo === 'cedente' ? t.cedente_id : null,
         nome: (alvo === 'cedente' ? t.cedente : t.sacado) || (alvo === 'cedente' ? '(sem cedente)' : '(sem sacado)'),
         email: (alvo === 'cedente' ? t.ced_email : t.sac_email) || '',
+        email_rf: (alvo === 'cedente' ? t.rf_email : '') || '',
         celular: (alvo === 'cedente' ? t.ced_celular : t.sac_celular) || '',
         telefone: (alvo === 'cedente' ? t.ced_telefone : t.sac_telefone) || '',
         doc: (alvo === 'cedente' ? t.cedente_doc : t.sacado_doc) || '',
@@ -668,10 +672,69 @@ router.post('/envios', exigeLogin, async (req, res) => {
     const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
     const canal = ['email', 'whatsapp', 'ambos'].includes(req.body.canal) ? req.body.canal : 'ambos';
     const texto = String(req.body.texto || '').slice(0, 4000);
-    await query(
+    const r = await query(
       `insert into cobranca_envio (sacado_id, cedente_id, titulo_ids, canal, texto, criado_por)
-       values ($1,$2,$3,$4,$5,$6)`,
+       values ($1,$2,$3,$4,$5,$6) returning id`,
       [sacadoId, cedenteId, titIds, canal, texto, (req.user && req.user.nome) || null]);
+    res.json({ ok: true, id: r.rows[0].id });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// GET /envio-email/info -> contas de e-mail do servidor e se o usuário tem assinatura
+router.get('/envio-email/info', exigeLogin, async (req, res) => {
+  try {
+    res.json({ contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })), tem_assinatura: !!(await mail.assinaturaDe(req.user)) });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// POST /envio-email { sacado_id|cedente_id, titulo_ids, acct, to, bcc, assunto, texto, arquivo, pdf_html, assinatura }
+// -> envia a relação de vencidos em PDF pelo SMTP da Negocial (cópia em Enviados) e registra no log de cobrança
+router.post('/envio-email', exigeLogin, async (req, res) => {
+  try {
+    const sacadoId = Number(req.body.sacado_id) || null;
+    const cedenteId = Number(req.body.cedente_id) || null;
+    if (!sacadoId && !cedenteId) return res.status(400).json({ error: 'Informe o sacado ou o cedente' });
+    const titIds = Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids.map(Number).filter(Boolean) : [];
+    if (!titIds.length) return res.status(400).json({ error: 'Marque ao menos um título' });
+    const to = String(req.body.to || '').trim();
+    const re = /^[^@\s]+@[^@\s]+\.[^@\s]+(\s*[,;]\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$/;
+    if (!re.test(to)) return res.status(400).json({ error: 'E-mail do destinatário inválido' });
+    const bcc = String(req.body.bcc || '').trim();
+    if (bcc && !re.test(bcc)) return res.status(400).json({ error: 'E-mail da cópia oculta inválido' });
+    if (!req.body.pdf_html) return res.status(400).json({ error: 'Faltou a relação em PDF' });
+    const texto = String(req.body.texto || '');
+    const nomePdf = String(req.body.arquivo || 'Títulos vencidos').replace(/\.pdf$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';
+    let anexos;
+    try { anexos = (await htmlsParaPdf([{ nome: nomePdf, html: String(req.body.pdf_html) }])).map(p => ({ filename: p.nome, content: p.buffer, contentType: 'application/pdf' })); }
+    catch (e) { return res.status(502).json({ error: 'Não consegui gerar o PDF no servidor: ' + String(e.message || e).split('\n')[0] }); }
+    const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">' +
+      texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
+    const assunto = String(req.body.assunto || 'Relação de títulos vencidos').slice(0, 300);
+    let r;
+    try {
+      r = await mail.enviar(req.body.acct, {
+        to: to.replace(/;/g, ','), bcc: bcc ? bcc.replace(/;/g, ',') : undefined, subject: assunto,
+        text: texto, html, attachments: anexos,
+        assinatura: req.body.assinatura === false ? null : await mail.assinaturaDe(req.user)
+      });
+    } catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 300) }); }
+    if (r.aceitos && !r.aceitos.length) return res.status(502).json({ error: 'O servidor de e-mail recusou o destinatário: ' + (r.recusados || []).join(', ') });
+    const log = await query(
+      `insert into cobranca_envio (sacado_id, cedente_id, titulo_ids, canal, texto, criado_por)
+       values ($1,$2,$3,'email',$4,$5) returning id`,
+      [sacadoId, cedenteId, titIds, ('Para: ' + to + (bcc ? ' · Cco: ' + bcc : '') + '\n' + texto).slice(0, 4000), (req.user && req.user.nome) || null]);
+    res.json({ ok: true, id: log.rows[0].id, conta: r.conta, para: to, cco: bcc || '', anexos: anexos.map(a => a.filename), copia_enviados: r.copiaEnviados,
+      pasta_enviados: r.pastaEnviados, erro_enviados: r.erroEnviados, aceitos: r.aceitos || [], recusados: r.recusados || [],
+      quando: new Date().toISOString() });
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+// DELETE /envios/:id -> desfaz um registro de cobrança (ex.: clicou no WhatsApp mas não mandou)
+router.delete('/envios/:id', exigeLogin, async (req, res) => {
+  try {
+    const r = await query(`delete from cobranca_envio where id=$1 returning id`, [Number(req.params.id) || 0]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Registro não encontrado' });
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });

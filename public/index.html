@@ -1920,6 +1920,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="ecBody"></div>
 </div></div>
 
+<div class="modal" id="cvMailModal"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2" id="cmTitle">Enviar relação de vencidos</div><div class="rl">e-mail com a relação em PDF anexada</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody" id="cmBody"></div>
+</div></div>
+
 <!-- MODAL: editar colaborador -->
 <div class="modal" id="editModal"><div class="sheet">
   <div class="mh"><div><div class="nm2">Editar colaborador</div><div class="rl">nome e foto</div></div><button class="x" data-close>×</button></div>
@@ -5260,7 +5265,8 @@ function cvPreCarteira(){
 function cvMoeda(v){return fmtM(v);}
 function cvData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function cvDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
-function cvBuscar(){
+function cvBuscar(manterSel){
+  var selAnt=(manterSel&&COB&&COB.sel)?COB.sel:null;
   var p=new URLSearchParams();
   p.set('alvo',document.getElementById('cvAlvo').value||'sacado');
   var ciclo=document.getElementById('cvCiclo').value;if(ciclo)p.set('ciclo',ciclo);
@@ -5273,7 +5279,9 @@ function cvBuscar(){
   var body=document.getElementById('cvBody');body.innerHTML='<div style="padding:22px;text-align:center">'+gearHTML(26)+'</div>';
   fetch('/api/cobranca/vencidos?'+p.toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);body.innerHTML='';return;}
-    COB=d;cvSelInit();cvRender();
+    COB=d;cvSelInit();
+    if(selAnt)Object.keys(COB.sel).forEach(function(k){if(k in selAnt)COB.sel[k]=selAnt[k];});
+    cvRender();
   }).catch(function(e){toast('Falha: '+e.message);body.innerHTML='';});
 }
 function cvSelInit(){COB.sel={};(COB.sacados||[]).forEach(function(s){(s.titulos||[]).forEach(function(t){COB.sel[t.id]=true;});});}
@@ -5326,10 +5334,10 @@ function cvRender(){
     var tl=(sac.titulos||[]).map(function(t){var ck=COB.sel[t.id]?'checked':'';var outro=isCed?(t.sacado?' <span class="muted">· sac: '+esc(t.sacado)+'</span>':''):(t.cedente?' <span class="muted">· ced: '+esc(t.cedente)+'</span>':'');return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="cvToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+cvData(t.dt_vencimento)+' · R$ '+cvMoeda(t.valor_titulo)+' · '+(t.dias_atraso||0)+'d atraso · '+esc(t.tipo_doc||'')+(t.empresa?' <span class="cvtag">'+esc(t.empresa)+'</span>':'')+(t.sit_cobranca?' <span class="cvtag">'+esc(t.sit_cobranca)+'</span>':'')+outro+'</span></label>'+cvUltTit(t)+'</li>';}).join('');
     var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcado(s)</span> · total marcado R$ '+cvMoeda(cvSelTit(sac).reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0))+' <button class="avlink" onclick="cvTodos('+i+',true)">marcar todos</button> · <button class="avlink" onclick="cvTodos('+i+',false)">nenhum</button></div>';
     var semSel=(nSel===0);
-    var prev=semSel?'<div class="avprev vazio">Nenhum título marcado — este sacado não receberá cobrança.</div>':'<div class="avprev" id="cvPrev'+i+'">'+esc(cvMensagem(sac)).replace(/\n/g,'<br>')+'</div>';
+    var prev=semSel?'<div class="avprev vazio">Nenhum título marcado — este '+termo+' não receberá '+(isCed?'a relação':'cobrança')+'.</div>':'<div class="avprev" id="cvPrev'+i+'">'+esc(cvMensagem(sac)).replace(/\n/g,'<br>')+'</div>';
     var dis=semSel?'disabled':'';
     return '<div class="avsac'+(semSel?' off':'')+'" data-i="'+i+'">'+
-      '<div class="avsach"><div><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+' · <b>'+(sac.sacado_doc?esc(sac.sacado_doc)+' · ':'')+'</b>devem R$ '+cvMoeda(sac.total)+'</div></div></div>'+
+      '<div class="avsach"><div><label class="avck cvall" title="Marcar / desmarcar todos os títulos deste '+termo+'" style="display:inline-flex;vertical-align:middle;margin-right:4px"><input type="checkbox" id="cvAll'+i+'" '+(nSel===nTot&&nTot?'checked ':'')+'onchange="cvTodos('+i+',this.checked)"></label><b>'+esc(sac.nome||'—')+'</b> '+badge+'<div class="avcontato">'+contato+' · <b>'+(sac.sacado_doc?esc(sac.sacado_doc)+' · ':'')+'</b>devem R$ '+cvMoeda(sac.total)+'</div></div></div>'+
       selCtl+'<ul class="avtl">'+tl+'</ul>'+prev+
       '<div class="avacts">'+
         ((sac.email&&!semSel)?'<button class="btnghost" onclick="cvEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem e-mail cadastrado')+'">✉ E-mail</button>')+
@@ -5339,20 +5347,141 @@ function cvRender(){
       '</div></div>';
   }).join('');
   el.innerHTML=head+corpo;
+  // caixa do cedente/sacado fica "meio marcada" quando só parte dos títulos está marcada
+  sacs.forEach(function(sac,i){var cb=document.getElementById('cvAll'+i);if(!cb)return;var n=cvSelTit(sac).length;cb.indeterminate=(n>0&&n<(sac.titulos||[]).length);});
 }
 // log pequeno por título: última vez que foi cobrado (data, canal, quem)
 function cvUltTit(t){var u=t.ultima_cobranca;
   if(!u)return '<div class="muted" style="font-size:11px;margin:1px 0 0 30px" title="Este título ainda não foi cobrado pelo sistema">↳ nunca cobrado</div>';
   var can={email:'e-mail',whatsapp:'WhatsApp',ambos:'registrado'}[u.canal]||u.canal||'';
-  return '<div style="font-size:11px;margin:1px 0 0 30px;color:#e8c07a" title="Última cobrança deste título'+(u.por?' · por '+esc(u.por):'')+'">↳ última cobrança em '+(isNaN(new Date(u.ultimo))?cvData(u.ultimo):new Date(u.ultimo).toLocaleDateString('pt-BR'))+(can?' ('+esc(can)+')':'')+(u.por?' · '+esc(u.por):'')+'</div>';}
+  return '<div style="font-size:11px;margin:1px 0 0 30px;color:#e8c07a" title="Última cobrança deste título'+(u.por?' · por '+esc(u.por):'')+'">↳ última cobrança em '+(isNaN(new Date(u.ultimo))?cvData(u.ultimo):new Date(u.ultimo).toLocaleDateString('pt-BR'))+(can?' ('+esc(can)+')':'')+(u.por?' · '+esc(u.por):'')+
+    (u.id?' <button class="avlink" style="font-size:11px;margin-left:6px" title="Apaga só este registro de cobrança (a mensagem marcada como enviada). Os títulos e o cadastro não mudam." onclick="cvDesfazer('+u.id+')">↶ desfazer</button>':'')+'</div>';}
+// apaga um registro de cobrança (clicou mas não mandou) e recarrega a lista mantendo as marcações
+function cvDesfazer(envioId){
+  if(!confirm('Desfazer este registro de cobrança?\n\nSó o aviso de "última cobrança" é apagado (vale para todos os títulos que foram juntos nessa mensagem). Nada é enviado ou alterado nos títulos.'))return;
+  fetch('/api/cobranca/envios/'+envioId,{method:'DELETE'}).then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}toast('Registro de cobrança desfeito');cvBuscar(true);
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
 function cvPrev(){(COB.sacados||[]).forEach(function(sac,i){var p=document.getElementById('cvPrev'+i);if(p)p.innerHTML=esc(cvMensagem(sac)).replace(/\n/g,'<br>');});}
 function cvSalvarModelo(){var m=document.getElementById('cvModelo').value;
   apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function cvEnviar(i,canal){
   var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(sac);
   if(canal==='whatsapp'){var f=cvFone(sac);if(!f){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem celular');return;}window.open('https://wa.me/'+f+'?text='+encodeURIComponent(msg),'_blank');}
-  else{if(!sac.email){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem e-mail');return;}var assunto=(COB.alvo==='cedente')?'Relação de títulos vencidos':'Cobrança de títulos em aberto';window.open('mailto:'+encodeURIComponent(sac.email)+'?subject='+encodeURIComponent(assunto)+'&body='+encodeURIComponent(msg),'_blank');}
+  else{cvEmailAbrir(i);return;}
   cvMarcar(i,canal,true);
+}
+
+// ===== E-mail da cobrança de vencidos: sai pelo servidor (Locaweb), com a relação em PDF anexada =====
+// formato: 'pdf' = só o PDF anexo (texto curto) · 'texto' = PDF anexo + relação no corpo do e-mail
+var CM=null;
+function cvEmails(sac){var o=[];[sac.email,sac.email_rf].forEach(function(e){String(e||'').split(/[,;\s]+/).forEach(function(x){x=x.trim();if(x&&x.indexOf('@')>0&&!o.some(function(y){return y.toLowerCase()===x.toLowerCase();}))o.push(x);});});return o.join(', ');}
+function cvTotalSel(sac){return cvSelTit(sac).reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);}
+function cvTextoCurto(sac,semNome){
+  var isCed=(COB.alvo==='cedente');var sel=cvSelTit(sac);var quem=(window.NEG_USER&&NEG_USER.nome)||'';
+  return 'Prezado(a) '+(sac.nome||'cliente')+',\n\n'+
+    (isCed?'Segue em anexo a relação dos títulos vencidos e ainda em aberto dos seus sacados, atualizada em '+cvDataExtenso()+': '
+          :'Segue em anexo a relação dos títulos vencidos e ainda em aberto em seu nome, atualizada em '+cvDataExtenso()+': ')+
+    sel.length+' título(s), total de R$ '+cvMoeda(cvTotalSel(sac))+'.\n\n'+
+    (isCed?'':(COB.empresa.pix?'Para pagamento, PIX (CNPJ): '+COB.empresa.pix+'.\n\n':''))+
+    'Qualquer dúvida, estamos à disposição.\n\nAtenciosamente,'+(semNome?'':'\n'+(quem?quem+'\n':'')+(COB.empresa.nome||'Negocial Factoring'));
+}
+function cvPdfHtml(sac){
+  var isCed=(COB.alvo==='cedente');var sel=cvSelTit(sac).slice().sort(function(a,b){
+    var x=isCed?String(a.sacado||'').localeCompare(String(b.sacado||'')):0;return x||String(a.dt_vencimento).localeCompare(String(b.dt_vencimento));});
+  var emp=esc(COB.empresa.nome||'Negocial Factoring'),pix=COB.empresa.pix?'PIX (CNPJ): '+esc(COB.empresa.pix):'';
+  var linhas=sel.map(function(t){return '<tr><td>'+esc(isCed?(t.sacado||'—'):(t.cedente||'—'))+'</td><td>'+esc(t.tipo_doc||'Título')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td class="c">'+cvData(t.dt_vencimento)+'</td><td class="c">'+(t.dias_atraso||0)+'</td><td class="r">'+cvMoeda(t.valor_titulo)+'</td></tr>';}).join('');
+  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Títulos vencidos — '+esc(sac.nome||'')+'</title><style>'+
+    '@page{size:A4;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:11.5px;margin:0;background:#fff}'+
+    '.frame{border:3px solid #F5C518;padding:5px}.inner{border:1px solid #0f0f0f;padding:20px 22px 16px}'+
+    '.hd{background:#0f0f0f;border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:12px}'+
+    '.hd .nm{font-size:20px;font-weight:800;color:#F5C518}.hd .tg{margin-left:auto;color:#F5C518;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:1.3px}'+
+    '.rule{height:3px;background:#F5C518;margin:0 0 14px;border-radius:2px}'+
+    '.info{display:flex;justify-content:space-between;gap:16px;margin:14px 0 12px;font-size:12px}.info b{font-size:13px}'+
+    'table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}'+
+    'th{background:#0f0f0f;color:#F5C518;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;text-align:left;padding:6px 7px}'+
+    'td{padding:5px 7px;border-bottom:1px solid #ddd}tbody tr:nth-child(even) td{background:#faf6e4}'+
+    '.c{text-align:center}.r{text-align:right;white-space:nowrap}'+
+    'tfoot td{border-top:2px solid #0f0f0f;border-bottom:0;font-weight:700;background:#fff8d6}'+
+    '.ft{margin-top:16px;border-top:1px solid #0f0f0f;padding-top:8px;display:flex;align-items:center;gap:10px;font-size:10.5px;color:#333}'+
+    '.ft .dot{width:9px;height:9px;background:#F5C518;border:1px solid #0f0f0f;border-radius:2px;flex:none}'+
+    '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#0f0f0f;color:#F5C518;border:0;border-radius:8px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}'+
+    '</style></head><body><div class="frame"><div class="inner">'+
+    '<div class="hd"><svg viewBox="0 0 32 32" width="28" height="28"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg><div class="nm">'+emp+'</div><div class="tg">Títulos vencidos em aberto</div></div>'+
+    '<div class="rule"></div>'+
+    '<div class="info"><div>'+(isCed?'Cedente':'Sacado')+': <b>'+esc(sac.nome||'—')+'</b>'+(sac.doc?'<br>CPF/CNPJ: '+esc(sac.doc):'')+'</div><div style="text-align:right">Posição em '+cvDataExtenso()+'<br>'+sel.length+' título(s)</div></div>'+
+    '<table><thead><tr><th>'+(isCed?'Sacado':'Cedente')+'</th><th>Documento</th><th>Nº</th><th class="c">Vencimento</th><th class="c">Dias de atraso</th><th class="r">Valor (R$)</th></tr></thead>'+
+    '<tbody>'+linhas+'</tbody><tfoot><tr><td colspan="5">Total</td><td class="r">'+cvMoeda(cvTotalSel(sac))+'</td></tr></tfoot></table>'+
+    '<div class="ft"><span class="dot"></span><span><b>'+emp+'</b>'+(pix?' &nbsp;·&nbsp; '+pix:'')+' &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR')+'</span></div>'+
+    '</div></div><button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
+}
+function cvEmailAbrir(i){
+  var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}
+  var isCed=(COB.alvo==='cedente');
+  var hoje=new Date();var dt=('0'+hoje.getDate()).slice(-2)+'-'+('0'+(hoje.getMonth()+1)).slice(-2)+'-'+hoje.getFullYear();
+  var fmt=(function(){try{return localStorage.getItem('cvMailFormato')==='texto'?'texto':'pdf';}catch(e){return 'pdf';}})();
+  CM={i:i,carregando:true,formato:fmt,to:cvEmails(sac),bcc:'',acct:'',contas:[],temSig:false,sig:false,enviando:false,
+    assunto:(isCed?'Relação de títulos vencidos':'Títulos vencidos em aberto')+' — '+(sac.nome||'')+' — '+cvData(hoje.toISOString().slice(0,10)),
+    arquivo:'Títulos vencidos - '+(sac.nome||'')+' - '+dt+'.pdf'};
+  document.getElementById('cmTitle').textContent='Enviar relação de vencidos ao '+(isCed?'cedente':'sacado');
+  document.getElementById('cmBody').innerHTML='<div style="padding:18px 0;text-align:center">'+gearHTML(24)+'</div>';openModal('cvMailModal');
+  fetch('/api/cobranca/envio-email/info').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    CM.contas=d.contas_email||[];CM.acct=(CM.contas.filter(function(c){return c.id==='locaweb';})[0]||CM.contas[0]||{}).id||'';
+    CM.temSig=CM.sig=!!d.tem_assinatura;CM.carregando=false;CM.texto=cvCmTextoPadrao();cvEmailRender();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function cvCmTextoPadrao(){var sac=COB.sacados[CM.i];return CM.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,CM.temSig);}
+function cvCmCampo(k,v){if(CM)CM[k]=v;}
+function cvCmFormato(f){if(!CM||CM.formato===f)return;var padrao=(CM.texto===cvCmTextoPadrao());CM.formato=f;try{localStorage.setItem('cvMailFormato',f);}catch(e){}
+  if(padrao||confirm('Trocar o texto da mensagem pelo modelo desta opção? (o que você editou será perdido)'))CM.texto=cvCmTextoPadrao();cvEmailRender();}
+function cvCmVerPdf(){var w=window.open('','_blank');if(!w){toast('O navegador bloqueou a janela');return;}w.document.open();w.document.write(cvPdfHtml(COB.sacados[CM.i]));w.document.close();}
+function cvEmailRender(){
+  var c=CM;if(!c||c.carregando)return;var sac=COB.sacados[c.i];var isCed=(COB.alvo==='cedente');
+  var selConta=c.contas.length?('<select onchange="cvCmCampo(\'acct\',this.value)">'+c.contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>')
+    :'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>';
+  var opt=function(v,t,d){var on=(c.formato===v);return '<button type="button" class="cmfmt" onclick="cvCmFormato(\''+v+'\')" style="flex:1;min-width:220px;text-align:left;cursor:pointer;padding:10px 12px;border-radius:12px;font:inherit;color:var(--fg);background:'+(on?'rgba(245,197,24,.10)':'#0f0f0f')+';border:1.5px solid '+(on?'#F5C518':'var(--line)')+'">'+
+    '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px"><span style="width:14px;height:14px;border-radius:50%;flex:none;border:2px solid '+(on?'#F5C518':'#666')+';background:'+(on?'radial-gradient(#F5C518 45%,transparent 50%)':'transparent')+'"></span>'+t+'</div>'+
+    '<div class="muted" style="font-size:12px;margin:4px 0 0 22px;line-height:1.4">'+d+'</div></button>';};
+  var n=cvSelTit(sac).length;
+  document.getElementById('cmBody').innerHTML=
+    (c.falha?'<div class="avnote" id="cmResultado" style="border-color:#a44;color:#f0b4b4">✗ O e-mail NÃO foi enviado: '+esc(c.falha)+'</div>':'')+
+    (c.ultimo?'<div class="avnote" id="cmResultado" style="border-color:#2e5531;color:#9fe0a0">✓ E-mail enviado para <b>'+esc(c.ultimo.para)+'</b>'+(c.ultimo.cco?' com cópia oculta para <b>'+esc(c.ultimo.cco)+'</b>':'')+' com o anexo '+esc((c.ultimo.anexos||[]).join(', '))+'. '+
+      (c.ultimo.copia_enviados?'Cópia gravada em '+esc(c.ultimo.pasta_enviados||'Enviados')+'.':'<span style="color:#e8a0a0">A cópia em Enviados não foi gravada: '+esc(c.ultimo.erro_enviados||'')+'</span>')+'</div>':'')+
+    '<div class="avfield"><label>O que enviar</label><div style="display:flex;gap:10px;flex-wrap:wrap">'+
+      opt('pdf','Só o PDF anexo','Mensagem curta no e-mail; a relação dos '+n+' título(s) vai só no PDF.')+
+      opt('texto','PDF anexo + relação no texto','O PDF vai anexo e a relação também aparece escrita no corpo do e-mail (modelo da tela).')+
+    '</div></div>'+
+    '<div class="avfield"><label>De</label>'+selConta+'</div>'+
+    '<div class="avfield"><label>Para ('+(isCed?'cedente':'sacado')+': '+esc(sac.nome||'')+')</label><input value="'+esc(c.to)+'" oninput="cvCmCampo(\'to\',this.value)" placeholder="e-mail"></div>'+
+    '<div class="avfield"><label>Cco (cópia oculta)</label><input value="'+esc(c.bcc)+'" oninput="cvCmCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
+    '<div class="avfield"><label>Assunto</label><input value="'+esc(c.assunto)+'" oninput="cvCmCampo(\'assunto\',this.value)"></div>'+
+    '<div class="avfield"><label>Mensagem</label><textarea rows="'+(c.formato==='texto'?13:9)+'" oninput="cvCmCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
+    '<div class="avfield"><label>Assinatura</label><div style="display:flex;align-items:center;gap:12px;font-size:13px;flex-wrap:wrap">'+
+      (c.temSig?'<label class="avck"><input type="checkbox" '+(c.sig?'checked ':'')+'onchange="cvCmCampo(\'sig\',this.checked)"> <span>Incluir minha assinatura no fim do e-mail</span></label>':'<span class="muted">Você ainda não cadastrou sua assinatura.</span>')+'</div></div>'+
+    '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="cvCmVerPdf()">ver o PDF</button></div></div>'+
+    '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="cvEmailEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
+    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
+    '<button class="btnghost" onclick="closeModalId(\'cvMailModal\')">Fechar</button></div>';
+}
+async function cvEmailEnviar(){
+  var c=CM;if(!c||c.enviando)return;var sac=COB.sacados[c.i];var sel=cvSelTit(sac);
+  if(!sel.length){toast('Marque ao menos um título');return;}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(String(c.to||'').trim())){toast('Informe o e-mail do destinatário');return;}
+  c.enviando=true;c.falha=null;cvEmailRender();
+  try{
+    var res=await fetch('/api/cobranca/envio-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),
+      acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:cvPdfHtml(sac),assinatura:!!c.sig})}).then(function(x){return x.json();});
+    if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
+    c.enviando=false;c.ultimo=res;
+    var agora=res.quando||new Date().toISOString();sac.contato={ultimo:agora,canais:'email'};
+    sel.forEach(function(t){t.ultima_cobranca={id:res.id,ultimo:agora,canal:'email',por:(window.NEG_USER&&NEG_USER.nome)||null};});
+    cvRender();cvEmailRender();toast('E-mail enviado para '+res.para);
+  }catch(e){c.enviando=false;c.ultimo=null;c.falha=e.message;cvEmailRender();toast('E-mail não enviado: '+e.message);}
+  var r=document.getElementById('cmResultado');if(r)r.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function cvCopiar(i){if(!cvSelTit(COB.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(COB.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
@@ -5362,7 +5491,7 @@ function cvMarcar(i,canal,silencioso){
   apiPatch('/api/cobranca/envios',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     var agora=new Date().toISOString();sac.contato={ultimo:agora,canais:body.canal};
-    sel.forEach(function(t){t.ultima_cobranca={ultimo:agora,canal:body.canal,por:(window.NEG_USER&&NEG_USER.nome)||null};});cvRender();
+    sel.forEach(function(t){t.ultima_cobranca={id:r.id,ultimo:agora,canal:body.canal,por:(window.NEG_USER&&NEG_USER.nome)||null};});cvRender();
     if(!silencioso)toast('Cobrança registrada');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
