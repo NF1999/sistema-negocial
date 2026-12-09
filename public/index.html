@@ -2810,6 +2810,17 @@ function bvSalvar(){
 function bordVencEfetivo(venc,fl){return vencEfetivoCalc(venc,fl);}
 function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
 function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
+// Possível título duplicado (mesmo nº + sacado + cedente): o servidor avisa; o usuário confirma e lança mesmo assim
+function apiComDup(url,body,method,onResp){
+  return apiPatch(url,body,method).then(function(r){
+    if(r&&r.duplicidade){
+      confirmaAcao({titulo:'Possível duplicidade',msg:(r.duplicados||[r.error]).join('  •  ')+'  Deseja lançar mesmo assim?',rotulo:'Lançar mesmo assim',
+        onOk:function(){var b=Object.assign({},body||{},{permitir_duplicidade:true});apiPatch(url,b,method).then(onResp).catch(function(e){toast('Falha: '+e.message);});}});
+      return;
+    }
+    onResp(r);
+  });
+}
 function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
   apiPatch('/api/operacoes/borderos/'+curBordero.id+'/faturar',{nota_fiscal:nf}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Taxa baixada / NF registrada'+(nf?' ('+nf+')':''));openBorderoDetail(curBordero.id);});}
@@ -2867,12 +2878,12 @@ function titSalvarModal(){
     if(!tfSacId){toast('Escolha o sacado');return;}
     if(!(body.valor_titulo>0)){toast('Informe o valor');return;}
     if(!body.dt_vencimento){toast('Informe o vencimento');return;}
-    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/titulos',body,'POST').then(function(r){
+    apiComDup('/api/operacoes/borderos/'+curBordero.id+'/titulos',body,'POST',function(r){
       if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título incluído e borderô recalculado');openBorderoDetail(curBordero.id);
     }).catch(function(e){toast('Falha: '+e.message);});
     return;
   }
-  apiPatch('/api/operacoes/titulos/'+tfTitId,body).then(function(r){
+  apiComDup('/api/operacoes/titulos/'+tfTitId,body,'PATCH',function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
 // busca genérica de pessoa (cedente ou sacado) ligada a um input + lista
 function bindCedenteSearch(inputId,listId,onPick){bindPessoaSearch(inputId,listId,'cedentes',onPick);}
@@ -2898,7 +2909,7 @@ function efetivarSimulacao(){
   if(!curBordero||!curBordero.simulacao)return;
   if(!confirm('Transformar esta simulação em borderô de verdade? Ela receberá um número e passará a valer.'))return;
   toast('Efetivando…');
-  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST').then(function(r){
+  apiComDup('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST',function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     toast('Virou o borderô '+r.numero+'. Arquivos lidos indo para o Google Drive');openBorderoDetail(curBordero.id);
     var _bid=curBordero.id;setTimeout(function(){if(curBordero&&curBordero.id===_bid)bdArqCarrega(_bid);},8000);
@@ -6623,7 +6634,7 @@ function nbAddRow(){
   tr.querySelector('.nbNum').addEventListener('change',function(){nbDupCheckAll();});
   nbWireSacado(tr);
 }
-// Trava de título duplicado (mesmo nº + sacado + cedente): avisa na hora, na linha, antes de gravar
+// Possível título duplicado (mesmo nº + sacado + cedente): avisa na hora, na linha; ao gravar pede confirmação
 function nbNumNorm(v){return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^0+(?=.)/,'');}
 var nbDupT=null;
 function nbDupCheckAll(){clearTimeout(nbDupT);nbDupT=setTimeout(nbDupCheckRun,150);}
@@ -6636,7 +6647,7 @@ async function nbDupCheckRun(){
   var ids=rows.map(function(tr){return tr.dataset.tituloId;}).filter(Boolean).join(',');
   for(var i=0;i<rows.length;i++){var tr=rows[i];var num=(tr.querySelector('.nbNum')||{}).value||'';var n=nbNumNorm(num),sac=tr.dataset.sacadoId;
     if(!n||!sac){nbDupMarca(tr,'');continue;}
-    var k=sac+'|'+n;if(vistos[k]){nbDupMarca(tr,'⚠️ Nº '+num.trim()+' repetido para o mesmo sacado neste borderô');continue;}vistos[k]=1;
+    var k=sac+'|'+n;if(vistos[k]){nbDupMarca(tr,'⚠️ Nº '+num.trim()+' repetido para o mesmo sacado neste borderô. Possível duplicidade.');continue;}vistos[k]=1;
     if(!nbCedId){nbDupMarca(tr,'');continue;}
     try{var d=await fetch('/api/operacoes/titulos/duplicado?cedente_id='+nbCedId+'&sacado_id='+sac+'&numero='+encodeURIComponent(num)+(ids?'&exceto='+ids:'')).then(function(r){return r.json();});
       nbDupMarca(tr,d&&d.duplicado?'⚠️ '+d.mensagem:'');}catch(e){}
@@ -7173,7 +7184,7 @@ function nbGravar(){
     var k=0;document.querySelectorAll('#nbRows tr').forEach(function(tr){var v=+tr.querySelector('.nbVal').value||0,venc=tr.querySelector('.nbVenc').value,sac=tr.dataset.sacadoId;
       if(!v&&!venc&&!sac)return;if(tr.dataset.tituloId)titulos[k].id=+tr.dataset.tituloId;k++;});
     var eid=nbEditId;toast('Salvando alterações…');
-    apiPatch('/api/operacoes/borderos/'+eid+'/completo',body,'PUT').then(function(r){
+    apiComDup('/api/operacoes/borderos/'+eid+'/completo',body,'PUT',function(r){
       if(r.error){toast('Erro: '+r.error);return;}
       toast((sim?'Simulação #'+eid:'Borderô '+r.numero)+' alterado · líquido a pagar R$ '+fmtM(r.liquido_a_pagar));
       var _arqs=nbArqs.slice();nbSairEdicao();openBorderoDetail(eid);nbEnviaArquivos(eid,_arqs,sim);
@@ -7181,7 +7192,7 @@ function nbGravar(){
     return;
   }
   toast(sim?'Salvando simulação…':'Gravando borderô…');
-  apiPatch('/api/operacoes/borderos',body,'POST').then(function(r){
+  apiComDup('/api/operacoes/borderos',body,'POST',function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     toast(sim?('Simulação #'+r.bordero_id+' salva'):('Borderô '+r.numero+' gravado'+(r.recompra>0?' · recompra baixada':'')));
     var _arqs=nbArqs.slice();nbLimpar();openBorderoDetail(r.bordero_id);nbEnviaArquivos(r.bordero_id,_arqs,sim);

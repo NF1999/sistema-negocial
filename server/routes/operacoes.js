@@ -53,7 +53,12 @@ async function tituloDuplicado(db, { cedenteId, sacadoId, numero, excetoIds }) {
 function msgDuplicado(numero, dup) {
   return 'O título ' + numero + ' já existe para esse sacado e cedente' +
     (dup && dup.bordero_numero ? ' (borderô ' + dup.bordero_numero + (dup.empresa ? ' ' + dup.empresa : '') + ', nº ' + dup.numero_doc + ')' : '') +
-    '. Duplicidade não permitida.';
+    '. Possível duplicidade.';
+}
+// duplicidade não bloqueia de vez: devolve 409 com duplicidade=true; o usuário confirma e reenvia com permitir_duplicidade=true
+function permiteDup(req) { return !!(req.body && req.body.permitir_duplicidade === true); }
+function respDup(res, msgs) {
+  return res.status(409).json({ error: msgs.join(' '), duplicidade: true, duplicados: msgs });
 }
 // mesmo nº repetido para o mesmo sacado dentro da própria lista enviada
 function duplicadoNaLista(titulos) {
@@ -699,14 +704,18 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       if (!Number(t.sacado_id)) return res.status(400).json({ error: 'Há título sem sacado' });
     }
 
-    const repetido = duplicadoNaLista(titulos);
-    if (repetido) return res.status(409).json({ error: 'O título ' + repetido + ' está lançado duas vezes para o mesmo sacado neste borderô. Duplicidade não permitida.' });
-    await client.query('begin');
-    // trava anti-duplicidade: mesmo nº + sacado + cedente já existente
-    for (const t of titulos) {
-      const dup = await tituloDuplicado(client, { cedenteId, sacadoId: t.sacado_id, numero: t.numero_doc });
-      if (dup) { await client.query('rollback'); return res.status(409).json({ error: msgDuplicado(String(t.numero_doc).trim(), dup) }); }
+    // aviso de duplicidade (mesmo nº + sacado + cedente): lança só se o usuário confirmar
+    if (!permiteDup(req)) {
+      const msgs = [];
+      const repetido = duplicadoNaLista(titulos);
+      if (repetido) msgs.push('O título ' + repetido + ' está lançado duas vezes para o mesmo sacado neste borderô.');
+      for (const t of titulos) {
+        const dup = await tituloDuplicado(client, { cedenteId, sacadoId: t.sacado_id, numero: t.numero_doc });
+        if (dup) msgs.push(msgDuplicado(String(t.numero_doc).trim(), dup));
+      }
+      if (msgs.length) return respDup(res, msgs);
     }
+    await client.query('begin');
     const bId = Number((await client.query(`select coalesce(max(id),0)+1 as n from bordero`)).rows[0].n);
     // simulação não consome número de borderô; recebe número só ao ser efetivada
     const numero = simulacao ? null : Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [empresa])).rows[0].n);
@@ -782,10 +791,14 @@ router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, re
     const b = (await client.query(`select * from bordero where id=$1 for update`, [id])).rows[0];
     if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
     if (!b.simulacao) { await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já está efetivado.' }); }
-    const tsSim = (await client.query(`select id, sacado_id, numero_doc from titulo where bordero_id=$1 and coalesce(situacao,'')<>'C'`, [id])).rows;
-    for (const t of tsSim) {
-      const dup = await tituloDuplicado(client, { cedenteId: b.cedente_id, sacadoId: t.sacado_id, numero: t.numero_doc });
-      if (dup) { await client.query('rollback'); return res.status(409).json({ error: msgDuplicado(String(t.numero_doc).trim(), dup) }); }
+    const tsSim = permiteDup(req) ? [] : (await client.query(`select id, sacado_id, numero_doc from titulo where bordero_id=$1 and coalesce(situacao,'')<>'C'`, [id])).rows;
+    if (!permiteDup(req)) {
+      const msgs = [];
+      for (const t of tsSim) {
+        const dup = await tituloDuplicado(client, { cedenteId: b.cedente_id, sacadoId: t.sacado_id, numero: t.numero_doc });
+        if (dup) msgs.push(msgDuplicado(String(t.numero_doc).trim(), dup));
+      }
+      if (msgs.length) { await client.query('rollback'); return respDup(res, msgs); }
     }
     const numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [b.empresa_id])).rows[0].n);
     await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [id, numero]);
@@ -1289,9 +1302,9 @@ router.patch('/titulos/:id', async (req, res) => {
     const tipoId = req.body.tipo_doc_id != null ? Number(req.body.tipo_doc_id) : t.tipo_doc_id;
     const floatD = req.body.float_dias != null ? Number(req.body.float_dias) : (Number(t.float_dias) || 0);
 
-    if (numero && !t.b_simulacao && (numDocNorm(numero) !== numDocNorm(t.numero_doc) || Number(sacado) !== Number(t.sacado_id))) {
+    if (numero && !t.b_simulacao && !permiteDup(req) && (numDocNorm(numero) !== numDocNorm(t.numero_doc) || Number(sacado) !== Number(t.sacado_id))) {
       const dup = await tituloDuplicado({ query }, { cedenteId: t.b_cedente_id, sacadoId: sacado, numero, excetoIds: [id] });
-      if (dup) return res.status(409).json({ error: msgDuplicado(numero, dup) });
+      if (dup) return respDup(res, [msgDuplicado(numero, dup)]);
     }
     // dias = (vencimento + float) prorrogado p/ dia útil, contado a partir da movimentação
     const base = t.base_mov || null;
@@ -1442,23 +1455,25 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
 
     await client.query(`update bordero set cedente_id=$2, dt_movimentacao=$3::date, perc_desagio=$4, perc_comissao=$5,
                           perc_iof=$6, perc_iof_adicional=$7 where id=$1`, [id, cedenteId, dtMov, pDes, pAdv, pIof, pIofAd]);
-    const repetido = duplicadoNaLista(titulos);
-    if (repetido) { await client.query('rollback'); return res.status(409).json({ error: 'O título ' + repetido + ' está lançado duas vezes para o mesmo sacado neste borderô. Duplicidade não permitida.' }); }
-    // títulos que continuam neste borderô não contam como duplicidade entre si (já checados acima)
-    const idsDaLista = titulos.map(t => Number(t.id)).filter(Boolean);
-    const dupCheck = async (sacadoId, numero, exceto) =>
-      tituloDuplicado(client, { cedenteId, sacadoId, numero, excetoIds: idsDaLista.concat(exceto ? [exceto] : []) });
+    // aviso de duplicidade: títulos que continuam neste borderô não contam entre si (repetição na lista checada à parte)
+    if (!permiteDup(req)) {
+      const msgs = [];
+      const repetido = duplicadoNaLista(titulos);
+      if (repetido) msgs.push('O título ' + repetido + ' está lançado duas vezes para o mesmo sacado neste borderô.');
+      const idsDaLista = titulos.map(t => Number(t.id)).filter(Boolean);
+      for (const t of titulos) {
+        const numero = t.numero_doc ? String(t.numero_doc).trim() : null;
+        const dup = numero ? await tituloDuplicado(client, { cedenteId, sacadoId: Number(t.sacado_id), numero, excetoIds: idsDaLista }) : null;
+        if (dup) msgs.push(msgDuplicado(numero, dup));
+      }
+      if (msgs.length) { await client.query('rollback'); return respDup(res, msgs); }
+    }
     let tId = null;
     for (const t of titulos) {
       const valor = Number(t.valor_titulo), floatD = Number(t.float_dias) || 0, sacadoId = Number(t.sacado_id);
       const venc = String(t.dt_vencimento).slice(0, 10);
       const numero = t.numero_doc ? String(t.numero_doc).trim() : null;
       const existe = t.id && porId.has(String(t.id));
-      const dupA = numero ? await dupCheck(sacadoId, numero, existe ? Number(t.id) : 0) : null;
-      if (dupA) {
-        await client.query('rollback');
-        return res.status(409).json({ error: msgDuplicado(numero, dupA) });
-      }
       const dias = diasEntre(dtMov, vencEfetivo(venc, floatD));
       const c = calcTitulo(valor, dias, pDes, pAdv, pIof, pIofAd, despPad);
       if (existe) {
@@ -1538,9 +1553,9 @@ router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res
     const desp = ref ? Number(ref.desp) || 0 : 0;
 
     await client.query('begin');
-    if (numeroDoc) {
+    if (numeroDoc && !permiteDup(req)) {
       const dup = await tituloDuplicado(client, { cedenteId: b.cedente_id, sacadoId, numero: numeroDoc });
-      if (dup) { await client.query('rollback'); return res.status(409).json({ error: msgDuplicado(numeroDoc, dup) }); }
+      if (dup) { await client.query('rollback'); return respDup(res, [msgDuplicado(numeroDoc, dup)]); }
     }
     const pIofAd = b.perc_iof_adicional != null ? Number(b.perc_iof_adicional) : 0.38;
     const dias = diasEntre(b.base_mov, vencEfetivo(venc, floatD));
