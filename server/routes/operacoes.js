@@ -2311,13 +2311,14 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
       if (!isFinite(j) || j < 0) return res.status(400).json({ error: 'Taxa de juros inválida' });
       juros = j;
     }
-    const floatD = Number(t.float_dias) || 0;
     // título baixado parcialmente: juros sobre o SALDO e a partir da data da última baixa
     const parcial = Number(t.vb) > 0 && Number(t.saldo) < Number(t.valor_titulo) - 0.005;
     const baseValor = parcial ? Number(t.saldo) : Number(t.valor_titulo);
     const baseData = (parcial && t.ult_baixa) ? t.ult_baixa : t.base_mov;
+    // Regra do Leo (09/12): na prorrogação NÃO entra float nem ajuste de dia útil — juros em dias
+    // corridos, do dia seguinte ao vencimento atual até a nova data (05/12 -> 09/12 = 4 dias).
     let dias = Number(t.qtd_dias) || 0;
-    if (baseData) dias = diasEntre(baseData, vencEfetivo(novo, floatD));
+    if (baseData) dias = diasEntre(baseData, new Date(String(novo).slice(0, 10) + 'T00:00:00'));
     const liqAntigo = Number(t.valor_liquido) || 0;
     const calc = j => calcTitulo(baseValor, dias, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     const r2 = v => Math.round(v * 100) / 100;
@@ -2325,8 +2326,15 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // a prorrogação cobra só da data da baixa de juros até o novo vencimento.
     const venc0 = String(t.venc_atual || '').slice(0, 10);
     const desdeJuros = (!parcial && t.ult_juros && t.base_mov && t.ult_juros > venc0) ? t.ult_juros : null;
-    const liqRef = j => desdeJuros
-      ? calcTitulo(baseValor, diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00')), j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
+    // Referência = o MESMO cálculo (mesma base e taxa) até o vencimento atual, sem float. Antes comparava
+    // com o líquido gravado no borderô: em títulos migrados da Cuper ele inclui o float do cheque, então
+    // numa prorrogação curta os juros davam zero.
+    let diasRef = null;
+    if (desdeJuros) diasRef = diasEntre(t.base_mov, new Date(desdeJuros + 'T00:00:00'));
+    else if (baseData && venc0) diasRef = Math.max(0, diasEntre(baseData, new Date(venc0 + 'T00:00:00')));
+    if (diasRef != null && diasRef > dias) diasRef = dias;
+    const liqRef = j => diasRef != null
+      ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
       : liqAntigo;
     const custo = j => r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
     // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
@@ -2363,7 +2371,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const jpendTit = r2(t.juros_pendentes);
     // só simulação: mostra na tela os juros em R$ antes de gravar
     if (req.body.simular) {
-      return res.json({ ok: true, simulacao: true, taxa: juros, dias, base: baseValor, parcial, juros_valor: jurosPend,
+      return res.json({ ok: true, simulacao: true, taxa: juros, dias, dias_juros: diasRef != null ? dias - diasRef : null, base: baseValor, parcial, juros_valor: jurosPend,
         tarifa_sugerida: tarifaSug, tarifa, juros_pendentes: jpendTit, desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
