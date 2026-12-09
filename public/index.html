@@ -1281,7 +1281,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         </div>
         <div class="prcard" id="prOpts" style="display:none">
           <div class="prrow">
-            <label id="prSacWrap" style="display:none">Sacado<select id="prSac" onchange="prAtualiza()"></select></label>
+            <label id="prSacWrap" style="display:none">Sacado<select id="pmSac" onchange="prAtualiza()"></select></label>
             <label>Vencimento da promissória<input type="date" id="prVenc"></label>
             <label>Praça de pagamento<input id="prPraca" placeholder="Salvador/BA"></label>
           </div>
@@ -2467,7 +2467,7 @@ var GEAR_SVG=(function(){var n=8,R=11.2,r=8.4,h=3.6,c=12,st=2*Math.PI/n,d='';
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F5C518" fill-rule="evenodd" d="'+d+'"/></svg>';})();
 function gearHTML(sz){return '<span class="gear" title="Buscando…"'+(sz?' style="width:'+sz+'px;height:'+sz+'px"':'')+'>'+GEAR_SVG+'</span>';}
 function gearLinha(cols){return '<tr><td colspan="'+cols+'" class="gearTd">'+gearHTML(24)+'</td></tr>';}
-(function(){var alvo=null,quando=0,pend=0,el=null,desde=0,tmOff=null;
+(function(){var alvo=null,quando=0,seq=0,ativo=0,el=null,tmFim=null,fixo=false;
   function filtroEl(t){if(!t||!t.tagName)return null;
     if(t.closest&&t.closest('.ced-list')){var w=t.closest('.ced-wrap');return w?w.querySelector('input'):null;}
     if(t.tagName==='INPUT'){var ty=(t.type||'text').toLowerCase();return ['password','file','hidden'].indexOf(ty)>=0?null:t;}
@@ -2479,26 +2479,39 @@ function gearLinha(cols){return '<tr><td colspan="'+cols+'" class="gearTd">'+gea
   document.addEventListener('input',marca,true);document.addEventListener('change',marca,true);
   document.addEventListener('keydown',function(e){if(e.key==='Enter')marca(e);},true);
   document.addEventListener('click',marca,true);
-  function posiciona(){if(!el||!alvo)return;var b=alvo.getBoundingClientRect();
-    if(!b.width&&!b.height){el.classList.remove('on');return;}
-    var sz=Math.max(14,Math.min(18,b.height-10)),ty=(alvo.type||'').toLowerCase(),x;
-    if(alvo.tagName==='BUTTON'||ty==='checkbox'||ty==='radio')x=b.right+6;
-    else{var dir=8;if(alvo.tagName==='SELECT'||ty==='date')dir=26;
-      var w=alvo.parentNode;if(w&&w.classList&&w.classList.contains('temx'))dir=32;x=b.right-dir-sz;}
-    el.style.width=el.style.height=sz+'px';el.style.left=x+'px';el.style.top=(b.top+(b.height-sz)/2-2)+'px';}
-  function liga(){pend++;clearTimeout(tmOff);
-    if(!el){el=document.createElement('div');el.id='buscaGear';el.innerHTML=GEAR_SVG;document.body.appendChild(el);}
-    if(!el.classList.contains('on'))desde=Date.now();posiciona();el.classList.add('on');}
-  function desliga(){pend=Math.max(0,pend-1);if(pend)return;
-    // fica pelo menos meio segundo na tela, para dar tempo de ver
-    tmOff=setTimeout(function(){if(!pend&&el)el.classList.remove('on');},Math.max(0,500-(Date.now()-desde)));}
-  window.addEventListener('scroll',function(){if(el&&el.classList.contains('on'))posiciona();},true);
-  window.addEventListener('resize',function(){if(el&&el.classList.contains('on'))posiciona();});
+  // Posição fixa: nos campos de cedente/sacado a engrenagem fica DENTRO do campo, sempre no mesmo ponto
+  // (à esquerda do ×), presa ao próprio campo — não pula ao rolar nem quando o × aparece.
+  function posiciona(a){if(!el)return;var w=a.parentNode;
+    if(w&&w.classList&&w.classList.contains('ced-wrap')){
+      if(el.parentNode!==w)w.appendChild(el);fixo=false;el.style.position='absolute';
+      var sz=Math.max(14,Math.min(18,a.offsetHeight-12));el.style.width=el.style.height=sz+'px';
+      el.style.left='auto';el.style.right='30px';el.style.top=Math.round((a.offsetHeight-sz)/2-2+a.offsetTop)+'px';return;}
+    if(el.parentNode!==document.body)document.body.appendChild(el);fixo=true;el.style.position='fixed';el.style.right='auto';
+    var b=a.getBoundingClientRect();if(!b.width&&!b.height){el.classList.remove('on');return;}
+    var sz2=Math.max(14,Math.min(18,b.height-10)),ty=(a.type||'').toLowerCase(),x;
+    if(a.tagName==='BUTTON'||ty==='checkbox'||ty==='radio')x=b.right+6;
+    else x=b.right-((a.tagName==='SELECT'||ty==='date')?26:8)-sz2;
+    el.style.width=el.style.height=sz2+'px';el.style.left=Math.round(x)+'px';el.style.top=Math.round(b.top+(b.height-sz2)/2-2)+'px';}
+  function liga(a){if(!el){el=document.createElement('div');el.id='buscaGear';el.innerHTML=GEAR_SVG;}
+    clearTimeout(tmFim);el._a=a;posiciona(a);el.classList.add('on');
+    tmFim=setTimeout(desliga,30000);} // segurança: nunca fica girando para sempre
+  function desliga(){clearTimeout(tmFim);if(el)el.classList.remove('on');}
+  window.addEventListener('scroll',function(){if(fixo&&el&&el.classList.contains('on')&&el._a)posiciona(el._a);},true);
+  // Some no EXATO momento em que o resultado chega: quando a tela lê a resposta (json/text) da busca
+  // mais recente, a engrenagem sai no mesmo instante em que a lista é desenhada.
+  // Só a última busca conta; uma resposta antiga (já trocada por outra) não mexe na engrenagem.
   var _f=window.fetch;window.fetch=function(u,o){
     var m=String((o&&o.method)||(u&&typeof u!=='string'&&u.method)||'GET').toUpperCase();
-    var vale=m==='GET'&&alvo&&Date.now()-quando<1600&&document.body.contains(alvo);
+    var url=(typeof u==='string')?u:((u&&u.url)||'');
+    // checagens de fundo (servidor acordado, login) não são busca: não mexem na engrenagem
+    var vale=m==='GET'&&!/\/api\/(health|auth\/)/.test(url)&&alvo&&Date.now()-quando<1600&&document.body.contains(alvo);
     var p=_f.apply(window,arguments);if(!vale)return p;
-    liga();p.then(desliga,desliga);return p;};
+    var meu=++seq;ativo=meu;liga(alvo);
+    function fim(){if(ativo===meu){ativo=0;desliga();}}
+    return p.then(function(r){
+      ['json','text','blob','arrayBuffer'].forEach(function(k){var orig=r[k];if(typeof orig!=='function')return;
+        r[k]=function(){var q=orig.apply(r,arguments);q.then(fim,fim);return q;};});
+      if(!r.ok)fim();return r;},function(e){fim();throw e;});};
 })();
 function forcarLogin(){setToken('');NEG_USER=null;var l=document.getElementById('login');if(l)l.classList.remove('hide');}
 function mostraUsuario(){if(!NEG_USER)return;var n=document.getElementById('uName');if(n)n.textContent=NEG_USER.nome;
@@ -3923,7 +3936,7 @@ function prCarrega(){
     PR.total=tot;
     document.getElementById('prBordInfo').innerHTML='<b>Borderô '+esc(d.bordero.numero)+'</b> · '+esc(d.empresa.nome)+' · cedente '+esc(d.cedente)+' · '+(d.sacados||[]).length+' sacado(s) · total R$ '+fmtM(tot);
     // popular select de sacados
-    var ss=document.getElementById('prSac');ss.innerHTML=(d.sacados||[]).map(function(s,i){var v=s.titulos.reduce(function(x,t){return x+(Number(t.valor_titulo)||0);},0);return '<option value="'+i+'">'+esc(s.nome||'—')+' · R$ '+fmtM(v)+'</option>';}).join('');
+    var ss=document.getElementById('pmSac');ss.innerHTML=(d.sacados||[]).map(function(s,i){var v=s.titulos.reduce(function(x,t){return x+(Number(t.valor_titulo)||0);},0);return '<option value="'+i+'">'+esc(s.nome||'—')+' · R$ '+fmtM(v)+'</option>';}).join('');
     document.getElementById('prModes').style.display='';document.getElementById('prOpts').style.display='';
     // vencimento padrão: maior vencimento dos títulos do borderô
     var maxv='';(d.sacados||[]).forEach(function(s){s.titulos.forEach(function(t){if(t.dt_vencimento&&t.dt_vencimento>maxv)maxv=t.dt_vencimento;});});
@@ -3943,7 +3956,7 @@ function prAtualiza(){
   if(!PR.dados)return;var p=document.getElementById('prPrev');
   if(PR.mode==='total'){p.innerHTML='1 promissória · emitente <b>'+esc(PR.dados.cedente)+'</b> (cedente) · valor R$ '+fmtM(PR.total);}
   else if(PR.mode==='porsacado'){p.innerHTML=(PR.dados.sacados||[]).length+' promissória(s), uma por sacado · emitente <b>'+esc(PR.dados.cedente)+'</b> (cedente).';}
-  else{var i=+document.getElementById('prSac').value||0;var nm=(PR.dados.sacados[i]||{}).nome||'—';p.innerHTML='1 promissória · emitente <b>'+esc(nm)+'</b> (sacado) · valor R$ '+fmtM(prSacValor(i));}
+  else{var i=+document.getElementById('pmSac').value||0;var nm=(PR.dados.sacados[i]||{}).nome||'—';p.innerHTML='1 promissória · emitente <b>'+esc(nm)+'</b> (sacado) · valor R$ '+fmtM(prSacValor(i));}
 }
 // valor por extenso (R$)
 function prExtenso(v){
@@ -3991,7 +4004,7 @@ function prPDF(){
   }else if(PR.mode==='porsacado'){
     (d.sacados||[]).forEach(function(s,i){var v=prSacValor(i);if(v>0)notas.push(prNotaHTML(d.cedente,d.cedente_doc,'',v,emp,favDoc,venc,praca,emp));});
   }else{
-    var i=+document.getElementById('prSac').value||0;var s=d.sacados[i];
+    var i=+document.getElementById('pmSac').value||0;var s=d.sacados[i];
     notas.push(prNotaHTML(s.nome,s.sacado_doc,s.endereco,prSacValor(i),emp,favDoc,venc,praca,emp));
   }
   var body=notas.map(function(n){return '<div class="frame"><div class="inner">'+
