@@ -2237,7 +2237,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div style="font-size:13px;margin-bottom:10px" id="bxPendTxt"></div>
     <div class="field"><label>Motivo da pendência</label><input id="bxPendMotivo" type="text" style="text-transform:uppercase"></div>
     <div class="muted" style="font-size:12px;margin-bottom:12px">A pendência entra em Pendências do Cliente como Dívida do cedente, com vencimento na data da baixa.</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mini" id="bxPendJuros" style="display:none;color:#f0a868;border-color:#6a5a3a" onclick="bxPendBaixaJuros()" title="Abate só os juros: o título continua em aberto e o que faltar dos juros fica pendente">Baixa de juros</button><button class="mini" onclick="bxPendEscolha(false)">Deixar baixa parcial</button><button class="mini on" onclick="bxPendEscolha(true)">Gerar pendência da diferença</button></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mini" id="bxPendJuros" style="display:none;color:#f0a868;border-color:#6a5a3a" onclick="bxPendBaixaJuros()" title="Abate só os juros: o título continua em aberto e o que faltar dos juros fica pendente">Baixa de juros</button><button class="mini" onclick="bxPendEscolha(true)">Gerar pendência da diferença</button><button class="mini on" onclick="bxPendEscolha(false)">Deixar baixa parcial</button></div>
   </div>
 </div></div>
 <div class="modal" id="bxHistModal"><div class="sheet" style="max-width:520px">
@@ -2810,6 +2810,17 @@ function bvSalvar(){
 function bordVencEfetivo(venc,fl){return vencEfetivoCalc(venc,fl);}
 function toggleEditBordero(){bordEdit=!bordEdit;if(curBordero)openBorderoDetail(curBordero.id);}
 function apiPatch(url,body,method){return fetch(url,{method:method||'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}
+// Possível título duplicado (mesmo nº + sacado + cedente): o servidor avisa; o usuário confirma e lança mesmo assim
+function apiComDup(url,body,method,onResp){
+  return apiPatch(url,body,method).then(function(r){
+    if(r&&r.duplicidade){
+      confirmaAcao({titulo:'Possível duplicidade',msg:(r.duplicados||[r.error]).join('  •  ')+'  Deseja lançar mesmo assim?',rotulo:'Lançar mesmo assim',
+        onOk:function(){var b=Object.assign({},body||{},{permitir_duplicidade:true});apiPatch(url,b,method).then(onResp).catch(function(e){toast('Falha: '+e.message);});}});
+      return;
+    }
+    onResp(r);
+  });
+}
 function bordFaturar(){var nf=document.getElementById('bNf').value.trim();
   apiPatch('/api/operacoes/borderos/'+curBordero.id+'/faturar',{nota_fiscal:nf}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Taxa baixada / NF registrada'+(nf?' ('+nf+')':''));openBorderoDetail(curBordero.id);});}
@@ -2867,12 +2878,12 @@ function titSalvarModal(){
     if(!tfSacId){toast('Escolha o sacado');return;}
     if(!(body.valor_titulo>0)){toast('Informe o valor');return;}
     if(!body.dt_vencimento){toast('Informe o vencimento');return;}
-    apiPatch('/api/operacoes/borderos/'+curBordero.id+'/titulos',body,'POST').then(function(r){
+    apiComDup('/api/operacoes/borderos/'+curBordero.id+'/titulos',body,'POST',function(r){
       if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título incluído e borderô recalculado');openBorderoDetail(curBordero.id);
     }).catch(function(e){toast('Falha: '+e.message);});
     return;
   }
-  apiPatch('/api/operacoes/titulos/'+tfTitId,body).then(function(r){
+  apiComDup('/api/operacoes/titulos/'+tfTitId,body,'PATCH',function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();toast('Título atualizado e borderô recalculado');openBorderoDetail(curBordero.id);});}
 // busca genérica de pessoa (cedente ou sacado) ligada a um input + lista
 function bindCedenteSearch(inputId,listId,onPick){bindPessoaSearch(inputId,listId,'cedentes',onPick);}
@@ -2898,7 +2909,7 @@ function efetivarSimulacao(){
   if(!curBordero||!curBordero.simulacao)return;
   if(!confirm('Transformar esta simulação em borderô de verdade? Ela receberá um número e passará a valer.'))return;
   toast('Efetivando…');
-  apiPatch('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST').then(function(r){
+  apiComDup('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST',function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     toast('Virou o borderô '+r.numero+'. Arquivos lidos indo para o Google Drive');openBorderoDetail(curBordero.id);
     var _bid=curBordero.id;setTimeout(function(){if(curBordero&&curBordero.id===_bid)bdArqCarrega(_bid);},8000);
@@ -6620,7 +6631,27 @@ function nbAddRow(){
   tb.appendChild(tr);moneyArmAll(tr);
   tr.querySelector('.delrow').onclick=function(){tr.remove();nbRecalc();};
   tr.querySelectorAll('.nbVal,.nbVenc,.nbFl').forEach(function(i){i.addEventListener('input',nbRecalc);});
+  tr.querySelector('.nbNum').addEventListener('change',function(){nbDupCheckAll();});
   nbWireSacado(tr);
+}
+// Possível título duplicado (mesmo nº + sacado + cedente): avisa na hora, na linha; ao gravar pede confirmação
+function nbNumNorm(v){return String(v==null?'':v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^0+(?=.)/,'');}
+var nbDupT=null;
+function nbDupCheckAll(){clearTimeout(nbDupT);nbDupT=setTimeout(nbDupCheckRun,150);}
+function nbDupMarca(tr,msg){var n=tr.querySelector('.nbNum');if(!n)return;var av=tr.querySelector('.nbDupAv');
+  n.style.borderColor=msg?'#e86d6d':'';n.title=msg||'';
+  if(msg){if(!av){av=document.createElement('div');av.className='nbDupAv';av.style.cssText='color:#e86d6d;font-size:10px;margin-top:2px;max-width:220px;white-space:normal';n.insertAdjacentElement('afterend',av);}av.textContent=msg;}
+  else if(av)av.remove();}
+async function nbDupCheckRun(){
+  var rows=[].slice.call(document.querySelectorAll('#nbRows tr'));var vistos={};
+  var ids=rows.map(function(tr){return tr.dataset.tituloId;}).filter(Boolean).join(',');
+  for(var i=0;i<rows.length;i++){var tr=rows[i];var num=(tr.querySelector('.nbNum')||{}).value||'';var n=nbNumNorm(num),sac=tr.dataset.sacadoId;
+    if(!n||!sac){nbDupMarca(tr,'');continue;}
+    var k=sac+'|'+n;if(vistos[k]){nbDupMarca(tr,'⚠️ Nº '+num.trim()+' repetido para o mesmo sacado neste borderô. Possível duplicidade.');continue;}vistos[k]=1;
+    if(!nbCedId){nbDupMarca(tr,'');continue;}
+    try{var d=await fetch('/api/operacoes/titulos/duplicado?cedente_id='+nbCedId+'&sacado_id='+sac+'&numero='+encodeURIComponent(num)+(ids?'&exceto='+ids:'')).then(function(r){return r.json();});
+      nbDupMarca(tr,d&&d.duplicado?'⚠️ '+d.mensagem:'');}catch(e){}
+  }
 }
 // preenche uma linha de título com dados prontos (importação de NF-e)
 function nbAddRowData(d){
@@ -6631,6 +6662,7 @@ function nbAddRowData(d){
   if(d.valor!=null)tr.querySelector('.nbVal').value=d.valor;
   if(d.venc)tr.querySelector('.nbVenc').value=d.venc;
   if(d.float!=null)tr.querySelector('.nbFl').value=d.float;
+  nbDupCheckAll();
   return tr;
 }
 function nbImpMsgLimpa(){NB_IMP=null;var m=document.getElementById('nbImpMsg');if(m){m.textContent='';m.style.color='';}}
@@ -6820,7 +6852,7 @@ async function nbImportFiles(files){
   }
   if(!nbCedId&&ctx.cedDoc){
     try{var ced=await fetch('/api/operacoes/cedentes/by-doc?doc='+encodeURIComponent(ctx.cedDoc)).then(function(r){return r.json();});
-      if(ced&&ced.id){nbCedId=ced.id;document.getElementById('nbCedInput').value=ced.nome;
+      if(ced&&ced.id){nbCedId=ced.id;nbDupCheckAll();document.getElementById('nbCedInput').value=ced.nome;
         nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);nbAvisaDocsCedente(ced);
       }else erros.push({txt:'Cedente do arquivo (CNPJ '+fmtDoc(ctx.cedDoc)+') não está cadastrado — selecione ou cadastre.',ok:function(){return !!nbCedId;}});
     }catch(e){}
@@ -6838,7 +6870,7 @@ function nbWireSacado(tr){
     t=setTimeout(function(){fetch('/api/operacoes/sacados?ativos=1&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
       var arr=d.sacados||[];list.innerHTML='';arr.forEach(function(c){var b=document.createElement('button');
         b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+'</span>';
-        b.onclick=function(){inp.value=c.nome;tr.dataset.sacadoId=c.id;list.classList.remove('open');};list.appendChild(b);});
+        b.onclick=function(){inp.value=c.nome;tr.dataset.sacadoId=c.id;list.classList.remove('open');nbDupCheckAll();};list.appendChild(b);});
       if(!arr.length){var nb=document.createElement('button');nb.className='nbSacNovo';
         nb.innerHTML='<span style="color:var(--accent)">+ Cadastrar sacado novo</span> <span class="muted" style="font-size:11px">nenhum sacado ativo encontrado para "'+esc(q)+'"</span>';
         nb.onclick=function(){list.classList.remove('open');nbCadastrarSacado(tr,q);};list.appendChild(nb);}
@@ -6855,7 +6887,7 @@ function nbCadastrarSacado(tr,q){
 }
 function nbSacadoCadastrado(rt,id,nome){
   var tr=rt.tr;
-  if(tr&&document.body.contains(tr)){tr.dataset.sacadoId=id;tr.querySelector('.nbSac').value=nome;var n=tr.querySelector('.nbNum');if(n)setTimeout(function(){n.focus();},50);}
+  if(tr&&document.body.contains(tr)){tr.dataset.sacadoId=id;tr.querySelector('.nbSac').value=nome;nbDupCheckAll();var n=tr.querySelector('.nbNum');if(n)setTimeout(function(){n.focus();},50);}
   toast('Sacado cadastrado e colocado no '+(nbModo==='simulacao'?'simulador':'borderô'));
 }
 document.addEventListener('click',function(e){if(!e.target.closest('.nbSacWrap'))document.querySelectorAll('.nbSacList.open').forEach(function(l){l.classList.remove('open');});});
@@ -7152,7 +7184,7 @@ function nbGravar(){
     var k=0;document.querySelectorAll('#nbRows tr').forEach(function(tr){var v=+tr.querySelector('.nbVal').value||0,venc=tr.querySelector('.nbVenc').value,sac=tr.dataset.sacadoId;
       if(!v&&!venc&&!sac)return;if(tr.dataset.tituloId)titulos[k].id=+tr.dataset.tituloId;k++;});
     var eid=nbEditId;toast('Salvando alterações…');
-    apiPatch('/api/operacoes/borderos/'+eid+'/completo',body,'PUT').then(function(r){
+    apiComDup('/api/operacoes/borderos/'+eid+'/completo',body,'PUT',function(r){
       if(r.error){toast('Erro: '+r.error);return;}
       toast((sim?'Simulação #'+eid:'Borderô '+r.numero)+' alterado · líquido a pagar R$ '+fmtM(r.liquido_a_pagar));
       var _arqs=nbArqs.slice();nbSairEdicao();openBorderoDetail(eid);nbEnviaArquivos(eid,_arqs,sim);
@@ -7160,7 +7192,7 @@ function nbGravar(){
     return;
   }
   toast(sim?'Salvando simulação…':'Gravando borderô…');
-  apiPatch('/api/operacoes/borderos',body,'POST').then(function(r){
+  apiComDup('/api/operacoes/borderos',body,'POST',function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     toast(sim?('Simulação #'+r.bordero_id+' salva'):('Borderô '+r.numero+' gravado'+(r.recompra>0?' · recompra baixada':'')));
     var _arqs=nbArqs.slice();nbLimpar();openBorderoDetail(r.bordero_id);nbEnviaArquivos(r.bordero_id,_arqs,sim);
@@ -7173,7 +7205,7 @@ function nbGravar(){
       list.innerHTML='';var arr=d.cedentes||[];
       arr.forEach(function(c){var b=document.createElement('button');
         b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+(c.inativo?' · inativo':'')+'</span>';
-        b.onclick=function(){inp.value=c.nome;nbCedId=c.id;
+        b.onclick=function(){inp.value=c.nome;nbCedId=c.id;nbDupCheckAll();
           nbCedData=c;nbAplicaTaxaTipo();
           document.querySelectorAll('#nbRows .nbFl').forEach(function(i){if(!i.value||i.value==='0')i.value=nbCedFloat;});
           list.classList.remove('open');nbCarregaRecompra(c.id);nbCarregaPendencias(c.id);nbRecalc();toast('Dados do cedente carregados (taxas e float)');nbAvisaDocsCedente(c);};
