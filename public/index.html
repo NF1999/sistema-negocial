@@ -2207,6 +2207,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field" style="flex:1"><label>Multa (R$)</label><input id="bxMulta" type="text" class="money" value="0" oninput="bxAcrescimo()"></div>
       <div class="field" style="flex:1"><label>Tarifa do título (R$)</label><input id="bxTarifa" type="text" class="money" value="0" oninput="bxAcrescimo()"></div>
     </div>
+    <div class="field" id="bxDesagioFld"><label>Deságio concedido (R$)</label><input id="bxDesagio" type="text" class="money" value="0" oninput="bxAcrescimo()" title="Desconto dado no pagamento (ex.: pago antes do vencimento). Abate o saldo sem ser recebido e diminui a receita no Financeiro/Cedente."></div>
     <div class="muted" id="bxResumoTxt" style="font-size:12px;margin-bottom:10px"></div>
     <div id="bxJurosRes" style="font-size:12px;margin-bottom:10px;color:#e8c07a"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="mini" data-close>Cancelar</button>
@@ -3534,10 +3535,10 @@ function rfBuscar(){
   fetch('/api/operacoes/relatorios/financeiro?'+p.toString()).then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Não foi possível buscar. Tente de novo.</td></tr>';return;}RF.rows=d.borderos||[];RF.resumo=d.resumo||{};var r=RF.resumo;if(r.truncado||r.titulos_truncado)toast('Muitos resultados: a lista foi cortada. Use um período menor.');
     document.getElementById('rfPdfBtn').disabled=!RF.rows.length;
-    RF.pend=d.pendencias_recebidas||[];
-    document.getElementById('rfPdfBtn').disabled=!RF.rows.length&&!RF.pend.length;
-    if(!RF.rows.length&&!RF.pend.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
-    tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('')+rfPendRows(false);
+    RF.pend=d.pendencias_recebidas||[];RF.desag=d.desagios||[];
+    document.getElementById('rfPdfBtn').disabled=!RF.rows.length&&!RF.pend.length&&!RF.desag.length;
+    if(!RF.rows.length&&!RF.pend.length&&!RF.desag.length){tb.innerHTML='<tr><td colspan="15" class="muted" style="padding:16px">Nenhum borderô com esses filtros.</td></tr>';return;}
+    tb.innerHTML=RF.rows.map(function(b){return '<tr class="rfbor"><td>'+fmtD(rfData(b))+'</td><td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td><td title="'+esc(b.cedente||'')+'">'+esc(relTrunc(b.cedente||'—',24))+'</td><td class="num">'+esc(b.qtd_titulos)+'</td><td class="num">'+fmtM(b.bruto)+'</td><td class="num">'+fmtM(b.desagio)+'</td><td class="num">'+fmtM(b.advalorem)+'</td><td class="num">'+fmtM(b.iof_base)+'</td><td class="num">'+fmtM(b.iof_adic)+'</td><td class="num">'+fmtM(b.despesa)+'</td><td class="num">'+fmtM(b.recompra)+'</td><td class="num">'+fmtM(b.recompra_juros)+'</td><td class="num">'+fmtM(b.pendencias)+'</td><td class="num">'+fmtM(b.liquido)+'</td></tr>'+rfSacRows(b,false);}).join('')+rfPendRows(false)+rfDesagRows(false);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 // sub-linhas com os sacados (títulos) do borderô, no filtro de situação/cobrança
@@ -3550,18 +3551,26 @@ function rfPendRows(pdf){var a=RF.pend||[];if(!a.length)return '';
   var R=pdf?function(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}:function(v){return '<td class="num">'+fmtM(v)+'</td>';};
   var h='<tr'+(pdf?'':' class="rfbor"')+'><td colspan="15" style="font-weight:700'+(pdf?'':';color:#9a9aa5')+'">Pendências recebidas (fora de borderô)</td></tr>';
   return h+a.map(function(p){return '<tr><td>'+fmtD(p.dt_pagamento)+'</td><td>'+(pdf?esc(p.empresa):'<span class="emp e'+p.empresa_id+'">'+esc(p.empresa)+'</span>')+'</td><td>'+(p.tipo==='A'?'Adiant.':'Dívida')+'</td><td title="'+esc(p.motivo||'')+'">'+esc(relTrunc(p.cedente||'—',pdf?28:24))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>'+R(p.juros)+R(p.principal)+'<td></td></tr>';}).join('');}
-function rfPDF(){if(!RF.rows.length&&!(RF.pend||[]).length)return;
+// deságios concedidos (recompra de título a vencer e baixa com deságio): diminuem a receita
+function rfDesagRows(pdf){var a=RF.desag||[];if(!a.length)return '';
+  var tot=a.reduce(function(s,x){return s+(+x.valor||0);},0);
+  var V=function(v){return '− '+(pdf?relMoedaP(v):fmtM(v));};
+  var h='<tr'+(pdf?'':' class="rfbor"')+'><td colspan="13" style="font-weight:700'+(pdf?'':';color:#9a9aa5')+'">Deságios concedidos (diminuem a receita)</td><td colspan="2" style="text-align:right;font-weight:700;color:'+(pdf?'#a00':'#e8a0a0')+'">'+V(tot)+'</td></tr>';
+  return h+a.map(function(x){var desc=(x.origem==='recompra'?'Recompra a vencer':'Baixa do título')+' · Doc. '+(x.numero_doc||'—')+' · '+(x.sacado||'—');
+    return '<tr><td>'+fmtD(x.dt)+'</td><td>'+(pdf?esc(x.empresa):'<span class="emp e'+x.empresa_id+'">'+esc(x.empresa)+'</span>')+'</td><td>'+esc(x.bordero_numero||'—')+'</td><td title="'+esc(x.cedente||'')+'">'+esc(relTrunc(x.cedente||'—',pdf?28:24))+'</td><td colspan="9" title="'+esc(desc)+'">'+esc(relTrunc(desc,pdf?90:80))+'</td><td colspan="2" style="text-align:right;color:'+(pdf?'#a00':'#e8a0a0')+'">'+V(x.valor)+'</td></tr>';}).join('');}
+function rfPDF(){if(!RF.rows.length&&!(RF.pend||[]).length&&!(RF.desag||[]).length)return;
   var de=document.getElementById('rfDe').value,ate=document.getElementById('rfAte').value;
   var baseTxt=document.getElementById('rfPor').value==='emissao'?'emissão':'mov.';
   var periodo=(de||ate)?(baseTxt+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('')+rfPendRows(true);
+  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('')+rfPendRows(true)+rfDesagRows(true);
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
   relPDF({titulo:'Financeiro / Cedente',landscape:true,
-    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · <b>Receita:</b> '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
+    metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · '+((+r.desagios||0)>0?'<b>Receita bruta:</b> '+relMoedaP(r.receita_bruta)+' − <b>deságios concedidos:</b> '+relMoedaP(r.desagios)+' = ':'')+'<b>Receita:</b> '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
     headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad val.</th><th style="text-align:right">IOF</th><th style="text-align:right">IOF adic.</th><th style="text-align:right">Despesa</th><th style="text-align:right">Recompra</th><th style="text-align:right">Juros rec.</th><th style="text-align:right">Pendência</th><th style="text-align:right">Líquido</th></tr>',
     rowsHtml:rows,
-    footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td>'+R(r.bruto)+R(r.desagio)+R(r.advalorem)+R(r.iof_base)+R(r.iof_adic)+R(r.despesa)+R(r.recompra)+R(r.recompra_juros)+R(r.pendencias)+R(r.liquido)+'</tr></tfoot>'});
+    footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+r.qtd_titulos+'</td>'+R(r.bruto)+R(r.desagio)+R(r.advalorem)+R(r.iof_base)+R(r.iof_adic)+R(r.despesa)+R(r.recompra)+R(r.recompra_juros)+R(r.pendencias)+R(r.liquido)+'</tr>'+
+      '<tr><td colspan="11">Receita'+((+r.desagios||0)>0?' bruta '+relMoedaP(r.receita_bruta)+' (−) deságios concedidos '+relMoedaP(r.desagios)+' = receita':'')+'</td><td colspan="4" style="text-align:right">'+relMoedaP(r.receita)+'</td></tr></tfoot>'});
 }
 
 // ----- Financeiro / Sacado (relação por título, juros atualizados) -----
@@ -4486,7 +4495,8 @@ function baixaAbrir(id,venc,saldo,sacado,parcial,modo){bxTitId=id;bxValorBase=+s
   document.getElementById('bxJpendVal').textContent='R$ '+fmtM(bxJpend);
   document.getElementById('bxData').value=hojeISO();
   document.getElementById('bxValor').value=Math.round(((bxModo==='juros'?0:bxValorBase)+bxJpend)*100)/100;
-  document.getElementById('bxJuros').value='0';document.getElementById('bxMulta').value='0';document.getElementById('bxTarifa').value='0';
+  document.getElementById('bxJuros').value='0';document.getElementById('bxMulta').value='0';document.getElementById('bxTarifa').value='0';document.getElementById('bxDesagio').value='0';
+  document.getElementById('bxDesagioFld').style.display=bxModo==='juros'?'none':'';
   var inf=BX_INFO[id]||{},tx=document.getElementById('bxTaxa');tx.value='';
   tx.placeholder=inf.taxa?('cedente: '+String(inf.taxa).replace('.',',')):'0,00';
   document.getElementById('bxPagante').value='sacado';
@@ -4505,8 +4515,9 @@ function bxJurosCalc(origem){var d=bxDias(),tx=document.getElementById('bxTaxa')
   bxAcrescimo();}
 // Juros/multa somam sozinhos no Valor recebido (soma só a diferença, então um recebido
 // alterado à mão para baixa parcial é mantido e só ganha o acréscimo).
+function bxDesag(){if(bxModo==='juros')return 0;var d=parseFloat(document.getElementById('bxDesagio').value||'0')||0;return Math.max(0,Math.min(bxValorBase,d));}
 function bxAcrescimo(){var j=parseFloat(document.getElementById('bxJuros').value||'0')||0,m=parseFloat(document.getElementById('bxMulta').value||'0')||0,tf=parseFloat(document.getElementById('bxTarifa').value||'0')||0;
-  var acres=Math.round((j+m+tf)*100)/100,dif=Math.round((acres-bxAcresAnt)*100)/100;bxAcresAnt=acres;
+  var acres=Math.round((j+m+tf-bxDesag())*100)/100,dif=Math.round((acres-bxAcresAnt)*100)/100;bxAcresAnt=acres;
   if(dif){var el=document.getElementById('bxValor');var v=parseFloat(el.value||'0')||0;el.value=Math.max(0,Math.round((v+dif)*100)/100);}
   bxResumo();}
 function bxResumo(){var j=parseFloat(document.getElementById('bxJuros').value||'0')||0,m=parseFloat(document.getElementById('bxMulta').value||'0')||0,tf=parseFloat(document.getElementById('bxTarifa').value||'0')||0;
@@ -4521,12 +4532,13 @@ function bxResumo(){var j=parseFloat(document.getElementById('bxJuros').value||'
     else htm+='<b style="color:#9fe0a0">quita os juros</b>';
     document.getElementById('bxResumoTxt').innerHTML=htm+'<br><span class="muted">O título continua em aberto pelo saldo '+fmtM(bxValorBase)+'; os juros passam a contar a partir desta data.</span>';
     bjInfo.innerHTML='';return;}
-  var esperado=bxValorBase+j+m+tf+jp;var dif=v-esperado;
-  var principal=Math.max(0,v-j-m-tf-jp);var resto=Math.round((bxValorBase-principal)*100)/100;
+  var ds=bxDesag();
+  var esperado=bxValorBase+j+m+tf+jp-ds;var dif=v-esperado;
+  var principal=Math.max(0,v-j-m-tf-jp+ds);var resto=Math.round((bxValorBase-principal)*100)/100;
   var ehParcial=resto>0.005;
   var jd=Math.round((j+jp)*100)/100,sobraJ=Math.round((v-m-tf)*100)/100;
   bjInfo.innerHTML=(ehParcial&&jd>0.005&&sobraJ>0.005&&sobraJ<jd-0.005)?'O recebido não cobre nem os juros: use <b>Baixa de juros</b> para abater só os juros e deixar o resto pendente.':'';
-  document.getElementById('bxResumoTxt').innerHTML='Saldo '+fmtM(bxValorBase)+(jp?' + juros pendentes '+fmtM(jp):'')+(j?' + juros '+fmtM(j):'')+(m?' + multa '+fmtM(m):'')+(tf?' + tarifa '+fmtM(tf):'')+' = esperado '+fmtM(esperado)+
+  document.getElementById('bxResumoTxt').innerHTML='Saldo '+fmtM(bxValorBase)+(jp?' + juros pendentes '+fmtM(jp):'')+(j?' + juros '+fmtM(j):'')+(m?' + multa '+fmtM(m):'')+(tf?' + tarifa '+fmtM(tf):'')+(ds?' − deságio '+fmtM(ds):'')+' = esperado '+fmtM(esperado)+
     (ehParcial?' · <b style="color:#e8c07a">baixa parcial — fica saldo '+fmtM(resto)+'</b>':' · <b style="color:#9fe0a0">quita o título</b>')+
     (Math.abs(dif)>=0.01&&!ehParcial?' · <b style="color:'+(dif<0?'#e8a0a0':'#9fe0a0')+'">'+(dif<0?'falta ':'a mais ')+fmtM(Math.abs(dif))+'</b>':'');}
 // Recebido menor que saldo + juros + multa: janela pequena pergunta se fica parcial ou se a diferença vira pendência
@@ -4537,10 +4549,11 @@ function baixaSalvar(){
     tarifa:parseFloat(document.getElementById('bxTarifa').value||'0')||0,
     pagante:document.getElementById('bxPagante').value};
   if(bxModo==='juros'){baixaJurosEnviar(body);return;}
-  var dif=Math.round((bxValorBase+bxJpend+(body.juros||0)+(body.multa||0)+(body.tarifa||0)-(body.valor_baixa||0))*100)/100;
+  body.desagio=bxDesag();
+  var dif=Math.round((bxValorBase+bxJpend+(body.juros||0)+(body.multa||0)+(body.tarifa||0)-body.desagio-(body.valor_baixa||0))*100)/100;
   if(dif>0.005&&body.valor_baixa>0){bxPendBody=body;
     document.getElementById('bxPendMsg').textContent='faltam R$ '+fmtM(dif)+' para quitar';
-    document.getElementById('bxPendTxt').innerHTML='Recebido <b>'+fmtM(body.valor_baixa)+'</b> de <b>'+fmtM(bxValorBase+bxJpend+(body.juros||0)+(body.multa||0)+(body.tarifa||0))+'</b>. Gerar uma pendência de <b>R$ '+fmtM(dif)+'</b> e quitar o título, ou deixar como baixa parcial?';
+    document.getElementById('bxPendTxt').innerHTML='Recebido <b>'+fmtM(body.valor_baixa)+'</b> de <b>'+fmtM(bxValorBase+bxJpend+(body.juros||0)+(body.multa||0)+(body.tarifa||0)-body.desagio)+'</b>'+(body.desagio?' (já com deságio de '+fmtM(body.desagio)+')':'')+'. Gerar uma pendência de <b>R$ '+fmtM(dif)+'</b> e quitar o título, ou deixar como baixa parcial?';
     document.getElementById('bxPendMotivo').value='DIFERENÇA NA LIQUIDAÇÃO DO TÍTULO '+(BX_DOC[bxTitId]||bxTitId);
     // recebido que não passa dos juros: oferece a Baixa de juros (abate só os juros, o título fica em aberto)
     var _jd=(body.juros||0)+bxJpend,_pj=(body.valor_baixa||0)-(body.multa||0)-(body.tarifa||0);
@@ -4611,7 +4624,7 @@ function bxHistorico(id){
     var rows=(d.baixas||[]).map(function(b){
       var est=b.estornado;
       var tp=b.origem==='juros'?'<b style="color:#f0a868">baixa de juros</b>':((b.tipo==='total'?'total':'parcial')+(b.origem==='recompra'?' (recompra)':''));
-      return '<div class="titrow" style="opacity:'+(est?'.5':'1')+'"><span style="flex:1">'+fmtD(b.dt_baixa)+' · '+tp+' · R$ '+fmtM(b.valor)+(Number(b.juros)?' (juros '+fmtM(b.juros)+')':'')+(Number(b.multa)?' (multa '+fmtM(b.multa)+')':'')+(Number(b.tarifa)?' (tarifa '+fmtM(b.tarifa)+')':'')+
+      return '<div class="titrow" style="opacity:'+(est?'.5':'1')+'"><span style="flex:1">'+fmtD(b.dt_baixa)+' · '+tp+' · R$ '+fmtM(b.valor)+(Number(b.juros)?' (juros '+fmtM(b.juros)+')':'')+(Number(b.multa)?' (multa '+fmtM(b.multa)+')':'')+(Number(b.tarifa)?' (tarifa '+fmtM(b.tarifa)+')':'')+(Number(b.desagio)?' <span style="color:#e8a0a0">(deságio '+fmtM(b.desagio)+')</span>':'')+
         (Number(b.jpend_pago)?' <span class="muted">· quitou '+fmtM(b.jpend_pago)+' de juros pendentes</span>':'')+(Number(b.jpend_gerado)?' <span style="color:#e8c07a">· ficaram '+fmtM(b.jpend_gerado)+' pendentes</span>':'')+(est?' — ESTORNADO':'')+'</span>'+
         (est?'':'<button class="mini" onclick="bxEstornaUm('+id+','+b.id+')">Estornar</button>')+'</div>';
     }).join('')||'<div class="muted">Sem pagamentos.</div>';
@@ -4699,6 +4712,7 @@ function comprovanteRender(c){
       (Number(c.juros)?'<div class="row"><span class="k">Juros</span><span class="v">'+m(c.juros)+'</span></div>':'')+
       (Number(c.multa)?'<div class="row"><span class="k">Multa</span><span class="v">'+m(c.multa)+'</span></div>':'')+
       (Number(c.tarifa)?'<div class="row"><span class="k">Tarifa</span><span class="v">'+m(c.tarifa)+'</span></div>':'')+
+      (Number(c.desagio)?'<div class="row"><span class="k">Deságio concedido</span><span class="v">− '+m(c.desagio)+'</span></div>':'')+
       '<div class="row"><span class="k">Data do pagamento</span><span class="v">'+dt(c.dt_baixa)+'</span></div>'+
       '<div class="tot"><span>'+(c.parcial?'Valor recebido (parcial)':'Valor recebido')+'</span><span>'+m(c.valor_baixa)+'</span></div>'+
       (c.parcial?'<div class="row"><span class="k">Saldo devedor</span><span class="v">'+m(c.saldo_devedor)+'</span></div>':'')+
