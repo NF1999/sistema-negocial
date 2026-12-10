@@ -582,6 +582,9 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
       cond.push(condBusca(req.query.q, params, { nomes: ['s.nome', 'ced.nome'], docs: ['s.cpf_cnpj', 'ced.cpf_cnpj'], extras: ['t.numero_doc'] }));
     }
 
+    // se passar do limite, corta os vencidos MAIS ANTIGOS (antes cortava por ordem alfabética
+    // do cedente/sacado e sumiam os do fim do alfabeto, ex.: UNI)
+    const LIMITE = 8000;
     const rows = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.saldo_devedor,
               t.dt_vencimento::text as dt_vencimento,
@@ -602,8 +605,8 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
          left join tipo_documento td on td.id = t.tipo_doc_id
          left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
         where ${cond.join(' and ')}
-        order by ${alvo === 'cedente' ? 'ced.nome' : 's.nome'} nulls last, t.dt_vencimento
-        limit 4000`, params)).rows;
+        order by t.dt_vencimento desc, t.id desc
+        limit ${LIMITE}`, params)).rows;
 
     // último contato (log) por alvo
     const col = alvo === 'cedente' ? 'cedente_id' : 'sacado_id';
@@ -647,7 +650,10 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
         ultima_cobranca: tMap[t.id] || null
       });
     }
-    const sacados = Object.values(grupos).sort((a, b) => b.total - a.total);
+    Object.values(grupos).forEach(g => g.titulos.sort((a, b) => String(a.dt_vencimento).localeCompare(String(b.dt_vencimento)) || a.id - b.id));
+    // cedentes em ordem alfabética (pedido do Leo 10/12); sacados continuam pelo maior valor
+    const sacados = Object.values(grupos).sort((a, b) => alvo === 'cedente'
+      ? String(a.nome).localeCompare(String(b.nome), 'pt-BR') : b.total - a.total);
     const chaveModelo = alvo === 'cedente' ? 'cobranca_cedentes_modelo' : MODELO_CHAVE;
     const modelo = ((await query(`select valor from app_config where chave=$1`, [chaveModelo])).rows[0] || {}).valor || '';
     const totalGeral = sacados.reduce((s, x) => s + x.total, 0);
@@ -658,7 +664,7 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
       alvo,
       empresa: { nome: emp.nome_fantasia || 'Negocial', pix: emp.cnpj || '' },
       modelo, sacados,
-      resumo: { sacados: sacados.length, titulos: rows.length, total: totalGeral, truncado: rows.length >= 4000 }
+      resumo: { sacados: sacados.length, titulos: rows.length, total: totalGeral, truncado: rows.length >= LIMITE }
     });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });

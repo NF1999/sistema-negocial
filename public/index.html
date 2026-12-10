@@ -5344,7 +5344,7 @@ function cvRender(){
   sacs.forEach(function(s){var sel=cvSelTit(s);totSel+=sel.length;if(sel.length)nSelSac++;valSel+=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);});
   var termo=(COB.alvo==='cedente')?'cedente':'sacado';
   res.style.display='';
-  res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> '+termo+'(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande — refine o período</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> '+termo+'(s) receberá(ão) '+(COB.alvo==='cedente'?'a relação':'cobrança')+' · R$ '+cvMoeda(valSel);
+  res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> '+termo+'(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande: só os vencidos mais recentes aparecem — use o período ou a busca</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> '+termo+'(s) receberá(ão) '+(COB.alvo==='cedente'?'a relação':'cobrança')+' · R$ '+cvMoeda(valSel);
   if(!sacs.length){el.innerHTML='<div class="empty" style="padding:24px;text-align:center;color:var(--muted)">Nenhum título vencido em aberto com esses filtros.</div>';return;}
   var isCed=(COB.alvo==='cedente');
   var head='<div class="avfield"><label>Mensagem da '+(isCed?'relação ao cedente':'cobrança')+' <span class="muted">(campos automáticos: '+(isCed?'{cedente} {cedente_cnpj}':'{sacado} {cedente} {cedente_cnpj}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
