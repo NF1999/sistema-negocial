@@ -3177,7 +3177,7 @@ function pendBuscar(){
     arr.forEach(function(p){var tr=document.createElement('tr');
       var senL=p.sentido==='F'?'Factoring deve':(p.tipo==='A'?'Adiantamento':(p.tipo==='D'?'Dívida':'Cedente deve'));
       var acao=p.status==='A'
-        ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'+(Number(p.total_pago)>0?' <button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante dos pagamentos">⧉ Comprovante</button>':'')
+        ? '<button class="mini" onclick="pendResolver('+p.id+')">Resolver</button>'+(Number(p.total_pago)>0?' <button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante dos pagamentos">⧉ Comprovante</button>':' <button class="mini" onclick="pendExcluir('+p.id+')" title="Excluir esta pendência">Excluir</button>')
         : '<button class="mini" onclick="pendComprovante('+p.id+')" title="Comprovante de baixa">⧉ Comprovante</button> <button class="mini" onclick="pendReabrir('+p.id+')">Reabrir</button>';
       var vencido=p.status==='A'&&p.vencimento&&String(p.vencimento).slice(0,10)<hojeISO();
       var parcial=p.status==='A'&&Number(p.total_pago)>0;
@@ -3236,6 +3236,10 @@ function prsConfirmar(){var p=PRS;if(!p)return;
     if(r.error){if(w)w.close();toast('Erro: '+r.error);return;}closeModal();
     if(w)pendComprovante(p.id,w);
     toast(r.quitada?'Pendência resolvida':'Pagamento parcial registrado · saldo R$ '+fmtM(r.saldo));pendBuscar();});}
+function pendExcluir(id){var p=PN_ROWS[id]||{};
+  if(!confirm('Excluir a pendência'+(p.motivo?' "'+p.motivo+'"':'')+(p.valor!=null?' de R$ '+fmtM(p.valor):'')+'? Ela some do sistema e não dá para desfazer.'))return;
+  fetch('/api/operacoes/pendencias/'+id,{method:'DELETE'}).then(function(r){return r.json();}).then(function(r){
+    if(r.error){toast('Erro: '+r.error);return;}toast('Pendência excluída');pendBuscar();}).catch(function(){toast('Erro ao excluir');});}
 function pendReabrir(id){if(!confirm('Reabrir a pendência? Os pagamentos registrados nela serão desfeitos.'))return;
   apiPatch('/api/operacoes/pendencias/'+id+'/reabrir',{},'PATCH').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Pendência reaberta');pendBuscar();});}
@@ -4244,6 +4248,8 @@ function prorCalc(origem){
   var jv=document.getElementById('prorJurosVal'),tj=document.getElementById('prorJuros'),tf=document.getElementById('prorTarifa');
   if(origem==='tarifa'){prorTotalUpd();return;}
   if(origem==='juros')prorJvManual=true;else if(origem!=='abrir')prorJvManual=false;
+  // Regra do Leo: zero nos juros (valor ou taxa) = não cobrar nada -> zera a tarifa também (pode digitar de novo)
+  if((origem==='juros'&&jv.value!==''&&+jv.value===0)||(origem==='taxa'&&tj.value!==''&&+tj.value===0)){tf.value=0;if(origem==='taxa'){jv.value=0;}prorTotalUpd();}
   if(origem==='juros')prorTotalUpd();
   var nv=document.getElementById('prorVenc').value;if(!nv)return;
   var body={dt_vencimento:nv,simular:1};
