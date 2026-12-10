@@ -91,4 +91,10 @@ runMigrations()
         .then((t) => { if (t) console.log('Drive: Consultas criadas em', t.pastas, 'pastas;', t.movidos, 'consultas movidas'); })
         .catch((e) => console.error('Drive Consultas (tenta de novo no próximo início):', e.message));
     }, 20000);
+    // uma vez só: pastas do Drive de borderôs já transferidos de empresa vão para a pasta da empresa nova com o nº novo
+    setTimeout(() => {
+      require('./bordero_arquivos').realocaTransferidosUmaVez()
+        .then((t) => { if (t) console.log('Drive: pastas de borderôs transferidos ajustadas:', t); })
+        .catch((e) => console.error('Drive borderôs transferidos (tenta de novo no próximo início):', e.message));
+    }, 30000);
   }));

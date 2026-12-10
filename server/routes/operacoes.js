@@ -927,12 +927,35 @@ router.patch('/borderos/:id/empresa', exigeLogin, async (req, res) => {
     if (!u || !verificaSenha(String(req.body.senha || ''), u.senha_hash, u.senha_salt)) {
       return res.status(403).json({ error: 'Senha incorreta — transferência não autorizada' });
     }
-    const r = (await query(
-      `update bordero set empresa_id=$1::smallint,
-         observacao = trim(coalesce(observacao,'') || ' [transferido para empresa ' || ($1::smallint)::text || ' em ' || to_char(now(),'DD/MM/YYYY') || ']')
-        where id=$2 returning id, empresa_id`, [emp, id]
-    )).rows[0];
-    if (!r) return res.status(404).json({ error: 'Borderô não encontrado' });
+    // Renumera: o borderô recebe o próximo nº da sequência da empresa de destino (pedido do Leo, 10/12).
+    // Simulação continua sem número (só ganha ao ser efetivada). O nº antigo fica registrado na observação.
+    const client = await pool.connect();
+    let r;
+    try {
+      await client.query('begin');
+      const b = (await client.query(`select id, numero, empresa_id, simulacao from bordero where id=$1 for update`, [id])).rows[0];
+      if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
+      if (Number(b.empresa_id) === emp) { await client.query('rollback'); return res.status(409).json({ error: 'O borderô já está nessa empresa' }); }
+      await client.query(`select pg_advisory_xact_lock(7340, $1)`, [emp]); // evita dois borderôs com o mesmo nº no destino
+      const nomes = { 1: 'Negocial', 2: 'NF' };
+      let numero = null;
+      if (!b.simulacao) {
+        numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [emp])).rows[0].n);
+      }
+      const nota = '[transferido da ' + (nomes[b.empresa_id] || b.empresa_id) + (b.numero ? ' nº ' + b.numero : '') +
+        ' para ' + nomes[emp] + (numero ? ' nº ' + numero : '') + ' em ';
+      r = (await client.query(
+        `update bordero set empresa_id=$1::smallint, numero=$3,
+           observacao = trim(coalesce(observacao,'') || ' ' || $4 || to_char(now(),'DD/MM/YYYY') || ']')
+          where id=$2 returning id, empresa_id, numero`, [emp, id, numero, nota]
+      )).rows[0];
+      await client.query('commit');
+      r.numero_anterior = b.numero;
+    } catch (e) {
+      try { await client.query('rollback'); } catch (e2) {}
+      throw e;
+    } finally { client.release(); }
+    arqBord.realocaPastaDepois(id); // pasta do Drive vai para Borderôs > <empresa nova> com o nº novo
     res.json({ ok: true, bordero: r });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
