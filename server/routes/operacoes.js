@@ -2419,7 +2419,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // vencimento atual − líquido até a nova data", ambos desde o borderô: num título prorrogado desde 2024
     // os ~700 dias de juros compostos multiplicavam os juros do mês novo (deu mais de R$ 2.000).
     const diasJuros = diasRef != null ? Math.max(0, dias - diasRef) : null;
-    const custo = j => diasJuros != null
+    const custo = j => !(j > 0) ? 0 : diasJuros != null
       ? r2(calcTitulo(baseValor, 0, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido
            - calcTitulo(baseValor, diasJuros, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido)
       : r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
@@ -2924,6 +2924,25 @@ router.post('/pendencias/:id/pagamento', exigeLogin, async (req, res) => {
       [id, quitada ? 0 : novo, quitada ? 'R' : 'A', obs]);
     await client.query('commit');
     res.json({ ok: true, quitada, saldo: quitada ? 0 : novo });
+  } catch (err) { try { await client.query('rollback'); } catch (_) {} res.status(500).json({ error: String(err.message || err) }); }
+  finally { client.release(); }
+});
+// DELETE /pendencias/:id -> exclui pendência em aberto, sem pagamento e não abatida em borderô
+router.delete('/pendencias/:id', exigeLogin, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    await client.query('begin');
+    const pe = (await client.query(`select id, status, bordero_abatimento_id from pendencia where id=$1 for update`, [id])).rows[0];
+    if (!pe) { await client.query('rollback'); return res.status(404).json({ error: 'Pendência não encontrada' }); }
+    if (pe.status !== 'A') { await client.query('rollback'); return res.status(400).json({ error: 'Só dá para excluir pendência em aberto. Reabra antes, se precisar.' }); }
+    if (pe.bordero_abatimento_id) { await client.query('rollback'); return res.status(400).json({ error: 'Pendência já abatida em borderô: exclua/altere o borderô antes' }); }
+    const pg = (await client.query(`select count(*)::int n from pendencia_baixa where pendencia_id=$1 and not estornado`, [id])).rows[0];
+    if (pg.n > 0) { await client.query('rollback'); return res.status(400).json({ error: 'Pendência com pagamento registrado: estorne/reabra antes de excluir' }); }
+    await client.query(`delete from pendencia_baixa where pendencia_id=$1`, [id]);
+    await client.query(`delete from pendencia where id=$1`, [id]);
+    await client.query('commit');
+    res.json({ ok: true });
   } catch (err) { try { await client.query('rollback'); } catch (_) {} res.status(500).json({ error: String(err.message || err) }); }
   finally { client.release(); }
 });
