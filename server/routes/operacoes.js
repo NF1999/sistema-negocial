@@ -2414,7 +2414,15 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const liqRef = j => diasRef != null
       ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
       : liqAntigo;
-    const custo = j => r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
+    // Juros da prorrogação = só os dias entre o vencimento atual e a nova data, calculados sobre o valor
+    // a partir de ZERO (não capitalizados desde a data do borderô). Antes a conta era "líquido até o
+    // vencimento atual − líquido até a nova data", ambos desde o borderô: num título prorrogado desde 2024
+    // os ~700 dias de juros compostos multiplicavam os juros do mês novo (deu mais de R$ 2.000).
+    const diasJuros = diasRef != null ? Math.max(0, dias - diasRef) : null;
+    const custo = j => diasJuros != null
+      ? r2(calcTitulo(baseValor, 0, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido
+           - calcTitulo(baseValor, diasJuros, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido)
+      : r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
     // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
     let jurosValor = null;
     const jvIn = req.body.juros_valor;
@@ -2449,7 +2457,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const jpendTit = r2(t.juros_pendentes);
     // só simulação: mostra na tela os juros em R$ antes de gravar
     if (req.body.simular) {
-      return res.json({ ok: true, simulacao: true, taxa: juros, dias, dias_juros: diasRef != null ? dias - diasRef : null, base: baseValor, parcial, juros_valor: jurosPend,
+      return res.json({ ok: true, simulacao: true, taxa: juros, dias, dias_juros: diasJuros, base: baseValor, parcial, juros_valor: jurosPend,
         tarifa_sugerida: tarifaSug, tarifa, juros_pendentes: jpendTit, desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
