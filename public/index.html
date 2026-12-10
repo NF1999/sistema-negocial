@@ -5316,7 +5316,7 @@ function cvFone(sac){var f=(sac.celular||sac.telefone||'').replace(/\D/g,'');if(
 function cvMensagem(sac){
   var modelo=document.getElementById('cvModelo')?document.getElementById('cvModelo').value:(COB.modelo||'');
   var isCed=(COB.alvo==='cedente');
-  var sel=cvSelTit(sac);
+  var sel=cvSelTit(sac).slice().sort(function(a,b){return String(a.dt_vencimento).localeCompare(String(b.dt_vencimento));});
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
   var lista=sel.map(function(t){return (isCed&&t.sacado?t.sacado+'   —   ':'')+(t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
   // cedente: quando o alvo é o cedente ele é o próprio destinatário; quando é o sacado,
@@ -5413,7 +5413,8 @@ function cvTextoCurto(sac,semNome){
 }
 function cvPdfHtml(sac){
   var isCed=(COB.alvo==='cedente');var sel=cvSelTit(sac).slice().sort(function(a,b){
-    var x=isCed?String(a.sacado||'').localeCompare(String(b.sacado||'')):0;return x||String(a.dt_vencimento).localeCompare(String(b.dt_vencimento));});
+    // por vencimento, do mais antigo ao mais recente (pedido do Leo 10/12)
+    return String(a.dt_vencimento).localeCompare(String(b.dt_vencimento))||String(a.sacado||'').localeCompare(String(b.sacado||''));});
   var emp=esc(COB.empresa.nome||'Negocial Factoring'),pix=COB.empresa.pix?'PIX (CNPJ): '+esc(COB.empresa.pix):'';
   var linhas=sel.map(function(t){return '<tr><td>'+esc(isCed?(t.sacado||'—'):(t.cedente||'—'))+'</td><td>'+esc(t.tipo_doc||'Título')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td class="c">'+cvData(t.dt_vencimento)+'</td><td class="c">'+(t.dias_atraso||0)+'</td><td class="r">'+cvMoeda(t.valor_titulo)+'</td></tr>';}).join('');
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Títulos vencidos — '+esc(sac.nome||'')+'</title><style>'+
