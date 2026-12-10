@@ -412,3 +412,19 @@ async function criaConsultasExistentes() {
 module.exports.criaConsultasExistentes = criaConsultasExistentes;
 
 module.exports.arquivaConsulta = arquivaConsulta;
+
+// Move uma pasta/arquivo para outro pai (tira de todos os pais atuais) e, se pedido, renomeia.
+async function driveMoverRenomear(fileId, novoPai, novoNome) {
+  const tok = await accessToken();
+  const g = await fetch(DRIVE + '/files/' + fileId + '?fields=parents', { headers: { Authorization: 'Bearer ' + tok } });
+  if (!g.ok) throw new Error('ler pasta ' + fileId + ': HTTP ' + g.status);
+  const pais = ((await g.json()).parents || []).filter(p => p !== novoPai);
+  const u = new URL(DRIVE + '/files/' + fileId);
+  if (novoPai) u.searchParams.set('addParents', novoPai);
+  if (pais.length) u.searchParams.set('removeParents', pais.join(','));
+  u.searchParams.set('fields', 'id');
+  const r = await fetch(u, { method: 'PATCH', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify(novoNome ? { name: novoNome } : {}) });
+  if (!r.ok) throw new Error('mover/renomear ' + fileId + ': HTTP ' + r.status);
+}
+module.exports.driveMoverRenomear = driveMoverRenomear;

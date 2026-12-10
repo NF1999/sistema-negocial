@@ -2829,11 +2829,12 @@ function bordSalvarTaxas(){
   var body={cedente_id:bCedId,dt_movimentacao:(document.getElementById('bData')||{}).value||undefined,perc_desagio:+document.getElementById('bDes').value,perc_comissao:+document.getElementById('bAdv').value,perc_iof:+document.getElementById('bIof').value,perc_iof_adicional:+document.getElementById('bIofAd').value};
   apiPatch('/api/operacoes/borderos/'+curBordero.id,body).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Cedente e taxas salvos');openBorderoDetail(curBordero.id);});}
-// Transferência Negocial<->NF exige confirmação por senha do usuário
+// Transferência Negocial<->NF exige confirmação por senha do usuário; o borderô ganha o próximo nº da empresa de destino
+function msgTransferido(r,nome){var b=r&&r.bordero||{};return 'Borderô transferido para '+nome+(b.numero?' — agora é o nº '+b.numero+(b.numero_anterior?' (era '+b.numero_anterior+')':''):'');}
 function bordTransferir(empId,nome){
-  pwdAsk('Transferir o borderô para '+nome+'?',function(pw){
+  pwdAsk('Transferir o borderô para '+nome+'? Ele vai receber o próximo número de borderô da '+nome+'.',function(pw){
     apiPatch('/api/operacoes/borderos/'+curBordero.id+'/empresa',{empresa_id:empId,senha:pw}).then(function(r){
-      if(r.error){toast('Erro: '+r.error);return;}toast('Borderô transferido para '+nome);openBorderoDetail(curBordero.id);});
+      if(r.error){toast('Erro: '+r.error);return;}toast(msgTransferido(r,nome));openBorderoDetail(curBordero.id);});
   });}
 function titCancelar(id,num){if(!confirm('Cancelar o título '+num+'? Os totais do borderô serão recalculados.'))return;
   apiPatch('/api/operacoes/titulos/'+id+'/cancelar',{},'POST').then(function(r){
@@ -7212,9 +7213,9 @@ function nbEdFaturar(){var nf=document.getElementById('nbEdNf').value.trim();
   apiPatch('/api/operacoes/borderos/'+nbEditId+'/faturar',{nota_fiscal:nf}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}nbEditB.nota_fiscal=nf;toast('NF registrada'+(nf?' ('+nf+')':''));});}
 function nbEdTransferir(empId,nome){
-  pwdAsk('Transferir o borderô para '+nome+'? As alterações ainda não gravadas nesta tela serão descartadas.',function(pw){
+  pwdAsk('Transferir o borderô para '+nome+'? Ele vai receber o próximo número de borderô da '+nome+'. As alterações ainda não gravadas nesta tela serão descartadas.',function(pw){
     apiPatch('/api/operacoes/borderos/'+nbEditId+'/empresa',{empresa_id:empId,senha:pw}).then(function(r){
-      if(r.error){toast('Erro: '+r.error);return;}var id=nbEditId;toast('Borderô transferido para '+nome);nbSairEdicao();openBorderoDetail(id);});
+      if(r.error){toast('Erro: '+r.error);return;}var id=nbEditId;toast(msgTransferido(r,nome));nbSairEdicao();openBorderoDetail(id);});
   });}
 function nbSairEdicao(){nbEditId=null;nbEditB=null;nbLimpar();
   document.getElementById('nbData').value='';

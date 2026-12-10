@@ -69,4 +69,40 @@ function sincronizaDepois(borderoId) {
   setImmediate(() => { sincroniza(borderoId).catch(e => console.error('[drive borderô]', borderoId, e.message)); });
 }
 
-module.exports = { sincroniza, sincronizaDepois, pastaBordero };
+// Depois de transferir o borderô de empresa (e renumerar): a pasta que já existia no Drive vai para
+// "Borderôs/<empresa nova>" com o nome "<nº novo> — <cedente>". Sem pasta ainda: nada a fazer.
+async function realocaPasta(borderoId) {
+  const b = (await query(
+    `select b.id, b.numero, b.simulacao, b.drive_pasta_id, e.oficial, p.nome as cedente
+       from bordero b join empresa e on e.id=b.empresa_id left join pessoa p on p.id=b.cedente_id
+      where b.id=$1`, [Number(borderoId)])).rows[0];
+  if (!b || !b.drive_pasta_id) return { semPasta: true };
+  if (!(await driveConectado())) return { erro: 'Google Drive não conectado' };
+  const { subs } = await google.ensureTree();
+  const emp = await google.ensureFolder(nomeEmpresa(b), subs['Borderôs'].id);
+  const nome = limpaNome(String(b.numero || '') + (b.cedente ? ' — ' + b.cedente : ''));
+  await google.driveMoverRenomear(b.drive_pasta_id, emp.id, nome);
+  return { ok: true };
+}
+function realocaPastaDepois(borderoId) {
+  setImmediate(() => {
+    realocaPasta(borderoId)
+      .then(() => sincroniza(borderoId))
+      .catch(e => console.error('[drive borderô transferido]', borderoId, e.message));
+  });
+}
+
+// Uma vez só (10/12): borderôs que já tinham pasta no Drive e foram transferidos/renumerados antes desta versão
+async function realocaTransferidosUmaVez() {
+  const feito = (await query(`select 1 from app_config where chave='drive_transferidos_ok'`)).rows[0];
+  if (feito || !(await driveConectado())) return null;
+  const bs = (await query(`select id from bordero where drive_pasta_id is not null
+                             and (observacao ilike '%transferido%' or observacao ilike '%renumerado%')`)).rows;
+  let n = 0;
+  for (const b of bs) { await realocaPasta(b.id); n++; }
+  await query(`insert into app_config(chave,valor) values('drive_transferidos_ok',$1)
+               on conflict(chave) do update set valor=excluded.valor`, [new Date().toISOString() + ' pastas=' + n]);
+  return n;
+}
+
+module.exports = { realocaTransferidosUmaVez, sincroniza, sincronizaDepois, pastaBordero, realocaPasta, realocaPastaDepois };
