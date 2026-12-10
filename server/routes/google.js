@@ -303,6 +303,20 @@ router.get('/cedente-pasta', exigeLogin, async (req, res) => {
   } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
 });
 
+// GET /sacado-pasta?nome=&doc= -> GARANTE a pasta do sacado em "Consultas de crédito" (cria se não existir)
+// É a mesma pasta onde o Geraldo arquiva as consultas Serasa do sacado; o Leo anexa ali consultas próprias ou de terceiros.
+router.get('/sacado-pasta', exigeLogin, async (req, res) => {
+  try {
+    const nome = String(req.query.nome || '').trim();
+    const doc = String(req.query.doc || '').trim();
+    if (!nome) return res.status(400).json({ error: 'Informe o sacado' });
+    const refresh = await getCfgVal('google_refresh_token');
+    if (!refresh) return res.status(400).json({ error: 'Google Drive não está conectado', nao_conectado: true });
+    const folder = await pastaSacado(nome, doc);
+    res.json({ ok: true, link: 'https://drive.google.com/drive/folders/' + folder.id, nome: folder.name });
+  } catch (err) { res.status(400).json({ error: String(err.message || err) }); }
+});
+
 // GET /arvore -> garante a estrutura de pastas e devolve os links de cada uma (para o ícone do Drive)
 router.get('/arvore', exigeLogin, async (req, res) => {
   try {
