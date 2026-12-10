@@ -2249,6 +2249,7 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
     const c = (await query(
       `select p.id, p.nome, p.nome_fantasia, p.cpf_cnpj, p.pessoa_fisica, p.endereco, p.cep, p.cidade, p.uf,
               p.capital_social, p.percentual_cotas,
+              p.nacionalidade, p.estado_civil, p.profissao, p.naturalidade, p.rg, to_char(p.dt_nascimento, 'DD/MM/YYYY') as nascimento,
               coalesce(rf.nome, p.resp_financeiro_nome) as resp_financeiro_nome,
               coalesce(rf.cpf_cnpj, p.resp_financeiro_cpf) as resp_financeiro_cpf,
               coalesce(fi.nome, p.fiador_nome) as fiador_nome,
@@ -2264,7 +2265,7 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
          left join pessoa fi on fi.id = p.fiador_id
         where p.id=$1 and p.eh_cedente`, [id])).rows[0];
     if (!c) return res.status(404).json({ error: 'Cedente não encontrado' });
-    const emp = (await query(`select nome_fantasia, razao_social, cnpj from empresa where oficial = true order by id limit 1`)).rows[0] || {};
+    const emp = (await query(`select nome_fantasia, razao_social, cnpj, endereco, bairro, cidade, uf, cep from empresa where oficial = true order by id limit 1`)).rows[0] || {};
     const titulos = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento, t.situacao,
               s.nome as sacado, s.cpf_cnpj as sacado_doc, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa, td.descricao as tipo_doc
@@ -2276,7 +2277,7 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
         where b.cedente_id = $1 and t.situacao in ('N','P')
         order by t.dt_vencimento, t.id limit 500`, [id])).rows;
     const total_aberto = titulos.reduce((a, t) => a + Number(t.valor_titulo || 0), 0);
-    res.json({ cedente: c, empresa: { nome: emp.nome_fantasia || 'Negocial', razao_social: emp.razao_social || '', pix: emp.cnpj || '', cnpj: emp.cnpj || '' }, titulos, total_aberto });
+    res.json({ cedente: c, empresa: { nome: emp.nome_fantasia || 'Negocial', razao_social: emp.razao_social || '', pix: emp.cnpj || '', cnpj: emp.cnpj || '', endereco: emp.endereco || '', bairro: emp.bairro || '', cidade: emp.cidade || '', uf: emp.uf || '', cep: emp.cep || '' }, titulos, total_aberto });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
