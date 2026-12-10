@@ -1060,18 +1060,20 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     const multa = Math.max(0, Number(req.body.multa) || 0);
     const tarifa = Math.max(0, r2(Number(req.body.tarifa) || 0));
     const saldo = Number(t.saldo);
+    // deságio concedido: desconto que abate o saldo sem ser recebido (diminui a receita no Financeiro/Cedente)
+    const desagio = Math.min(saldo, Math.max(0, r2(Number(req.body.desagio) || 0)));
     // juros pendentes de baixa de juros anterior: somam ao esperado e são pagos antes do principal
     const jpend = await jurosPendentes(query, id);
     const recebido = req.body.valor_baixa != null && req.body.valor_baixa !== ''
-      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa + tarifa + jpend);
+      ? Math.max(0, Number(req.body.valor_baixa)) : r2(saldo + juros + multa + tarifa + jpend - desagio);
     let jpendPago = Math.min(jpend, Math.max(0, r2(recebido - juros - multa - tarifa)));
-    // parte que abate o saldo (não deixa passar do saldo)
-    let principal = r2(recebido - juros - multa - tarifa - jpendPago);
+    // parte que abate o saldo (não deixa passar do saldo); o deságio também abate
+    let principal = r2(recebido - juros - multa - tarifa - jpendPago + desagio);
     if (principal < 0) principal = 0;
     if (principal > saldo) principal = saldo;
-    if (recebido <= 0) return res.status(400).json({ error: 'Informe um valor a receber' });
+    if (recebido <= 0 && !(desagio > 0)) return res.status(400).json({ error: 'Informe um valor a receber' });
     // "Gerar pendência da diferença": o que faltou vira pendência (Dívida) do cedente e o título quita inteiro
-    const difPend = r2(saldo + juros + multa + tarifa + jpend - recebido);
+    const difPend = r2(saldo + juros + multa + tarifa + jpend - desagio - recebido);
     const gerarPend = !!req.body.gerar_pendencia && difPend > 0.005;
     if (gerarPend && (!t.cedente_id || !t.empresa_id)) return res.status(409).json({ error: 'Título sem borderô/cedente: não dá para gerar pendência' });
     if (gerarPend) { principal = saldo; jpendPago = jpend; }
@@ -1082,9 +1084,9 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
     try {
       await cli.query('begin');
       const bx = (await cli.query(
-        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa, jpend_pago)
-         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9,$10,$11) returning id, dt_baixa::text as dt`,
-        [id, dt, recebido, r2(juros + jpendPago), multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null, tarifa, jpendPago])).rows[0];
+        `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, multa, principal, pagante, tipo, origem, criado_por, tarifa, jpend_pago, desagio)
+         values ($1, coalesce($2::date,current_date), $3,$4,$5,$6,$7,$8,'baixa',$9,$10,$11,$12) returning id, dt_baixa::text as dt`,
+        [id, dt, recebido, r2(juros + jpendPago), multa, principal, pagante, total ? 'total' : 'parcial', (req.user && req.user.nome) || null, tarifa, jpendPago, desagio])).rows[0];
       let pendenciaId = null;
       if (gerarPend) {
         const motivo = String(req.body.motivo_pendencia || '').trim().toUpperCase()
@@ -1154,7 +1156,7 @@ router.get('/titulos/:id/baixas', exigeLogin, async (req, res) => {
     const t = (await query(`select valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, situacao, ${JPEND_SQL('titulo')} as juros_pendentes from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     const rows = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, pagante, tipo, origem, criado_por, estornado,
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, coalesce(desagio,0) as desagio, principal, pagante, tipo, origem, criado_por, estornado,
               coalesce(jpend_gerado,0) as jpend_gerado, coalesce(jpend_pago,0) as jpend_pago
          from baixa_titulo where titulo_id=$1 order by estornado, dt_baixa, id`, [id])).rows;
     res.json({ valor_titulo: t.valor_titulo, saldo_devedor: t.saldo, situacao: t.situacao, juros_pendentes: Number(t.juros_pendentes) || 0, baixas: rows });
@@ -1227,7 +1229,7 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     if (!r) return res.status(404).json({ error: 'Título não encontrado' });
     // pega o pagamento (específico, ou o último não estornado)
     let bx = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, principal, tipo, coalesce(pagante,'sacado') as pagante
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, coalesce(desagio,0) as desagio, principal, tipo, coalesce(pagante,'sacado') as pagante
          from baixa_titulo where titulo_id=$1 and estornado=false ${baixaId ? 'and id=$2' : ''}
          order by dt_baixa desc, id desc limit 1`, baixaId ? [id, baixaId] : [id])).rows[0];
     if (!bx && !baixaId && r.situacao === 'B') {
@@ -1241,7 +1243,7 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     if (!bx) return res.status(409).json({ error: 'O título ainda não foi baixado' });
     const parcial = bx.tipo === 'parcial';
     res.json({ comprovante: {
-      ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa, tarifa: bx.tarifa || 0,
+      ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa, tarifa: bx.tarifa || 0, desagio: Number(bx.desagio) || 0,
       pagante: bx.pagante, parcial, saldo_devedor: r.saldo_devedor
     } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -2053,6 +2055,9 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
               coalesce(b.valor_iof,0) as iof_total,
               coalesce(b.valor_despesa,0) as despesa,
               coalesce(b.valor_recompra,0) as recompra, coalesce(b.valor_recompra_juros,0) as recompra_juros,
+              -- deságio concedido na recompra de título a vencer (gravado como juros negativo da recompra)
+              (select coalesce(sum(-least(coalesce(bt.rec_juros,0) - coalesce(bt.jpend_pago,0), 0)),0) from baixa_titulo bt
+                where bt.bordero_id=b.id and bt.origem='recompra' and bt.estornado=false) as rec_desagio,
               coalesce(b.valor_pendencias,0) as pendencias,
               -- pendências de DÍVIDA abatidas no borderô (juros de prorrogação e dívidas lançadas); adiantamento não entra
               (select coalesce(sum(coalesce(pd.valor_abatido, pd.valor)),0) from pendencia pd where pd.bordero_abatimento_id=b.id and pd.sentido='C'
@@ -2066,11 +2071,17 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
         order by ${dcol} desc nulls last, b.id desc limit 3000`, p)).rows
       .map(r => {
         const iofAd = Number(r.iof_adic) || 0; const iofT = Number(r.iof_total) || 0;
+        // valor_recompra_juros já vem líquido do deságio da recompra a vencer; separa os dois para mostrar
+        // os juros/tarifas cheios em "Juros rec." e o deságio no bloco "Deságios concedidos"
+        const recDes = Math.round((Number(r.rec_desagio) || 0) * 100) / 100;
+        const recJurosBruto = Math.round(((Number(r.recompra_juros) || 0) + recDes) * 100) / 100;
         // receita do borderô: deságio + ad valorem + despesa + juros de recompra + pendências de dívida;
-        // na NF (empresa 2) o IOF e o IOF adicional também ficam como receita (não é recolhido)
+        // na NF (empresa 2) o IOF e o IOF adicional também ficam como receita (não é recolhido).
+        // Deságios concedidos são descontados depois, no total (bloco próprio).
         const receita = (Number(r.desagio) || 0) + (Number(r.advalorem) || 0) + (Number(r.despesa) || 0)
-          + (Number(r.recompra_juros) || 0) + (Number(r.pend_juros) || 0) + (Number(r.empresa_id) === 2 ? iofT : 0);
-        return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT, pend_juros: Number(r.pend_juros) || 0, receita: Math.round(receita * 100) / 100 };
+          + recJurosBruto + (Number(r.pend_juros) || 0) + (Number(r.empresa_id) === 2 ? iofT : 0);
+        return { ...r, iof_adic: iofAd, iof_base: Math.round((iofT - iofAd) * 100) / 100, iof_total: iofT, pend_juros: Number(r.pend_juros) || 0,
+          recompra_juros: recJurosBruto, rec_desagio: recDes, receita: Math.round(receita * 100) / 100 };
       });
     // sacados (títulos) de cada borderô, com o mesmo filtro de situação/cobrança
     let titTrunc = false;
@@ -2116,8 +2127,44 @@ router.get('/relatorios/financeiro', exigeLogin, async (req, res) => {
         order by pb.dt_pagamento desc, pb.id desc limit 3000`, pp)).rows
       .map(r => ({ ...r, principal: Number(r.principal) || 0, juros: Number(r.juros) || 0, receita: Number(r.receita) || 0 }));
     const recPend = pendRec.reduce((a, r) => a + r.receita, 0);
-    const receita = Math.round((t.receita + recPend) * 100) / 100;
-    res.json({ borderos: rows, pendencias_recebidas: pendRec, resumo: { qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
+    // DESÁGIOS CONCEDIDOS (pedido do Leo, 10/12/2026): todo deságio dado diminui a receita.
+    //  1) recompra de título a vencer nos borderôs listados (data = data do borderô);
+    //  2) deságio na Baixa/Liquidação de título, pela data da baixa (mesmos filtros de empresa/período/cedente).
+    const desag = [];
+    if (rows.length) {
+      const recD = (await query(
+        `select bt.id, b.id as bordero_id, b.numero as bordero_numero, ${dcol}::text as dt, b.empresa_id, e.nome_fantasia as empresa,
+                c.nome as cedente, s.nome as sacado, t.numero_doc,
+                -least(coalesce(bt.rec_juros,0) - coalesce(bt.jpend_pago,0), 0) as valor
+           from baixa_titulo bt join bordero b on b.id = bt.bordero_id join empresa e on e.id = b.empresa_id
+           join titulo t on t.id = bt.titulo_id left join pessoa c on c.id = b.cedente_id left join pessoa s on s.id = t.sacado_id
+          where bt.bordero_id = any($1::bigint[]) and bt.origem = 'recompra' and bt.estornado = false
+            and coalesce(bt.rec_juros,0) - coalesce(bt.jpend_pago,0) < 0
+          order by ${dcol} desc, bt.id`, [rows.map(r => r.id)])).rows;
+      recD.forEach(r => desag.push({ origem: 'recompra', dt: r.dt, empresa_id: r.empresa_id, empresa: r.empresa, cedente: r.cedente,
+        sacado: r.sacado, numero_doc: r.numero_doc, bordero_numero: r.bordero_numero, valor: Number(r.valor) || 0 }));
+    }
+    {
+      const dp = []; const dw = ['bt.estornado = false', 'coalesce(bt.desagio,0) > 0'];
+      if (req.query.empresa === '1' || req.query.empresa === '2') { dp.push(Number(req.query.empresa)); dw.push(`b.empresa_id = $${dp.length}`); }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.de || '')) { dp.push(req.query.de); dw.push(`bt.dt_baixa >= $${dp.length}::date`); }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.ate || '')) { dp.push(req.query.ate); dw.push(`bt.dt_baixa <= $${dp.length}::date`); }
+      if (q) dw.push(condBusca(q, dp, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] }));
+      const bxD = (await query(
+        `select bt.dt_baixa::text as dt, b.empresa_id, e.nome_fantasia as empresa, b.numero as bordero_numero,
+                c.nome as cedente, s.nome as sacado, t.numero_doc, bt.desagio as valor
+           from baixa_titulo bt join titulo t on t.id = bt.titulo_id join bordero b on b.id = t.bordero_id
+           join empresa e on e.id = b.empresa_id left join pessoa c on c.id = b.cedente_id left join pessoa s on s.id = t.sacado_id
+          where ${dw.join(' and ')}
+          order by bt.dt_baixa desc, bt.id desc limit 3000`, dp)).rows;
+      bxD.forEach(r => desag.push({ origem: 'baixa', dt: r.dt, empresa_id: r.empresa_id, empresa: r.empresa, cedente: r.cedente,
+        sacado: r.sacado, numero_doc: r.numero_doc, bordero_numero: r.bordero_numero, valor: Number(r.valor) || 0 }));
+    }
+    desag.sort((a, b) => String(b.dt || '').localeCompare(String(a.dt || '')));
+    const totDesag = Math.round(desag.reduce((a, r) => a + r.valor, 0) * 100) / 100;
+    const receitaBruta = Math.round((t.receita + recPend) * 100) / 100;
+    const receita = Math.round((receitaBruta - totDesag) * 100) / 100;
+    res.json({ borderos: rows, pendencias_recebidas: pendRec, desagios: desag, resumo: { receita_bruta: receitaBruta, desagios: totDesag, qtd: rows.length, qtd_titulos: t.qtd, bruto: t.bruto, desagio: t.desagio, advalorem: t.advalorem, iof_base: t.iof_base, iof_adic: t.iof_adic, iof_total: t.iof_total, despesa: t.despesa, recompra: t.recompra, recompra_juros: t.recompra_juros, pendencias: t.pendencias, liquido: t.liquido, receita, pend_juros: t.pend_juros, qtd_filtro: t.qtd_filtro, valor_filtro: t.valor_filtro, filtrado: tw.length > 0, truncado: rows.length >= 3000, titulos_truncado: titTrunc } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
