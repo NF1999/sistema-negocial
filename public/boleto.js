@@ -26,12 +26,17 @@ function boletoAbrir(boletos,conta,w){
   var fichas=boletos.map(function(b){
     var barras=i2of5svg(b.codigo_barras||'');
     var sac=sacadorTxt(b);
+    // 2ª via atualizada (boleto vencido): encargos nos campos de mora e valor cobrado
+    var at=!!b.atualizado;
+    var instrB=instr+(at?'<br><br><b>2ª VIA ATUALIZADA ATÉ '+d(b.vencimento)+'.</b><br>VENCIMENTO ORIGINAL '+d(b.vencimento_original)+' · VALOR ORIGINAL R$ '+m(b.valor)+'<br>JUROS DE '+String(b.juros_mes).replace('.',',')+'% AO MÊS: '+b.dias_atraso+' DIA(S) × R$ '+m(b.mora_dia)+' = R$ '+m(b.mora)+(b.multa>0?'<br>MULTA: R$ '+m(b.multa):''):'');
+    var moraTxt=at?'<b>R$ '+m((b.mora||0)+(b.multa||0))+'</b>':'&nbsp;';
+    var cobradoTxt=at?'<b class="big">R$ '+m(b.valor_cobrado)+'</b>':'&nbsp;';
     // Canhoto: Recibo do Sacado (linha de recorte abaixo)
     var recibo='<div class="bol recibo">'+
       '<div class="lead"><div class="bk">BRADESCO <b>'+bancoLinha+'</b></div><div class="ld" style="font-size:12px">Recibo do Sacado</div></div>'+
       '<table class="bt">'+
       '<tr><td class="l" style="width:72%">Beneficiário (Cedente)<br><b>'+bolEsc(benef)+'</b></td><td class="l">Vencimento<br><b class="big">'+d(b.vencimento)+'</b></td></tr>'+
-      '<tr><td class="l">Nº documento<br><b>'+bolEsc(b.numero_doc||'')+'</b> &nbsp; · &nbsp; Nosso número<br><b>'+bolEsc(b.nosso_numero||'')+'</b></td><td class="l">(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b></td></tr>'+
+      '<tr><td class="l">Nº documento<br><b>'+bolEsc(b.numero_doc||'')+'</b> &nbsp; · &nbsp; Nosso número<br><b>'+bolEsc(b.nosso_numero||'')+'</b></td><td class="l">'+(at?'(=) Valor cobrado (atualizado)<br><b class="big">R$ '+m(b.valor_cobrado)+'</b>':'(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b>')+'</td></tr>'+
       '<tr><td class="l">Sacado<br><b>'+bolEsc(b.pagador.nome||'')+'</b>'+(b.pagador.doc?'   CPF/CNPJ: '+bolEsc(b.pagador.doc):'')+'</td><td class="l">Sacador / Avalista<br><b>'+sac+'</b></td></tr>'+
       '</table></div>'+
       '<div class="cut"><span>✂ recorte aqui</span></div>';
@@ -56,11 +61,11 @@ function boletoAbrir(boletos,conta,w){
         '</tr></table></td>'+
         '<td class="l">(=) Valor do documento<br><b class="big">R$ '+m(b.valor)+'</b></td>'+
       '</tr>'+
-      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instr+'</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
+      '<tr><td class="l" rowspan="5" style="vertical-align:top">Instruções (texto de responsabilidade do beneficiário)<br><br>'+instrB+'</td><td class="l">(-) Desconto / abatimento<br>&nbsp;</td></tr>'+
       '<tr><td class="l">(-) Outras deduções<br>&nbsp;</td></tr>'+
-      '<tr><td class="l">(+) Mora / multa<br>&nbsp;</td></tr>'+
+      '<tr><td class="l">(+) Mora / multa<br>'+moraTxt+'</td></tr>'+
       '<tr><td class="l">(+) Outros acréscimos<br>&nbsp;</td></tr>'+
-      '<tr><td class="l">(=) Valor cobrado<br>&nbsp;</td></tr>'+
+      '<tr><td class="l">(=) Valor cobrado<br>'+cobradoTxt+'</td></tr>'+
       '<tr><td class="l" colspan="2">Sacado (Pagador)<br><b>'+bolEsc(b.pagador.nome||'')+'</b>'+(b.pagador.doc?'   CPF/CNPJ: '+bolEsc(b.pagador.doc):'')+'<br>'+bolEsc(b.pagador.endereco||'')+'</td></tr>'+
       '<tr><td class="l" colspan="2">Sacador / Avalista<br><b>'+sac+'</b></td></tr>'+
       '</table>'+
@@ -90,7 +95,7 @@ function boletoAbrir(boletos,conta,w){
     fichas+
     '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
     '</body></html>';
-  w.document.write(html);w.document.close();
+  w.document.open();w.document.write(html);w.document.close();
 }
 
 window.boletoAbrir=boletoAbrir;
