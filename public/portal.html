@@ -49,8 +49,13 @@ input:focus{outline:none;border-color:var(--accent)}
 .row .right{margin-left:auto;text-align:right}
 .badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--soft)}
 .badge.ab{border-color:rgba(245,197,24,.4);color:var(--accent)}
+.badge.venc{border-color:rgba(224,86,86,.5);color:#f08a8a}
+.badge.hoje{border-color:rgba(240,168,48,.55);color:var(--warn)}
+.badge.av{border-color:rgba(54,194,110,.45);color:var(--good)}
+.tit .nm{font-weight:600}.tit .meta{font-size:12px;color:var(--muted)}
+.tit .acts{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
 .tit{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px}
-.tit .via{margin-left:auto;background:transparent;border:1px solid var(--glass-brd);color:var(--accent);border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tit .via{background:transparent;border:1px solid var(--glass-brd);color:var(--accent);border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
 .back{background:transparent;border:0;color:var(--accent);font:inherit;font-size:13px;cursor:pointer;padding:6px 0;margin-bottom:6px}
 .empty{color:var(--muted);text-align:center;padding:26px;border:1px dashed var(--line);border-radius:12px}
 /* modal troca senha */
@@ -88,20 +93,14 @@ input:focus{outline:none;border-color:var(--accent)}
   <div class="kpis">
     <div class="kpi acc"><div class="v" id="kAberto">—</div><div class="k">Em aberto</div></div>
     <div class="kpi"><div class="v" id="kTit">—</div><div class="k">Títulos em aberto</div></div>
-    <div class="kpi"><div class="v" id="kSac">—</div><div class="k">Sacados</div></div>
+    <div class="kpi"><div class="v" id="kVenc">—</div><div class="k" id="kVencK">Vencidos</div></div>
   </div>
 
-  <div id="viewSacados">
-    <div class="sec">Seus sacados</div>
-    <input id="buscaSac" placeholder="Buscar sacado por nome ou CNPJ…" style="margin-bottom:10px">
-    <div class="list" id="sacados"></div>
-    <button class="back" id="verMais" style="display:none;width:100%;text-align:center" onclick="renderSacados(true)"></button>
-  </div>
-
-  <div id="viewTitulos" class="hide">
-    <button class="back" onclick="voltar()">‹ voltar aos sacados</button>
-    <div class="sec" id="titSec">Títulos</div>
+  <div id="viewTitulos">
+    <div class="sec">Seus títulos</div>
+    <input id="buscaSac" placeholder="Buscar por sacado (nome ou CNPJ)…" style="margin-bottom:10px">
     <div class="list" id="titulos"></div>
+    <button class="back" id="verMais" style="display:none;width:100%;text-align:center" onclick="renderTitulos(true)"></button>
   </div>
 </div>
 
@@ -152,48 +151,42 @@ function carregar(){
     document.getElementById('cedDoc').textContent=c.cpf_cnpj||'';
     document.getElementById('kAberto').textContent=money(r.valor_aberto);
     document.getElementById('kTit').textContent=(r.titulos_aberto||0).toLocaleString('pt-BR');
-    document.getElementById('kSac').textContent=(r.sacados||0).toLocaleString('pt-BR');});
-  api('/api/portal/sacados').then(function(x){if(!x.ok)return;SACADOS=x.d.sacados||[];SAC_LIMIT=80;renderSacados();});
+    document.getElementById('kVenc').textContent=money(r.valor_vencido);
+    document.getElementById('kVencK').textContent='Vencidos ('+(r.vencidos||0).toLocaleString('pt-BR')+')';});
+  var box=document.getElementById('titulos');box.innerHTML='<div class="empty">Carregando…</div>';
+  api('/api/portal/titulos').then(function(x){if(!x.ok){box.innerHTML='<div class="empty">Não foi possível carregar os títulos.</div>';return;}
+    TITULOS=x.d.titulos||[];TIT_LIMIT=80;renderTitulos();});
 }
-var SACADOS=[],SAC_LIMIT=80;
-function renderSacados(mais){
-  if(mais)SAC_LIMIT+=120;
+// SEUS TÍTULOS: todos os títulos em aberto (vencidos, vencendo hoje e a vencer), do vencimento
+// mais antigo ao mais novo (a ordem vem do servidor). A busca filtra pelo sacado.
+var TITULOS=[],TIT_LIMIT=80;
+var PRAZO={vencido:['venc','Vencido'],hoje:['hoje','Vence hoje'],a_vencer:['av','A vencer']};
+function renderTitulos(mais){
+  if(mais)TIT_LIMIT+=120;
   // cada palavra em qualquer parte do nome, sem acento/maiúscula; CPF/CNPJ com ou sem pontuação
-  var semAc=function(x){return String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();};
+  var semAc=function(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();};
   var q=semAc((document.getElementById('buscaSac').value||'').trim());
   var ws=q.split(/\s+/).filter(Boolean);
   var qd=/^[\d.\-\/\s]+$/.test(q)?q.replace(/\D/g,''):'';
-  var arr=SACADOS.filter(function(s){
+  var arr=TITULOS.filter(function(t){
     if(!q)return true;
-    var nome=semAc((s.nome_fantasia||'')+' '+(s.nome||''));
-    var doc=String(s.cpf_cnpj||'').replace(/\D/g,'');
+    var nome=semAc((t.sacado_fantasia||'')+' '+(t.sacado||''));
+    var doc=String(t.sacado_doc||'').replace(/\D/g,'');
     return ws.every(function(w){return nome.indexOf(w)>=0;}) || (qd && doc.indexOf(qd)>=0);
   });
-  var box=document.getElementById('sacados');box.innerHTML='';
-  if(!arr.length){box.innerHTML='<div class="empty">Nenhum sacado encontrado.</div>';document.getElementById('verMais').style.display='none';return;}
-  arr.slice(0,SAC_LIMIT).forEach(function(s){var el=document.createElement('div');el.className='row';
-    el.onclick=function(){verTitulos(s);};
-    el.innerHTML='<div><div class="nm">'+esc(s.nome_fantasia||s.nome)+'</div><div class="meta">'+esc(s.cpf_cnpj||'')+' · '+s.total_titulos+' título(s)</div></div>'+
-      '<div class="right">'+(s.em_aberto>0?'<span class="badge ab">'+s.em_aberto+' em aberto</span><div class="meta" style="margin-top:4px">'+money(s.valor_aberto)+'</div>':'<span class="badge">em dia</span>')+'</div>';
-    box.appendChild(el);});
+  var box=document.getElementById('titulos');box.innerHTML='';
   var vm=document.getElementById('verMais');
-  if(arr.length>SAC_LIMIT){vm.style.display='';vm.textContent='Ver mais ('+(arr.length-SAC_LIMIT)+' restantes)';}else vm.style.display='none';
+  if(!arr.length){box.innerHTML='<div class="empty">'+(q?'Nenhum título em aberto para este sacado.':'Nenhum título em aberto.')+'</div>';vm.style.display='none';return;}
+  arr.slice(0,TIT_LIMIT).forEach(function(t){var el=document.createElement('div');el.className='tit';
+    var pz=PRAZO[t.prazo]||PRAZO.a_vencer;
+    var temBol=t.nosso_numero&&!t.boleto_dispensado;
+    el.innerHTML='<div><div class="nm">'+esc(t.sacado||'—')+'</div>'+
+      '<div class="meta">'+esc(t.tipo||'Título')+(t.numero_doc?' nº '+esc(t.numero_doc):'')+' · vence '+fmtD(t.venc)+' · '+money(t.valor_titulo)+'</div></div>'+
+      '<div class="acts"><span class="badge '+pz[0]+'">'+pz[1]+'</span>'+
+      (temBol?'<button class="via" onclick="segundaVia('+t.id+')">2ª via</button>':'')+'</div>';
+    box.appendChild(el);});
+  if(arr.length>TIT_LIMIT){vm.style.display='';vm.textContent='Ver mais ('+(arr.length-TIT_LIMIT)+' restantes)';}else vm.style.display='none';
 }
-function verTitulos(s){
-  document.getElementById('viewSacados').classList.add('hide');
-  document.getElementById('viewTitulos').classList.remove('hide');
-  document.getElementById('titSec').textContent='Títulos em aberto · '+(s.nome_fantasia||s.nome);
-  var box=document.getElementById('titulos');box.innerHTML='<div class="empty">Carregando…</div>';
-  api('/api/portal/titulos?situacao=aberto&sacado_id='+s.id).then(function(x){box.innerHTML='';
-    var arr=(x.d&&x.d.titulos)||[];
-    if(!arr.length){box.innerHTML='<div class="empty">Nenhum título em aberto para este sacado.</div>';return;}
-    arr.forEach(function(t){var el=document.createElement('div');el.className='tit';
-      el.innerHTML='<div><div class="nm">'+esc(t.tipo||'Título')+(t.numero_doc?' nº '+esc(t.numero_doc):'')+'</div>'+
-        '<div class="meta">vence '+fmtD(t.venc)+' · '+money(t.valor_titulo)+' · '+esc(t.situacao_label)+'</div></div>'+
-        (t.nosso_numero?'<button class="via" onclick="segundaVia('+t.id+')">2ª via</button>':'<span class="meta">sem boleto</span>');
-      box.appendChild(el);});});
-}
-function voltar(){document.getElementById('viewTitulos').classList.add('hide');document.getElementById('viewSacados').classList.remove('hide');}
 function segundaVia(id){
   // abre a janela já no clique (o celular bloqueia janelas abertas depois)
   var w=window.open('','_blank');if(w){w.document.write('<p style="font-family:Arial;padding:20px">Gerando a 2ª via…</p>');}
@@ -214,7 +207,7 @@ function salvarSenha(){var a=document.getElementById('sAtual').value,n=document.
 
 function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
 
-document.getElementById('buscaSac').addEventListener('input',function(){SAC_LIMIT=80;renderSacados();});
+document.getElementById('buscaSac').addEventListener('input',function(){TIT_LIMIT=80;renderTitulos();});
 document.getElementById('entrar').onclick=entrar;
 document.getElementById('pass').addEventListener('keydown',function(e){if(e.key==='Enter')entrar();});
 document.getElementById('cnpj').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('pass').focus();});

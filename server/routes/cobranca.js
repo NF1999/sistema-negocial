@@ -192,7 +192,30 @@ router.post('/boletos/anular', exigeLogin, async (req, res) => {
 });
 
 // dados do boleto de um título (usado pela 2ª via interna e pelo Portal do Cedente)
-async function boletoDoTitulo(tituloId) {
+// 2ª via ATUALIZADA de boleto vencido (pedido do Leo, 10/12): usa a mesma mora diária gravada
+// na remessa (valor × juros_mes% ÷ 30, arredondada a centavos — a do texto "10% ao mês"),
+// vezes os dias corridos desde o vencimento original, mais a multa (se houver). O boleto sai com
+// vencimento = hoje e valor = valor + encargos; mesmo nosso número (o registro no banco não muda,
+// o banco recebedor calcula os encargos pelo que foi registrado e o valor bate).
+// Vencido = vencimento até o último dia útil antes de hoje (fim de semana/feriado prorroga).
+function atualizaVencido(bol, cfg, hoje, vencAte) {
+  const venc = String(bol.vencimento).slice(0, 10);
+  if (!(venc <= vencAte)) return bol;
+  const valor = Number(bol.valor) || 0;
+  const moraDia = Math.round(valor * Number(cfg.juros_mes || 0) / 100 / 30 * 100) / 100;
+  const dias = Math.round((new Date(hoje + 'T00:00:00Z') - new Date(venc + 'T00:00:00Z')) / 86400000);
+  const mora = Math.round(moraDia * dias * 100) / 100;
+  const multa = Math.round(valor * Number(cfg.multa_pct || 0)) / 100;
+  const total = Math.round((valor + mora + multa) * 100) / 100;
+  const calc = bb.montaBoleto({ agencia: cfg.agencia, carteira: cfg.carteira, conta: cfg.conta }, bol.nosso_numero_raw, total, hoje);
+  return Object.assign({}, bol, {
+    atualizado: true, vencimento_original: venc, vencimento: hoje, dias_atraso: dias,
+    juros_mes: Number(cfg.juros_mes || 0), mora_dia: moraDia, mora, multa, valor_cobrado: total,
+    linha_digitavel: calc.linhaDigitavel, codigo_barras: calc.codigoBarras
+  });
+}
+
+async function boletoDoTitulo(tituloId, opts) {
     const t = (await query(
       `select t.id, t.numero_doc, t.dt_vencimento::text as dt_vencimento, t.nosso_numero, t.banco_id,
               coalesce(nullif(t.saldo_devedor,0), t.valor_titulo) as valor_boleto,
@@ -207,13 +230,18 @@ async function boletoDoTitulo(tituloId) {
     const cfg = (await contaPorBanco(t.banco_id)) || (await contaBancaria(1));
     if (!cfg) return { status: 400, error: 'Sem conta bancária configurada' };
     if (!t.nosso_numero) return { status: 400, error: 'Título ainda sem boleto emitido' };
-    return { boleto: dadosBoleto(cfg, t), conta: contaPub(cfg) };
+    let boleto = dadosBoleto(cfg, t);
+    if (opts && opts.atualizar) {
+      const hoje = (await query(`select current_date::text as d`)).rows[0].d;
+      boleto = atualizaVencido(boleto, cfg, hoje, ultimoUtilAntes(hoje, await carregaFeriados(query)));
+    }
+    return { boleto, conta: contaPub(cfg) };
 }
 
 // GET /boletos/:id/dados -> dados completos para renderizar/2ª via (precisa já ter nosso número)
 router.get('/boletos/:id/dados', exigeLogin, async (req, res) => {
   try {
-    const r = await boletoDoTitulo(req.params.id);
+    const r = await boletoDoTitulo(req.params.id, { atualizar: req.query.atualizar === '1' });
     if (r.error) return res.status(r.status).json({ error: r.error });
     res.json(r);
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
@@ -847,3 +875,4 @@ router.post('/instrucoes/:id/cancelar', exigeLogin, async (req, res) => {
 
 module.exports = router;
 module.exports.boletoDoTitulo = boletoDoTitulo;
+module.exports.atualizaVencido = atualizaVencido;
