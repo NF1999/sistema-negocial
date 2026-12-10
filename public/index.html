@@ -2342,7 +2342,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <label class="docck opt"><input type="checkbox" id="caDocIdRepresentante">ID Representante</label>
       </div>
     </div>
-    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:14px"><span><button class="mini" id="caSacDocsBtn" style="display:none" onclick="caAbrirDocsSac()" title="Pasta do sacado no Google Drive: consultas Serasa do Geraldo e consultas anexadas por você">📁 Documentos do sacado</button></span><span style="display:flex;gap:8px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></span></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:14px"><span><button class="mini" id="caSacDocsBtn" style="display:none" onclick="caAbrirDocsSac()" title="Pasta do sacado no Google Drive; as consultas ficam na subpasta Consultas">📁 Documentos do sacado</button></span><span style="display:flex;gap:8px"><button class="mini" data-close>Cancelar</button><button class="mini on" onclick="cadSalvar()">Salvar</button></span></div>
   </div>
 </div></div>
 
@@ -3860,7 +3860,7 @@ var MAN_DATA=[
    ['Parâmetros da empresa','Dados da Negocial e da NF (CNPJ, PIX, endereço).'],
    ['Integração contábil','Exportação para a conciliação do Ubaldo.'],
    ['Feriados','Calendário de feriados para cálculo de prazos.'],
-   ['Google Drive','Conexão do sistema com o Google Drive (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a do cedente abre pelo botão Documentos de cedente no cadastro; a do sacado (com as consultas Serasa do Geraldo) abre pelo botão Documentos do sacado no cadastro ou na Análise de crédito, e é criada no clique se ainda não existir.'],
+   ['Google Drive','Conexão do sistema com o Google Drive (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a do cedente abre pelo botão Documentos de cedente no cadastro; a do sacado abre pelo botão Documentos do sacado no cadastro ou na Análise de crédito, e é criada no clique se ainda não existir. Dentro de toda pasta de cedente e de sacado há uma subpasta Consultas, onde o Geraldo grava as consultas Serasa e onde você anexa consultas próprias ou de terceiros.'],
    ['Backup','Cópia de segurança dos dados.']
  ]}
 ];
@@ -4060,7 +4060,7 @@ function cedDriveStatus(){
     }else if(d.conectado){
       dot.className='dot on';st.innerHTML='Conectado'+(d.email?' como <b>'+esc(d.email)+'</b>':'')+'.';
       act.innerHTML='<button class="gbtn" onclick="cedDriveTest()">Testar pasta raiz</button>'+(ehDir!==false?' <button class="gbtn" style="color:#e8a0a0;border-color:#a44" onclick="cedDriveDesconectar()">Desconectar</button>':'');
-      help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Na pasta do cedente ficam o contrato de fomento e os <b>Documentos de cedente</b> (Contrato Social, Cartão CNPJ, ID dos sócios etc.). As consultas de crédito do Geraldo sobre um sacado vão para a pasta do <b>sacado</b> (Consultas de crédito), que abre pelo botão <b>Documentos do sacado</b> no cadastro.';
+      help.innerHTML='As pastas de cada cedente são criadas automaticamente dentro da pasta <code>Negocial — Sistema</code> no Drive. Na pasta do cedente ficam o contrato de fomento e os <b>Documentos de cedente</b> (Contrato Social, Cartão CNPJ, ID dos sócios etc.). As consultas de crédito do Geraldo sobre um sacado vão para a pasta do <b>sacado</b> (Consultas de crédito), que abre pelo botão <b>Documentos do sacado</b> no cadastro. Toda pasta de cedente e de sacado tem uma subpasta <b>Consultas</b>, onde ficam as consultas de crédito.';
     }else if(d.configurado){
       dot.className='dot off';st.textContent='Ainda não conectado.';
       act.innerHTML='<a class="gbtn" href="/api/google/connect?t='+encodeURIComponent(getToken())+'">Conectar Google Drive</a>';

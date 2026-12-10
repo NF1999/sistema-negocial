@@ -83,4 +83,12 @@ runMigrations()
   .catch((e) => console.error('Migrations erro (segue subindo o app):', e.message))
   .then(() => semeiaUsuarios())
   .catch((e) => console.error('Seed usuários erro:', e.message))
-  .finally(() => app.listen(port, () => console.log(`Sistema Negocial rodando na porta ${port}`)));
+  .finally(() => app.listen(port, () => {
+    console.log(`Sistema Negocial rodando na porta ${port}`);
+    // uma vez só: subpasta "Consultas" nas pastas de cedente/sacado que já existem no Drive
+    setTimeout(() => {
+      require('./routes/google').criaConsultasExistentes()
+        .then((t) => { if (t) console.log('Drive: Consultas criadas em', t.pastas, 'pastas;', t.movidos, 'consultas movidas'); })
+        .catch((e) => console.error('Drive Consultas (tenta de novo no próximo início):', e.message));
+    }, 20000);
+  }));
