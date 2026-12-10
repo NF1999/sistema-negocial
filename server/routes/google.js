@@ -215,14 +215,22 @@ async function garantePastaPessoa(nome, doc, parentId) {
   return (await achaPastaPessoa(nome, doc, parentId)) || driveCreateFolder(labelPessoa(nome, doc), parentId);
 }
 // pasta do cedente dentro de "Documentos dos cedentes"
+// Toda pasta de cedente/sacado tem dentro uma subpasta "Consultas" (consultas Serasa do Geraldo e as anexadas à mão),
+// separada dos documentos obrigatórios. Criada sempre que a pasta da pessoa é aberta ou usada.
+const SUB_CONSULTAS = 'Consultas';
+async function comConsultas(pasta) {
+  const consultas = await ensureFolder(SUB_CONSULTAS, pasta.id);
+  pasta.consultas = consultas;
+  return pasta;
+}
 async function pastaCedente(nome, doc) {
   const { subs } = await ensureTree();
-  return garantePastaPessoa(nome, doc, subs['Documentos dos cedentes'].id);
+  return comConsultas(await garantePastaPessoa(nome, doc, subs['Documentos dos cedentes'].id));
 }
 // pasta do sacado (consultas do Geraldo) dentro de "Consultas de crédito"
 async function pastaSacado(nome, doc) {
   const { subs } = await ensureTree();
-  return garantePastaPessoa(nome, doc, subs['Consultas de crédito'].id);
+  return comConsultas(await garantePastaPessoa(nome, doc, subs['Consultas de crédito'].id));
 }
 
 // GET /cedente-contrato?nome=&doc= -> procura o contrato já arquivado na pasta do cedente
@@ -361,12 +369,46 @@ async function uploadNaPasta(folderId, buffer, nome, mime) {
   if (!j.id) throw new Error('Falha ao enviar ao Drive: ' + ((j.error && j.error.message) || 'desconhecido'));
   return { id: j.id, name: j.name, link: j.webViewLink || ('https://drive.google.com/file/d/' + j.id + '/view') };
 }
-// Arquiva uma consulta de crédito na pasta do cliente:
-// sacado -> "Consultas de crédito/<nome — doc>"; cedente -> "Documentos dos cedentes/<nome — doc>".
+// Arquiva uma consulta de crédito na subpasta "Consultas" da pasta do cliente:
+// sacado -> "Consultas de crédito/<nome — doc>/Consultas"; cedente -> "Documentos dos cedentes/<nome — doc>/Consultas".
 async function arquivaConsulta(papel, nome, doc, buffer, nomeArquivo, mime) {
   const pasta = papel === 'cedente' ? await pastaCedente(nome, doc) : await pastaSacado(nome, doc);
-  const f = await uploadNaPasta(pasta.id, buffer, nomeArquivo, mime || 'application/pdf');
-  return { ...f, pasta_link: 'https://drive.google.com/drive/folders/' + pasta.id };
+  const destino = pasta.consultas || pasta;
+  const f = await uploadNaPasta(destino.id, buffer, nomeArquivo, mime || 'application/pdf');
+  return { ...f, pasta_link: 'https://drive.google.com/drive/folders/' + destino.id };
 }
 module.exports.uploadNaPasta = uploadNaPasta;
+// ----- Uma vez só (pedido do Leo, 10/12): cria "Consultas" em todas as pastas de cedente e de sacado que já existem
+// e move para lá as consultas Serasa que o sistema já tinha gravado (arquivos "Serasa …" na raiz da pasta da pessoa).
+// Marca app_config 'drive_consultas_ok' ao terminar; se o Drive não estiver conectado ou falhar, tenta no próximo início.
+async function driveMover(fileId, de, para) {
+  const tok = await accessToken();
+  const u = new URL(DRIVE + '/files/' + fileId);
+  u.searchParams.set('addParents', para);
+  u.searchParams.set('removeParents', de);
+  u.searchParams.set('fields', 'id');
+  const r = await fetch(u, { method: 'PATCH', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: '{}' });
+  if (!r.ok) throw new Error('mover ' + fileId + ': HTTP ' + r.status);
+}
+async function criaConsultasExistentes() {
+  if (await getCfgVal('drive_consultas_ok')) return null;
+  if (!(await getCfgVal('google_refresh_token'))) return null;
+  const { subs } = await ensureTree();
+  const tot = { pastas: 0, movidos: 0 };
+  for (const raiz of ['Documentos dos cedentes', 'Consultas de crédito']) {
+    for (const pessoa of await driveSubpastas(subs[raiz].id)) {
+      const consultas = await ensureFolder(SUB_CONSULTAS, pessoa.id);
+      tot.pastas++;
+      for (const f of await driveListarPasta(pessoa.id)) {
+        if (f.mimeType !== 'application/vnd.google-apps.folder' && /^Serasa /i.test(f.name)) {
+          await driveMover(f.id, pessoa.id, consultas.id); tot.movidos++;
+        }
+      }
+    }
+  }
+  await setCfgVal('drive_consultas_ok', new Date().toISOString() + ' pastas=' + tot.pastas + ' movidos=' + tot.movidos);
+  return tot;
+}
+module.exports.criaConsultasExistentes = criaConsultasExistentes;
+
 module.exports.arquivaConsulta = arquivaConsulta;
