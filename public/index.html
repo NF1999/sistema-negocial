@@ -5318,7 +5318,7 @@ function cvMensagem(sac){
   var isCed=(COB.alvo==='cedente');
   var sel=cvSelTit(sac).slice().sort(function(a,b){return String(a.dt_vencimento).localeCompare(String(b.dt_vencimento));});
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
-  var lista=sel.map(function(t){return (isCed&&t.sacado?t.sacado+'   —   ':'')+(t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
+  var lista=sel.map(function(t){return (isCed&&t.sacado?t.sacado+'   —   ':'')+(t.tipo_doc||'Título')+' '+(t.numero_doc||'—')+'   ·   venc. '+cvData(t.dt_vencimento)+'   ·   R$ '+cvMoeda(t.valor_titulo)+(t.parcial?' (saldo parcial)':'')+'   ·   '+(t.dias_atraso||0)+' dias de atraso';}).join('\n');
   // cedente: quando o alvo é o cedente ele é o próprio destinatário; quando é o sacado,
   // o(s) cedente(s) vêm dos títulos marcados (geralmente um só).
   function uniq(a){var o=[],v={};a.forEach(function(x){x=(x||'').toString().trim();if(x&&!v[x]){v[x]=1;o.push(x);}});return o;}
@@ -5355,7 +5355,7 @@ function cvRender(){
     var badge=c?'<span class="avbadge ok">última cobrança '+cvData(c.ultimo)+'</span>':'<span class="avbadge">nunca cobrado</span>';
     var contato=[(sac.email?'✉ '+esc(sac.email):''),(sac.celular||sac.telefone?'📱 '+esc(sac.celular||sac.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
     var nSel=cvSelTit(sac).length,nTot=(sac.titulos||[]).length;
-    var tl=(sac.titulos||[]).map(function(t){var ck=COB.sel[t.id]?'checked':'';var outro=isCed?(t.sacado?' <span class="muted">· sac: '+esc(t.sacado)+'</span>':''):(t.cedente?' <span class="muted">· ced: '+esc(t.cedente)+'</span>':'');return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="cvToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+cvData(t.dt_vencimento)+' · R$ '+cvMoeda(t.valor_titulo)+' · '+(t.dias_atraso||0)+'d atraso · '+esc(t.tipo_doc||'')+(t.empresa?' <span class="cvtag">'+esc(t.empresa)+'</span>':'')+(t.sit_cobranca?' <span class="cvtag">'+esc(t.sit_cobranca)+'</span>':'')+outro+'</span></label>'+cvUltTit(t)+'</li>';}).join('');
+    var tl=(sac.titulos||[]).map(function(t){var ck=COB.sel[t.id]?'checked':'';var outro=isCed?(t.sacado?' <span class="muted">· sac: '+esc(t.sacado)+'</span>':''):(t.cedente?' <span class="muted">· ced: '+esc(t.cedente)+'</span>':'');return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="cvToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+cvData(t.dt_vencimento)+' · R$ '+cvMoeda(t.valor_titulo)+(t.parcial?' <span class="cvtag" title="Baixado parcialmente: mostra só o que falta. Valor original R$ '+cvMoeda(t.valor_original)+'">parcial</span>':'')+' · '+(t.dias_atraso||0)+'d atraso · '+esc(t.tipo_doc||'')+(t.empresa?' <span class="cvtag">'+esc(t.empresa)+'</span>':'')+(t.sit_cobranca?' <span class="cvtag">'+esc(t.sit_cobranca)+'</span>':'')+outro+'</span></label>'+cvUltTit(t)+'</li>';}).join('');
     var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcado(s)</span> · total marcado R$ '+cvMoeda(cvSelTit(sac).reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0))+' <button class="avlink" onclick="cvTodos('+i+',true)">marcar todos</button> · <button class="avlink" onclick="cvTodos('+i+',false)">nenhum</button></div>';
     var semSel=(nSel===0);
     var prev=semSel?'<div class="avprev vazio">Nenhum título marcado — este '+termo+' não receberá '+(isCed?'a relação':'cobrança')+'.</div>':'<div class="avprev" id="cvPrev'+i+'">'+esc(cvMensagem(sac)).replace(/\n/g,'<br>')+'</div>';
@@ -5416,7 +5416,7 @@ function cvPdfHtml(sac){
     // por vencimento, do mais antigo ao mais recente (pedido do Leo 10/12)
     return String(a.dt_vencimento).localeCompare(String(b.dt_vencimento))||String(a.sacado||'').localeCompare(String(b.sacado||''));});
   var emp=esc(COB.empresa.nome||'Negocial Factoring'),pix=COB.empresa.pix?'PIX (CNPJ): '+esc(COB.empresa.pix):'';
-  var linhas=sel.map(function(t){return '<tr><td>'+esc(isCed?(t.sacado||'—'):(t.cedente||'—'))+'</td><td>'+esc(t.tipo_doc||'Título')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td class="c">'+cvData(t.dt_vencimento)+'</td><td class="c">'+(t.dias_atraso||0)+'</td><td class="r">'+cvMoeda(t.valor_titulo)+'</td></tr>';}).join('');
+  var linhas=sel.map(function(t){return '<tr><td>'+esc(isCed?(t.sacado||'—'):(t.cedente||'—'))+'</td><td>'+esc(t.tipo_doc||'Título')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td class="c">'+cvData(t.dt_vencimento)+'</td><td class="c">'+(t.dias_atraso||0)+'</td><td class="r">'+cvMoeda(t.valor_titulo)+(t.parcial?'<div class="pc">parcial · original '+cvMoeda(t.valor_original)+'</div>':'')+'</td></tr>';}).join('');
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Títulos vencidos — '+esc(sac.nome||'')+'</title><style>'+
     '@page{size:A4;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
     'body{font-family:Arial,Helvetica,sans-serif;color:#141414;font-size:11.5px;margin:0;background:#fff}'+
@@ -5428,7 +5428,7 @@ function cvPdfHtml(sac){
     'table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}'+
     'th{background:#0f0f0f;color:#F5C518;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;text-align:left;padding:6px 7px}'+
     'td{padding:5px 7px;border-bottom:1px solid #ddd}tbody tr:nth-child(even) td{background:#faf6e4}'+
-    '.c{text-align:center}.r{text-align:right;white-space:nowrap}'+
+    '.c{text-align:center}.r{text-align:right;white-space:nowrap}.pc{font-size:8.5px;color:#8a6d00;font-weight:400;margin-top:1px}'+
     'tfoot td{border-top:2px solid #0f0f0f;border-bottom:0;font-weight:700;background:#fff8d6}'+
     '.ft{margin-top:16px;border-top:1px solid #0f0f0f;padding-top:8px;display:flex;align-items:center;gap:10px;font-size:10.5px;color:#333}'+
     '.ft .dot{width:9px;height:9px;background:#F5C518;border:1px solid #0f0f0f;border-radius:2px;flex:none}'+

@@ -586,7 +586,7 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
     // do cedente/sacado e sumiam os do fim do alfabeto, ex.: UNI)
     const LIMITE = 8000;
     const rows = (await query(
-      `select t.id, t.numero_doc, t.valor_titulo, t.saldo_devedor,
+      `select t.id, t.numero_doc, t.valor_titulo, t.saldo_devedor, coalesce(t.valor_baixa,0) as valor_baixa,
               t.dt_vencimento::text as dt_vencimento,
               (current_date - t.dt_vencimento) as dias_atraso,
               td.descricao as tipo_doc, t.tipo_doc_id,
@@ -640,11 +640,16 @@ router.get('/vencidos', exigeLogin, async (req, res) => {
         doc: (alvo === 'cedente' ? t.cedente_doc : t.sacado_doc) || '',
         contato: cMap[k] || null, total: 0, titulos: []
       };
-      const saldo = Number(t.saldo_devedor != null ? t.saldo_devedor : t.valor_titulo) || 0;
+      // baixa parcial (mesma regra da Consulta/Baixa): vale o saldo que falta, com aviso "parcial"
+      const vt = Number(t.valor_titulo) || 0;
+      const sd = t.saldo_devedor != null ? Number(t.saldo_devedor) : vt;
+      const parcial = Number(t.valor_baixa) > 0 && sd < vt - 0.005 && sd > 0.005;
+      const saldo = parcial ? sd : vt;
       grupos[k].total += saldo;
       grupos[k].titulos.push({
         id: t.id, numero_doc: t.numero_doc, tipo_doc: t.tipo_doc, tipo_doc_id: t.tipo_doc_id,
         dt_vencimento: t.dt_vencimento, dias_atraso: t.dias_atraso, valor_titulo: saldo,
+        parcial, valor_original: vt,
         sit_cobranca: t.sit_cobranca, cedente: t.cedente, cedente_doc: t.cedente_doc, sacado: t.sacado,
         bordero_numero: t.bordero_numero, empresa: t.empresa_nome,
         ultima_cobranca: tMap[t.id] || null
