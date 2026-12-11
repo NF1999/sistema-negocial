@@ -1,0 +1,14 @@
+{
+  "name": "Portal do Cedente · Negocial",
+  "short_name": "Negocial",
+  "description": "Portal do cedente da Negocial Factoring.",
+  "start_url": "/portal.html",
+  "scope": "/portal.html",
+  "display": "standalone",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
