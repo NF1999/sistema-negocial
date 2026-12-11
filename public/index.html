@@ -1896,6 +1896,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="dBody"></div>
 </div></div>
 
+<!-- MODAL: pagamentos da agenda atrasados (não ticados em dias anteriores a hoje) — abre a cada login; só fecha no X -->
+<div class="modal" id="agAtrModal"><div class="sheet">
+  <div class="mh"><div><div class="nm2">Pagamentos pendentes na agenda</div><div class="rl" id="agAtrSub">dias anteriores não ticados</div></div><button class="x" onclick="closeModalId('agAtrModal')">×</button></div>
+  <div class="mbody" id="agAtrBody"></div>
+</div></div>
+
 <!-- MODAL: lançamento da agenda (novo/editar) — só fecha no Salvar ou no X -->
 <div class="modal" id="agModal"><div class="sheet">
   <div class="mh"><div><div class="nm2" id="agMTitle">Novo lançamento</div><div class="rl" id="agMSub">agenda</div></div><button class="x" onclick="agFechar()">×</button></div>
@@ -2570,7 +2576,7 @@ var SRV_OK=false;
       pinta(false,'Servidor acordando… pode digitar a senha');setTimeout(vai,n<3?1500:3000);});}
   setTimeout(function(){if(!SRV_OK)pinta(false,'Servidor acordando… pode digitar a senha');},1200);
   vai();})();
-function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();setTimeout(agLembrete0512,1500);setTimeout(gdriveChecaInicio,2500);}
+function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();if(typeof agTagsLoad==='function')agTagsLoad(function(){calLoad();setTimeout(agAtrasados,900);});setTimeout(agLembrete0512,1500);setTimeout(gdriveChecaInicio,2500);}
 function gdriveChecaInicio(){fetch('/api/google/status').then(function(r){return r.json();}).then(function(d){if(d&&d.expirado)gdriveAviso();}).catch(function(){});}
 function logout(){setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
@@ -7973,7 +7979,7 @@ document.querySelectorAll('.modal').forEach(function(m){
     if(e.target.closest('[data-close]')){closeModal();return;}
     // clicar fora (no fundo): o cadastro só fecha pelo X/Salvar; os demais fecham,
     // mas só se o clique começou e terminou no fundo (evita fechar ao arrastar p/ selecionar texto).
-    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='agModal')closeModal();
+    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='agModal' && m.id!=='agAtrModal')closeModal();
   });
 });
 
@@ -8262,14 +8268,62 @@ function p2(n){return (n<10?'0':'')+n;}
 function ymd(y,m,d){return y+'-'+p2(m+1)+'-'+p2(d);}
 function hojeYmd(){var t=new Date();return ymd(t.getFullYear(),t.getMonth(),t.getDate());}
 function agTagsLoad(cb){fetch('/api/agenda/tags').then(function(r){return r.json();}).then(function(d){AG_TAGS=d.tags||[];if(cb)cb();}).catch(function(){if(cb)cb();});}
-function calLoad(){
+// Carrega o mês do calendário. Antes só rodava ao abrir a página (ainda sem login ou com o servidor
+// acordando) e a agenda ficava vazia até trocar de mês; agora roda também ao entrar (iniciaSessao),
+// tenta de novo se o servidor não respondeu e ignora resposta velha quando o mês já foi trocado.
+var calSeq=0;
+function calLoad(tent){
   document.querySelector('.cal-h .m').textContent=MESES[calM]+' '+calY;
   var de=ymd(calY,calM,1),ndays=new Date(calY,calM+1,0).getDate(),ate=ymd(calY,calM,ndays);
-  fetch('/api/agenda?de='+de+'&ate='+ate).then(function(r){return r.json();}).then(function(d){
+  var meu=++calSeq;tent=tent||0;
+  function falhou(){if(meu!==calSeq)return;renderDays();if(tent<4&&getToken())setTimeout(function(){if(meu===calSeq)calLoad(tent+1);},2500);}
+  fetch('/api/agenda?de='+de+'&ate='+ate).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json();}).then(function(d){
+    if(meu!==calSeq)return;
     agByDay={};(d.ocorrencias||[]).forEach(function(o){(agByDay[o.dt]=agByDay[o.dt]||[]).push(o);});
     renderDays();
-  }).catch(function(){agByDay={};renderDays();});
+  }).catch(falhou);
 }
+// ===== Pop-up de pagamentos atrasados (pedido do Leo 11/12/2026) =====
+// A cada login, se houver PAGAMENTO não ticado em dia anterior a hoje, abre a lista para ticar.
+// Olha os últimos 90 dias, nunca antes de 01/12/2026 (início do uso da agenda no sistema novo).
+var AG_ATR=[];
+function agAtrasados(){
+  var t=new Date();var ont=new Date(t.getFullYear(),t.getMonth(),t.getDate()-1);
+  var ini=new Date(t.getFullYear(),t.getMonth(),t.getDate()-90);
+  var de=ymd(ini.getFullYear(),ini.getMonth(),ini.getDate());if(de<'2026-12-01')de='2026-12-01';
+  var ate=ymd(ont.getFullYear(),ont.getMonth(),ont.getDate());if(ate<de)return;
+  fetch('/api/agenda?de='+de+'&ate='+ate).then(function(r){if(!r.ok)throw new Error('http');return r.json();}).then(function(d){
+    AG_ATR=(d.ocorrencias||[]).filter(function(o){return o.tipo==='P'&&o.concluido!==true;});
+    if(!AG_ATR.length)return;
+    agAtrRender();
+    // não atropela uma janela que o usuário já abriu (ex.: troca de senha)
+    if(document.querySelector('.modal.open'))return;
+    document.getElementById('agAtrModal').classList.add('open');
+  }).catch(function(){});
+}
+function agAtrRender(){
+  var el=document.getElementById('agAtrBody');var pend=AG_ATR.filter(function(o){return !o.concluido;}).length;
+  document.getElementById('agAtrSub').textContent=pend?(pend===1?'1 pagamento de dia anterior ainda não ticado':pend+' pagamentos de dias anteriores ainda não ticados'):'Tudo ticado';
+  var html='',ult='';
+  AG_ATR.forEach(function(o,i){
+    if(o.dt!==ult){ult=o.dt;var p=o.dt.split('-');var dw=DOWN[new Date(+p[0],+p[1]-1,+p[2]).getDay()];
+      html+='<div style="display:flex;justify-content:space-between;align-items:center;margin:'+(i?'12px':'0')+' 0 4px;font-weight:700;color:var(--accent)"><span>'+dw+', '+p[2]+'/'+p[1]+'/'+p[0]+'</span><button class="btnghost" data-atrdia="'+o.dt+'">Abrir dia</button></div>';}
+    var cor=o.tag_cor||'#F5C518',done=o.concluido===true;
+    var val=(o.valor!=null?'<span class="mt" style="color:var(--accent);font-weight:700">R$ '+fmtM(o.valor)+'</span>':'');
+    html+='<div class="item'+(done?' done':'')+'"><span class="chk pay'+(done?' done':'')+'" style="border-color:'+cor+(done?';background:'+cor:'')+'" data-atrtic="'+i+'" title="Ticar como pago"></span>'+
+      '<div class="tx"><div class="tt">'+esc(o.assunto)+'</div><div class="metarow">'+val+(o.hora?'<span class="mt">'+esc(o.hora)+'</span>':'')+'</div></div></div>';});
+  el.innerHTML=html;
+}
+document.getElementById('agAtrBody').addEventListener('click',function(e){
+  var tic=e.target.closest('[data-atrtic]');
+  if(tic){var o=AG_ATR[+tic.dataset.atrtic];if(!o)return;var novo=!(o.concluido===true);o.concluido=novo;agAtrRender();
+    apiPatch('/api/agenda/'+o.id+'/ticar',{dt:o.dt,concluido:novo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);o.concluido=!novo;agAtrRender();}else calLoad();})
+      .catch(function(){o.concluido=!novo;agAtrRender();});return;}
+  var dia=e.target.closest('[data-atrdia]');
+  if(dia){var p=dia.dataset.atrdia.split('-');closeModalId('agAtrModal');
+    if(calY!==+p[0]||calM!==+p[1]-1){calY=+p[0];calM=+p[1]-1;calLoad();setTimeout(function(){openDay(dia.dataset.atrdia);},700);}
+    else openDay(dia.dataset.atrdia);}
+});
 function renderDays(){
   var firstDow=new Date(calY,calM,1).getDay(),ndays=new Date(calY,calM+1,0).getDate(),hj=hojeYmd();
   var html='';for(var i=0;i<firstDow;i++)html+='<div class="day muted"></div>';
@@ -8612,7 +8666,7 @@ document.getElementById('dBody').addEventListener('click',function(e){
 (function(){var btns=document.querySelectorAll('.cal-h button');if(btns.length>=2){
   btns[0].onclick=function(){calM--;if(calM<0){calM=11;calY--;}calLoad();};
   btns[btns.length-1].onclick=function(){calM++;if(calM>11){calM=0;calY++;}calLoad();};}})();
-agTagsLoad(function(){calLoad();});
+if(getToken())agTagsLoad(function(){calLoad();});
 if(getToken())setTimeout(agLembrete0512,1800);
 
 // Autocorreção do service worker: força checar atualização a cada abertura,
