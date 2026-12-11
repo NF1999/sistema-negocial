@@ -2575,7 +2575,7 @@ var MENUS={
  "RELATÓRIOS":["Operações / borderôs","Títulos","Pendências por cliente","Risco","Agentes e comissões","Financeiro / Cedente","Financeiro / Sacado"],
  "GRÁFICO":["Em aberto × pagos","Operação por mês","Receita por mês","Evolução da carteira","Inadimplência","Recompras","Carteira por cedente","Por sacado","Por portador","Por tipo de documento","Liquidez da operação"],
  "DOCUMENTOS":["Comprovantes de liquidação","Contratos e cartas","Nota promissória","Manual do sistema"],
- "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Google Drive","Backup"]
+ "UTILITÁRIOS":["Cadastro de cedentes e sacados","Cadastro de título","Bancos e portadores","Colaboradores (nome e foto)","Taxas e coeficientes","Limites e restrições","Usuários e permissões","Parâmetros da empresa","Integração contábil","Agenda de pagamentos","Feriados","Google Drive","WhatsApp neste computador","Backup"]
 };
 var mb=document.getElementById('menubar'),order=["OPERAÇÕES","COBRANÇA","RELATÓRIOS","GRÁFICO","DOCUMENTOS","UTILITÁRIOS"];
 var sub=document.getElementById('submenu'),subInner=document.getElementById('submenuinner'),openMenu=null;
@@ -2586,7 +2586,7 @@ function clearOn(){document.querySelectorAll('.mbtn.on').forEach(function(x){x.c
 function toggleMenu(k,btn){if(openMenu===k){closeMenu();return;}openMenu=k;clearOn();btn.classList.add('on');
   subInner.innerHTML='';var t=document.createElement('div');t.className='title';t.textContent=k;subInner.appendChild(t);
   MENUS[k].forEach(function(o){var b=document.createElement('button');b.className='opt';b.textContent=o;
-    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='UTILITÁRIOS'&&o==='Google Drive'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Agenda de pagamentos'){openAgendaContas();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
+    b.onclick=function(){ if(o.indexOf('Colaboradores')===0){openEdit(0);} else if(o==='Cadastro de título'||o==='Situação do título'){openSitCad();} else if(k==='GRÁFICO'){openGrafico(o);} else if(k==='OPERAÇÕES'&&o==='Novo borderô'){openNovoBordero();} else if(k==='OPERAÇÕES'&&o==='Movimentação de borderô'){openBorderos();} else if(k==='OPERAÇÕES'&&o==='Baixa / liquidação'){openBaixa();} else if(k==='OPERAÇÕES'&&o==='Pagamento ao cedente'){openPagamento();} else if(k==='OPERAÇÕES'&&o==='Prorrogação de título'){openPror();} else if(k==='OPERAÇÕES'&&o==='Pendências do cliente'){openPendencias();} else if(k==='OPERAÇÕES'&&o==='Consulta de títulos'){openConsulta();} else if(k==='DOCUMENTOS'&&o==='Comprovantes de liquidação'){openDocBaixa();} else if(k==='DOCUMENTOS'&&o==='Contratos e cartas'){openRelCartas();} else if(k==='DOCUMENTOS'&&o==='Nota promissória'){openPromissoria();} else if(k==='UTILITÁRIOS'&&o==='Google Drive'){openCedDrive();} else if(k==='DOCUMENTOS'&&o==='Manual do sistema'){openManual();} else if(o==='Simulador de borderô'){openSimulador();} else if(o==='Simulações salvas'){openSimulacoes();} else if(o==='Cadastro de cedentes e sacados'){openCadastro();} else if(o==='Cobrança de vencidos'){openCobVenc();} else if(o==='Emissão de boletos'){openBoletos('emitir');} else if(o==='Segunda via de boleto'){openBoletos('segunda');} else if(o==='Remessa/Retorno (CNAB)'){openBoletos('remessa');} else if(o==='Instruções bancárias'){openInstrucoes();} else if(k==='RELATÓRIOS'&&o==='Pendências por cliente'){openRelPend();} else if(k==='RELATÓRIOS'&&o==='Títulos'){openRelTitulos();} else if(k==='RELATÓRIOS'&&o==='Operações / borderôs'){openRelBord();} else if(k==='RELATÓRIOS'&&o==='Risco'){openRelRisco();} else if(k==='RELATÓRIOS'&&o==='Agentes e comissões'){openRelAgentes();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Cedente'){openRelFin();} else if(k==='RELATÓRIOS'&&o==='Financeiro / Sacado'){openRelFinSac();} else if(k==='UTILITÁRIOS'&&o==='Parâmetros da empresa'){openParametros();} else if(k==='UTILITÁRIOS'&&o==='Usuários e permissões'){openUsuarios();} else if(k==='UTILITÁRIOS'&&o==='Taxas e coeficientes'){openTaxas();} else if(k==='UTILITÁRIOS'&&o==='Limites e restrições'){openLimites();} else if(k==='UTILITÁRIOS'&&o==='Bancos e portadores'){openBancos();} else if(k==='UTILITÁRIOS'&&o==='Agenda de pagamentos'){openAgendaContas();} else if(k==='UTILITÁRIOS'&&o==='Feriados'){openFeriados();} else if(k==='UTILITÁRIOS'&&o==='Backup'){openBackup();} else if(k==='UTILITÁRIOS'&&o==='WhatsApp neste computador'){waEscolher();} else if(k==='UTILITÁRIOS'&&o==='Avalistas e sócios'){openAvalistas();} else if(k==='UTILITÁRIOS'&&o==='Integração contábil'){openContabil();} else {openScreen(k,o);} closeMenu(); };
     subInner.appendChild(b);});sub.classList.add('open');}
 function closeMenu(){sub.classList.remove('open');clearOn();openMenu=null;}
 document.addEventListener('click',function(){if(openMenu)closeMenu();});
@@ -3906,6 +3906,7 @@ var MAN_DATA=[
    ['Integração contábil','Exportação para a conciliação do Ubaldo.'],
    ['Feriados','Calendário de feriados para cálculo de prazos.'],
    ['Google Drive','Conexão do sistema com o Google Drive (feita uma vez, pela Diretoria). As pastas de cedentes e sacados são criadas automaticamente; a do cedente abre pelo botão Documentos de cedente no cadastro; a do sacado abre pelo botão Documentos do sacado no cadastro ou na Análise de crédito, e é criada no clique se ainda não existir. Dentro de toda pasta de cedente e de sacado há uma subpasta Consultas, onde o Geraldo grava as consultas Serasa e onde você anexa consultas próprias ou de terceiros.'],
+   ['WhatsApp neste computador','Escolhe se os avisos abrem no aplicativo do WhatsApp do Windows ou no WhatsApp Web (uma janela só). Vale só para o computador onde foi escolhido. Shift+clique no ícone do WhatsApp também abre essa escolha.'],
    ['Backup','Cópia de segurança dos dados.']
  ]}
 ];
@@ -7377,7 +7378,7 @@ var LAUNCH=[
 ];
 var apl=document.getElementById('applaunch');
 LAUNCH.forEach(function(L){var b=document.createElement('button');b.className='launchbtn';b.id='launch_'+L[1];b.innerHTML='<span class="tile">'+L[2]+'</span><span class="cap">'+L[0]+'</span>';
-  b.onclick=function(ev){if(L[1]==='whatsappModal')waWeb();else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')tbMail(ev);else openModal(L[1]);};apl.appendChild(b);});
+  b.onclick=function(ev){if(L[1]==='whatsappModal')waWeb(ev);else if(L[1]==='driveModal')driveOpen();else if(L[1]==='mailModal')tbMail(ev);else openModal(L[1]);};apl.appendChild(b);});
 // ----- Drive: abre as pastas reais quando conectado -----
 function driveOpen(){openModal('driveModal');var box=document.querySelector('#driveModal .folders');var note=document.querySelector('#driveModal .note');
   fetch('/api/google/arvore').then(function(r){return r.json();}).then(function(d){
@@ -7397,18 +7398,50 @@ function waMin(){var m=document.getElementById('whatsappModal');var sh=m.querySe
 function waToggle(){var m=document.getElementById('whatsappModal');if(waMinimized){waOpen();}else if(m.classList.contains('open')&&!m.classList.contains('min')){waMin();}else{waOpen();}}
 function waClose(){var m=document.getElementById('whatsappModal');m.classList.remove('open','min','panelmode');var sh=m.querySelector('.sheet');sh.style.transform='';sh.style.opacity='';waMinimized=false;}
 // Abre o WhatsApp Web (o Leo pediu: clicar no ícone abre o WhatsApp Web).
-// Todas as aberturas do WhatsApp usam UMA janela só, com nome fixo: a 1ª vez abre,
-// as próximas reaproveitam a mesma janela (Leo, 10/12: cada aviso abria uma janela nova).
+// WhatsApp (11/12): cada computador escolhe UMA vez como abrir — aplicativo do
+// WhatsApp do Windows (whatsapp://, reaproveita o app já aberto) ou WhatsApp Web
+// numa janela só (nome fixo). A escolha fica guardada no navegador daquele PC
+// (UTILITÁRIOS › WhatsApp neste computador troca). A mensagem também é copiada,
+// para colar se o WhatsApp abrir sem o texto.
 var waJanela=null;
-function waAbrir(u){
+function waModo(){try{return localStorage.getItem('negocial_wa_modo')||'';}catch(e){return '';}}
+function waSetModo(m){try{localStorage.setItem('negocial_wa_modo',m);}catch(e){}}
+function waEscolher(depois){
+  var old=document.getElementById('waEscolha');if(old)old.remove();
+  var atual=waModo();
+  var ov=document.createElement('div');ov.id='waEscolha';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  var btn='display:block;width:100%;text-align:left;margin:8px 0;padding:14px 16px;border-radius:14px;border:1px solid #444;background:#1b1b1f;color:#fff;font-size:15px;cursor:pointer';
+  ov.innerHTML='<div style="background:#111114;border:1px solid #F5C518;border-radius:18px;max-width:440px;width:100%;padding:20px 22px;color:#eee;font-family:inherit;position:relative">'+
+    '<button id="waEscX" style="position:absolute;top:10px;right:12px;background:none;border:0;color:#aaa;font-size:20px;cursor:pointer">✕</button>'+
+    '<div style="font-size:17px;font-weight:700;margin-bottom:4px">Como abrir o WhatsApp neste computador?</div>'+
+    '<div style="font-size:13px;color:#9a9aa5;margin-bottom:8px">A escolha fica guardada só neste computador. Dá para trocar em UTILITÁRIOS › WhatsApp neste computador.</div>'+
+    '<button data-m="app" style="'+btn+(atual==='app'?';border-color:#F5C518':'')+'"><b>Aplicativo do WhatsApp</b> (instalado no Windows)<br><span style="font-size:12px;color:#9a9aa5">Abre a conversa no aplicativo que já está aberto.</span></button>'+
+    '<button data-m="web" style="'+btn+(atual==='web'?';border-color:#F5C518':'')+'"><b>WhatsApp Web</b> (no navegador)<br><span style="font-size:12px;color:#9a9aa5">Usa uma janela só. Feche outras abas do WhatsApp Web antes.</span></button></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#waEscX').onclick=function(){ov.remove();};
+  Array.prototype.forEach.call(ov.querySelectorAll('button[data-m]'),function(b){b.onclick=function(){
+    waSetModo(b.getAttribute('data-m'));ov.remove();toast(b.getAttribute('data-m')==='app'?'WhatsApp: aplicativo do Windows':'WhatsApp: WhatsApp Web');if(depois)depois();};});
+}
+function waProtocolo(u){var a=document.createElement('a');a.href=u;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},500);}
+function waAbrirWeb(u){
   if(waJanela&&!waJanela.closed){try{waJanela.location.href=u;waJanela.focus();return;}catch(e){}}
   waJanela=window.open(u,'negocialWhatsapp');
   if(!waJanela){toast('O navegador bloqueou a janela do WhatsApp. Libere pop-ups para este site.');return;}
   try{waJanela.focus();}catch(e){}
 }
-function waWeb(){if(waJanela&&!waJanela.closed){try{waJanela.focus();return;}catch(e){}}waAbrir('https://web.whatsapp.com/');}
-// Abre o WhatsApp Web já no contato e com a mensagem pronta (anexo é anexado à mão).
-function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.length<=11)f='55'+f;var u=f?('https://web.whatsapp.com/send?phone='+f+(texto?'&text='+encodeURIComponent(texto):'')):'https://web.whatsapp.com/';waAbrir(u);}
+function waCopiar(t){if(!t)return;try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(function(){});}catch(e){}}
+function waWeb(ev){
+  if(ev&&ev.shiftKey){waEscolher();return;}
+  var m=waModo();if(!m){waEscolher(function(){waWeb();});return;}
+  if(m==='app'){waProtocolo('whatsapp://');return;}
+  if(waJanela&&!waJanela.closed){try{waJanela.focus();return;}catch(e){}}waAbrirWeb('https://web.whatsapp.com/');}
+function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.length<=11)f='55'+f;
+  waCopiar(texto);
+  var m=waModo();if(!m){waEscolher(function(){waSend(fone,texto);});return;}
+  if(m==='app'){waProtocolo('whatsapp://send?'+(f?'phone='+f:'')+(texto?(f?'&':'')+'text='+encodeURIComponent(texto):''));
+    toast('Abrindo no aplicativo do WhatsApp (mensagem também copiada)');return;}
+  var u=f?('https://web.whatsapp.com/send?phone='+f+(texto?'&text='+encodeURIComponent(texto):'')):'https://web.whatsapp.com/';waAbrirWeb(u);}
 // ===== Cliente de e-mail embutido (IMAP/SMTP) =====
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
 function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje=d.toDateString()===h.toDateString();
