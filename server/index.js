@@ -16,6 +16,7 @@ const google = require('./routes/google');
 const mail = require('./routes/mail');
 const config = require('./routes/config');
 const credito = require('./routes/credito');
+const conciliacao = require('./routes/conciliacao');
 const { portaoApi, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 const { docsNaResposta } = require('./formato');
@@ -26,6 +27,7 @@ app.use('/api/operacoes/borderos/:id/aviso-email', express.json({ limit: '15mb' 
 app.use('/api/operacoes/borderos/:id/envio-cedente', express.json({ limit: '15mb' }));
 app.use('/api/auth/assinatura', express.json({ limit: '4mb' }));
 app.use('/api/auth/foto', express.json({ limit: '2mb' }));
+app.use('/api/conciliacao', express.json({ limit: '25mb' }));
 app.use(express.json());
 // CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
 app.use('/api', docsNaResposta);
@@ -44,6 +46,7 @@ app.use('/api/google', google);
 app.use('/api/mail', mail);
 app.use('/api/config', config);
 app.use('/api/credito', credito);
+app.use('/api/conciliacao', conciliacao);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 

@@ -1806,36 +1806,56 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     </div>
     <div class="screen" id="concilia">
       <style>
-      #concilia .ccard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:620px}
+      #concilia .ccard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:860px;margin-bottom:14px}
       #concilia .linha{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
-      #concilia label{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
-      #concilia input[type=date]{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px}
+      #concilia label.lb{font-size:10px;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
+      #concilia input[type=date],#concilia input.txt,#concilia select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+      #concilia input.txt{min-width:300px}
       #concilia .big{background:var(--accent);color:#0f0f0f;border:0;font-weight:700;border-radius:9px;padding:11px 20px;font-size:14px;cursor:pointer}
-      #concilia .big[disabled]{opacity:.55;cursor:default}
-      #concilia .drop{border:1px dashed var(--line);border-radius:10px;padding:14px;font-size:13px;color:var(--muted);text-align:center}
-      #concilia ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6}
+      #concilia .big[disabled]{opacity:.45;cursor:default}
+      #concilia .sec{background:transparent;color:inherit;border:1px solid var(--line);border-radius:9px;padding:10px 16px;font-size:13px;cursor:pointer}
+      #concilia .sec:hover{border-color:var(--accent)}
+      #concilia .drop{border:1px dashed var(--line);border-radius:10px;padding:12px;font-size:13px;color:var(--muted);text-align:center}
+      #concilia .chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
+      #concilia .chip{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px}
+      #concilia .chip b{color:var(--accent)}
+      #concilia .dq{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:11px 14px;margin-bottom:10px}
+      #concilia .dq.ok{border-left-color:#4caf50;opacity:.85}
+      #concilia .dq .pt{font-size:13.5px;margin-bottom:6px}
+      #concilia .dq .det{font-size:12px;color:var(--muted);margin-bottom:6px}
+      #concilia .dq .op{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0 4px 6px;flex-wrap:wrap}
+      #concilia .dq .op input[type=radio]{accent-color:var(--accent)}
+      #concilia .dq .lem{font-size:12px;color:var(--muted);margin:6px 0 0 6px}
+      #concilia table{border-collapse:collapse;width:100%;font-size:12.5px}
+      #concilia th,#concilia td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left}
+      #concilia td.n{text-align:right}
+      #concilia .acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+      #concilia .reg{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;border-bottom:1px solid var(--line);padding:5px 0}
       </style>
       <h2 style="font-size:20px;margin:0 0 14px">Conciliação bancária</h2>
-      <div class="ccard">
+      <div class="ccard" id="cbBancoCard"><span class="muted" style="font-size:13px">Carregando…</span></div>
+      <div class="ccard" id="cbNova">
         <div class="linha">
-          <div><label>De</label><input type="date" id="cbDe"></div>
-          <div><label>Até</label><input type="date" id="cbAte"></div>
+          <div><label class="lb">De</label><input type="date" id="cbDe"></div>
+          <div><label class="lb">Até</label><input type="date" id="cbAte"></div>
         </div>
         <div style="margin-bottom:12px">
-          <label>Extrato do Bradesco (PDF)</label>
+          <label class="lb">Extrato do Bradesco (PDF)</label>
           <input type="file" id="cbPdf" accept="application/pdf" style="font-size:12.5px" onchange="cbArquivo()">
           <div class="drop" id="cbPdfMsg" style="margin-top:8px">Selecione o PDF do extrato do período.</div>
         </div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-          <button class="big" id="cbBtn" onclick="cbGerar()">Gerar 3 arquivos e salvar no Drive</button>
+          <button class="big" id="cbBtn" onclick="cbGerar()">Conciliar</button>
           <span class="muted" id="cbStatus" style="font-size:12.5px"></span>
         </div>
-        <ul>
-          <li>Cruza o extrato com os borderôs e cedentes do sistema no período.</li>
-          <li>Produz os 3 arquivos do modelo NF 03.</li>
-          <li>Salva tudo na pasta <b>Conciliação bancária</b> do Drive — sem e-mail nem WhatsApp.</li>
+        <ul style="margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6">
+          <li>O Ubaldo cruza o extrato com os borderôs da Negocial e o Banco de Saldo.</li>
+          <li>O que ele não souber classificar vira <b>dúvida</b>: você responde aqui (ou imprime o PDF de dúvidas).</li>
+          <li>Sem dúvidas em aberto, você fecha a conciliação e ele gera os 3 arquivos na pasta <b>Conciliação bancária</b> do Drive.</li>
         </ul>
       </div>
+      <div class="ccard" id="cbRes" style="display:none"></div>
+      <div class="ccard" id="cbRegras" style="display:none"></div>
     </div>
   </div>
 
@@ -7999,20 +8019,153 @@ function ctExportar(){var de=document.getElementById('ctDe').value,ate=document.
     st.textContent='Planilha baixada.';b.disabled=false;
   }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
 // ===== Conciliação bancária (Ubaldo) — gera 3 arquivos p/ Drive, sem mensagem =====
-var CB_PDF=null;
+var CB_PDF=null,CB={id:null,res:null,cedentes:[]};
+function cbA(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function cbBR(iso){return iso?iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4):'';}
+function cbB64(file){return new Promise(function(ok,ko){var fr=new FileReader();fr.onload=function(){ok(String(fr.result).split(',')[1]||'');};fr.onerror=ko;fr.readAsDataURL(file);});}
+function cbApi(url,body,method){return fetch(url,{method:method||'POST',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){j._st=r.status;return j;});});}
 function openConcilia(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('concilia').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
-  var h=new Date(),p=function(d){return d.toISOString().slice(0,10);};
-  document.getElementById('cbDe').value=p(new Date(h.getFullYear(),h.getMonth(),1));
-  document.getElementById('cbAte').value=p(new Date(h.getFullYear(),h.getMonth()+1,0));
+  var h=new Date(),p=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+  // padrão: mês anterior (o extrato do mês fechado)
+  document.getElementById('cbDe').value=p(new Date(h.getFullYear(),h.getMonth()-1,1));
+  document.getElementById('cbAte').value=p(new Date(h.getFullYear(),h.getMonth(),0));
   CB_PDF=null;var fi=document.getElementById('cbPdf');if(fi)fi.value='';
   document.getElementById('cbPdfMsg').textContent='Selecione o PDF do extrato do período.';
-  document.getElementById('cbStatus').textContent='';}
+  document.getElementById('cbStatus').textContent='';
+  document.getElementById('cbRes').style.display='none';
+  cbEstado(true);}
+function cbEstado(abreAberta){
+  cbApi('/api/conciliacao/estado',null,'GET').then(function(d){
+    if(d.error){document.getElementById('cbBancoCard').innerHTML='<span class="muted">'+esc(d.error)+'</span>';return;}
+    CB.cedentes=d.cedentes||[];
+    var bc=document.getElementById('cbBancoCard');
+    if(!d.banco){
+      bc.innerHTML='<div style="font-size:14px;margin-bottom:8px"><b>Banco de Saldo ainda não carregado.</b></div>'+
+        '<div class="muted" style="font-size:12.5px;margin-bottom:10px">Uma vez só: anexe a sua planilha <b>Banco de Saldo</b> do último mês conciliado (abas Saldos e Utilizacoes). O Ubaldo parte dela.</div>'+
+        '<input type="file" id="cbXlsx" accept=".xlsx" style="font-size:12.5px"> <button class="sec" onclick="cbImportar()">Carregar planilha</button> <span class="muted" id="cbImpMsg" style="font-size:12.5px"></span>';
+      document.getElementById('cbBtn').disabled=true;
+    }else{
+      var mes=d.banco.mes_ref.split('-');
+      bc.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">'+
+        '<div><div class="muted" style="font-size:11px;text-transform:uppercase">Banco de Saldo · até '+mes[1]+'/'+mes[0]+(d.banco.status==='importada'?' (planilha)':'')+'</div>'+
+        '<div style="font-size:20px;font-weight:700">R$ '+fmtM(d.banco.disponivel)+' <span class="muted" style="font-size:12.5px;font-weight:400">disponível</span></div></div>'+
+        (d.banco.arquivos&&d.banco.arquivos.links&&d.banco.arquivos.links.banco?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(d.banco.arquivos.links.banco)+'">Abrir Banco de Saldo no Drive</a>':'')+'</div>';
+      document.getElementById('cbBtn').disabled=false;
+    }
+    cbRegras(d.regras||[]);
+    if(abreAberta&&d.aberta){
+      document.getElementById('cbDe').value=d.aberta.de;document.getElementById('cbAte').value=d.aberta.ate;
+      document.getElementById('cbStatus').textContent='Conciliação de '+d.aberta.mes_ref.slice(5)+'/'+d.aberta.mes_ref.slice(0,4)+' em andamento (extrato '+d.aberta.extrato_nome+').';
+      cbApi('/api/conciliacao/'+d.aberta.id,null,'GET').then(function(r){if(!r.error)cbMostra(r);});
+    }
+  }).catch(function(e){document.getElementById('cbBancoCard').innerHTML='<span class="muted">Falha: '+esc(e.message)+'</span>';});}
+function cbImportar(){var fi=document.getElementById('cbXlsx'),f=fi&&fi.files&&fi.files[0],m=document.getElementById('cbImpMsg');
+  if(!f){toast('Escolha a planilha Banco de Saldo (.xlsx)');return;}
+  m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Lendo planilha…</span>';
+  cbB64(f).then(function(b64){return cbApi('/api/conciliacao/importar-banco',{nome:f.name,xlsx:b64});}).then(function(r){
+    if(r.error){m.textContent=r.error;return;}
+    toast('Banco de Saldo carregado: R$ '+fmtM(r.disponivel));cbEstado(false);
+  }).catch(function(e){m.textContent='Falha: '+e.message;});}
 function cbArquivo(){var fi=document.getElementById('cbPdf');CB_PDF=fi&&fi.files&&fi.files[0]?fi.files[0]:null;
   document.getElementById('cbPdfMsg').textContent=CB_PDF?('Extrato selecionado: '+CB_PDF.name):'Selecione o PDF do extrato do período.';}
-function cbGerar(){var de=document.getElementById('cbDe').value,ate=document.getElementById('cbAte').value,st=document.getElementById('cbStatus');
+function cbGerar(refazer){var de=document.getElementById('cbDe').value,ate=document.getElementById('cbAte').value,st=document.getElementById('cbStatus'),b=document.getElementById('cbBtn');
   if(!de||!ate){toast('Informe o período');return;}
   if(!CB_PDF){toast('Anexe o extrato do Bradesco (PDF)');return;}
-  st.textContent='A geração dos 3 arquivos (modelo NF 03) está em finalização.';}
+  b.disabled=true;st.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Lendo o extrato e cruzando com os borderôs…</span>';
+  cbB64(CB_PDF).then(function(b64){return cbApi('/api/conciliacao/analisar',{de:de,ate:ate,nome:CB_PDF.name,pdf:b64,refazer:!!refazer});}).then(function(r){
+    b.disabled=false;
+    if(r.error){
+      if(r.podeRefazer&&confirm(r.error+'\n\nRefazer a conciliação deste mês? O fechamento anterior será substituído quando você fechar de novo.')){cbGerar(true);return;}
+      st.textContent=r.error;return;}
+    st.textContent='';cbMostra(r);
+  }).catch(function(e){b.disabled=false;st.textContent='Falha: '+e.message;});}
+function cbOpcaoExtra(d,o,i){var nm='cbx_'+i;
+  if(o.pedeCliente){var dl='<datalist id="cbCedL">'+CB.cedentes.map(function(c){return '<option value="'+cbA(c)+'">';}).join('')+'</datalist>';
+    var sug=(d.sugestoes||[]).map(function(s){return s.cliente;}).filter(function(v,k,a){return v&&a.indexOf(v)===k;});
+    return dl+'<input class="txt" list="cbCedL" data-campo="cliente" data-for="'+nm+'" placeholder="Nome do cedente" value="'+cbA(sug.length===1?sug[0]:'')+'">';}
+  if(o.pedeDescricao)return '<input class="txt" data-campo="descricao" data-for="'+nm+'" placeholder="Descrição da ficha (ex.: TAXA DE CONDOMÍNIO)">';
+  return '';}
+function cbMostra(r){CB.id=r.id;CB.res=r;var box=document.getElementById('cbRes');box.style.display='block';
+  var cat=r.categorias||{},mm=r.mes_ref.slice(5)+'/'+r.mes_ref.slice(0,4);
+  var h='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div style="font-size:16px;font-weight:700">Conciliação '+mm+' <span class="muted" style="font-size:12.5px;font-weight:400">('+cbBR(r.de)+' a '+cbBR(r.ate)+' · '+cbA(r.extrato_nome||'')+')</span></div>'+
+    '<span class="chip">'+(r.status==='fechada'?'<b>Fechada</b>':r.duvidas.length?'<b>'+r.duvidas.length+'</b> dúvida(s) para responder':'<b>Pronta para fechar</b>')+'</span></div>'+
+    '<div class="chips"><span class="chip"><b>'+r.fichas+'</b> fichas</span><span class="chip">Borderô <b>'+(cat['Borderô']||0)+'</b></span><span class="chip">Saldo <b>'+(cat.Saldo||0)+'</b></span><span class="chip">Despesa <b>'+(cat.Despesa||0)+'</b></span>'+
+    '<span class="chip">Saldo início <b>R$ '+fmtM(r.saldoInicial)+'</b></span><span class="chip">Saldo fim <b>R$ '+fmtM(r.saldoFinal)+'</b></span>'+(r.socios?'<span class="chip">Retirada de sócios <b>R$ '+fmtM(r.socios)+'</b></span>':'')+'</div>';
+  if(r.status!=='fechada'){
+    if(r.duvidas.length){
+      h+='<div class="muted" style="font-size:12.5px;margin-bottom:10px">Responda e clique em <b>Salvar respostas</b>. Novas dúvidas podem aparecer depois (a última é sempre a confirmação dos borderôs sem pagamento).</div>';
+      h+=r.duvidas.map(function(d,i){return cbDuvidaHtml(d,i);}).join('');
+    }
+    h+='<div class="acoes">'+
+      (r.duvidas.length?'<button class="big" onclick="cbSalvar()">Salvar respostas</button><a class="sec" style="text-decoration:none" target="_blank" href="/api/conciliacao/'+r.id+'/duvidas.pdf">Baixar PDF de dúvidas</a>':'')+
+      '<button class="big" '+(r.duvidas.length?'disabled title="Responda as dúvidas primeiro"':'')+' onclick="cbFechar()">Fechar conciliação e gerar 3 arquivos</button><span class="muted" id="cbResMsg" style="font-size:12.5px"></span></div>';
+  }else h+=cbArquivosHtml(r);
+  box.innerHTML=h;
+  box.querySelectorAll('input[data-for]').forEach(function(inp){inp.addEventListener('focus',function(){var rd=box.querySelector('input[type=radio][name="'+inp.getAttribute('data-for')+'"][value="'+inp.closest('.op').getAttribute('data-v')+'"]');if(rd)rd.checked=true;});});
+  box.scrollIntoView({behavior:'smooth',block:'start'});}
+function cbDuvidaHtml(d,i){var nm='cbx_'+i,h='<div class="dq" data-id="'+cbA(d.id)+'" data-i="'+i+'"><div class="pt"><b>'+(i+1)+'.</b> '+esc(d.pergunta)+'</div>';
+  if(d.tipo==='X'){
+    h+='<table><tr><th>Borderô</th><th>Data</th><th>Cliente</th><th class="n">Líquido + DED</th><th>Foi para o saldo</th><th>Pago por outra conta (R$)</th></tr>'+
+      d.borderos.map(function(b){return '<tr data-num="'+cbA(b.num)+'"><td>'+cbA(b.num)+'</td><td>'+cbBR(b.data)+'</td><td>'+esc(b.cliente)+'</td><td class="n">'+fmtM(b.liquido+b.ded)+'</td>'+
+        '<td><input type="radio" name="x_'+cbA(b.num)+'" value="saldo" checked></td><td><input type="radio" name="x_'+cbA(b.num)+'" value="outra"> <input class="txt" style="min-width:110px;width:110px" data-x="'+cbA(b.num)+'" placeholder="0,00" onfocus="this.previousElementSibling.checked=true"></td></tr>';}).join('')+'</table>';
+    return h+'</div>';}
+  if(d.tipo==='F'){
+    h+='<div class="det">Pagamentos: '+d.lancamentos.map(function(l){return cbBR(l.data)+' · R$ '+fmtM(l.valor);}).join(' | ')+'</div>';
+    if(d.sugestoes&&d.sugestoes.length)h+='<div class="det">Borderôs do mesmo dia que podem ser deste pagamento: '+d.sugestoes.map(function(b){return cbA(b.num)+' ('+esc(b.cliente)+')';}).join(', ')+'</div>';
+  }else h+='<div class="det">'+cbBR(d.data)+' · R$ '+fmtM(d.valor)+' · '+esc(d.favorecido||'')+'</div>';
+  h+=d.opcoes.map(function(o,k){var v=o.acao+(o.bordero?':'+o.bordero:'');
+    return '<label class="op" data-v="'+cbA(v)+'"><input type="radio" name="'+nm+'" value="'+cbA(v)+'" data-k="'+k+'"> '+esc(o.rotulo)+' '+cbOpcaoExtra(d,o,i)+'</label>';}).join('');
+  if(d.tipo==='F')h+='<label class="lem"><input type="checkbox" data-lembrar checked> Lembrar esta resposta nos próximos meses</label>';
+  if(d.tipo==='B'&&d.opcoes.some(function(o){return o.lembraCliente;}))h+='<label class="lem"><input type="checkbox" data-lembrar checked> Se for borderô de outro cliente, lembrar que este favorecido também paga por ele</label>';
+  return h+'</div>';}
+function cbColeta(){var box=document.getElementById('cbRes'),out={},falta=[];
+  box.querySelectorAll('.dq').forEach(function(el){var d=CB.res.duvidas[+el.getAttribute('data-i')];
+    if(d.tipo==='X'){var it={};var ok=true;
+      el.querySelectorAll('tr[data-num]').forEach(function(tr){var n=tr.getAttribute('data-num'),v=(tr.querySelector('input[type=radio]:checked')||{}).value;
+        if(v==='outra'){var val=moneyToNum(tr.querySelector('input[data-x]').value);if(!val){ok=false;return;}it[n]={acao:'outra',valor:val};}else it[n]={acao:'saldo'};});
+      if(!ok){falta.push('valor pago por outra conta');return;}out.X={itens:it};return;}
+    var rd=el.querySelector('input[type=radio]:checked');if(!rd)return;
+    var o=d.opcoes[+rd.getAttribute('data-k')],lab=rd.closest('.op'),r={acao:o.acao};
+    var cli=lab.querySelector('[data-campo=cliente]'),des=lab.querySelector('[data-campo=descricao]');
+    if(o.pedeCliente){r.cliente=(cli&&cli.value||'').trim();if(!r.cliente){falta.push('cedente da dúvida '+(+el.getAttribute('data-i')+1));return;}}
+    if(o.pedeDescricao){r.descricao=(des&&des.value||'').trim().toUpperCase();if(!r.descricao){falta.push('descrição da dúvida '+(+el.getAttribute('data-i')+1));return;}}
+    if(o.bordero)r.bordero=o.bordero;
+    var lem=el.querySelector('[data-lembrar]');
+    if(d.tipo==='F'){r.chave=d.chave;r.favorecido=d.favorecido;r.lembrar=!!(lem&&lem.checked);}
+    if(d.tipo==='B'){r.chave=d.chave;r.favorecido=d.favorecido;if(o.lembraCliente&&lem&&lem.checked){r.lembrar=true;r.cliente=o.lembraCliente;}}
+    out[d.id]=r;});
+  return {out:out,falta:falta};}
+function cbSalvar(){var c=cbColeta(),m=document.getElementById('cbResMsg');
+  if(c.falta.length){toast('Falta preencher: '+c.falta[0]);return;}
+  if(!Object.keys(c.out).length){toast('Marque pelo menos uma resposta');return;}
+  m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Salvando e recalculando…</span>';
+  cbApi('/api/conciliacao/'+CB.id+'/responder',{respostas:c.out}).then(function(r){
+    if(r.error){m.textContent=r.error;return;}
+    toast(r.duvidas.length?('Respostas salvas. Restam '+r.duvidas.length+' dúvida(s).'):'Tudo respondido. Já pode fechar a conciliação.');cbMostra(r);cbEstado(false);
+  }).catch(function(e){m.textContent='Falha: '+e.message;});}
+function cbFechar(){var m=document.getElementById('cbResMsg');
+  if(!confirm('Fechar a conciliação? O Banco de Saldo será atualizado e os 3 arquivos irão para a pasta Conciliação bancária do Drive.'))return;
+  m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Gerando os 3 arquivos…</span>';
+  cbApi('/api/conciliacao/'+CB.id+'/fechar',{}).then(function(r){
+    if(r.error){m.textContent=r.error;return;}
+    r.arquivos={links:r.links,driveErro:r.driveErro};
+    toast('Conciliação fechada. Saldo disponível R$ '+fmtM(r.disponivel));cbMostra(r);cbEstado(false);
+  }).catch(function(e){m.textContent='Falha: '+e.message;});}
+function cbArquivosHtml(r){var a=r.arquivos||{},l=a.links||{},n={fichas:'Fichas de Lançamento (.docx)',banco:'Banco de Saldo (.xlsx)',conferencia:'Conferência (.xlsx)'};
+  var h='<div style="font-size:13.5px;margin:4px 0 8px"><b>Conciliação fechada.</b> '+(a.driveErro?'<span class="muted">Não salvou no Drive ('+esc(a.driveErro)+'). Baixe abaixo.</span>':'Os 3 arquivos estão na pasta Conciliação bancária do Drive.')+'</div><div class="acoes">';
+  ['fichas','banco','conferencia'].forEach(function(k){
+    h+=(l[k]?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(l[k])+'">'+n[k]+' no Drive</a>':'')+
+      '<a class="sec" style="text-decoration:none" href="/api/conciliacao/'+r.id+'/arquivo/'+k+'">Baixar '+n[k]+'</a>';});
+  return h+'</div>';}
+function cbRegras(rs){var el=document.getElementById('cbRegras');
+  if(!rs.length){el.style.display='none';return;}
+  var tipo={despesa:'Despesa',saldo:'Sai do saldo',ignorar:'Não gera ficha',cliente:'Paga por cliente'};
+  el.style.display='block';
+  el.innerHTML='<div style="font-size:14px;font-weight:700;margin-bottom:6px">Respostas lembradas ('+rs.length+')</div><div class="muted" style="font-size:12px;margin-bottom:6px">O Ubaldo não pergunta de novo sobre estes favorecidos. Esqueça uma resposta se ela mudou.</div>'+
+    rs.map(function(r){var det=r.tipo==='despesa'?r.descricao:r.tipo==='cliente'?(r.clientes||[]).join(', '):'';
+      return '<div class="reg"><span><b>'+esc(r.favorecido||r.chave)+'</b> · '+tipo[r.tipo]+(det?' · <span class="muted">'+esc(det)+'</span>':'')+'</span><button class="mini" onclick="cbEsquecer(\''+cbA(r.chave).replace(/\\/g,'\\\\')+'\')">esquecer</button></div>';}).join('');}
+function cbEsquecer(chave){if(!confirm('Esquecer esta resposta? Na próxima conciliação o Ubaldo vai perguntar de novo.'))return;
+  cbApi('/api/conciliacao/regras/'+encodeURIComponent(chave),null,'DELETE').then(function(r){if(r.error){toast(r.error);return;}toast('Resposta esquecida');cbEstado(false);});}
 // ===== UTILITÁRIOS: Usuários e permissões =====
 function openUsuarios(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('usuarios').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});usuCarrega();}
 function usuDataHora(iso){if(!iso)return '—';var d=new Date(iso);return isNaN(d)?'—':d.toLocaleString('pt-BR');}
@@ -8135,7 +8288,7 @@ var COLAB_ACOES={
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período, anexe o extrato do Bradesco e eu gero os 3 arquivos (modelo NF 03) e salvo na pasta Conciliação bancária do Drive. Sem e-mail nem WhatsApp.',run:function(){closeModal();openConcilia();}}
+   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período e anexe o extrato do Bradesco. O que eu não souber classificar vira dúvida para você responder (na tela ou em PDF); depois eu fecho e salvo os 3 arquivos na pasta Conciliação bancária do Drive.',run:function(){closeModal();openConcilia();}}
  ]
 };
 function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';
