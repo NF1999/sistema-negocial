@@ -1902,7 +1902,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
 <!-- MODAL: pagamentos da agenda atrasados (não ticados em dias anteriores a hoje) — abre a cada login; só fecha no X -->
 <div class="modal" id="agAtrModal"><div class="sheet">
-  <div class="mh"><div><div class="nm2">Pagamentos pendentes na agenda</div><div class="rl" id="agAtrSub">dias anteriores não ticados</div></div><button class="x" onclick="closeModalId('agAtrModal')">×</button></div>
+  <div class="mh"><div><div class="nm2">Pagamentos pendentes na agenda</div><div class="rl" id="agAtrSub">dias anteriores</div></div><button class="x" onclick="closeModalId('agAtrModal')">×</button></div>
   <div class="mbody" id="agAtrBody"></div>
 </div></div>
 
@@ -8369,7 +8369,7 @@ function agAtrasados(){
 }
 function agAtrRender(){
   var el=document.getElementById('agAtrBody');var pend=AG_ATR.filter(function(o){return !o.concluido;}).length;
-  document.getElementById('agAtrSub').textContent=pend?(pend===1?'1 pagamento de dia anterior ainda não ticado':pend+' pagamentos de dias anteriores ainda não ticados'):'Tudo ticado';
+  document.getElementById('agAtrSub').textContent=pend?(pend===1?'1 pagamento de dia anterior':pend+' pagamentos de dias anteriores'):'Tudo ticado';
   var html='',ult='';
   AG_ATR.forEach(function(o,i){
     if(o.dt!==ult){ult=o.dt;var p=o.dt.split('-');var dw=DOWN[new Date(+p[0],+p[1]-1,+p[2]).getDay()];
