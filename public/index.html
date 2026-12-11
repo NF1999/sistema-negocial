@@ -404,6 +404,13 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .field input{width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13.5px}
 .photopick{display:flex;align-items:center;gap:12px}
 .photopick .face{width:56px;height:56px}
+.ufcrop{position:relative;width:220px;height:220px;margin:6px auto 0;border-radius:50%;overflow:hidden;background:#1c1c22;border:2px solid var(--accent);cursor:grab;touch-action:none}
+.ufcrop.arr{cursor:grabbing}.ufcrop canvas{width:100%;height:100%;display:block}
+.ufvazio{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;font-weight:700;color:var(--ink);background:linear-gradient(135deg,var(--accent),#8a7400)}
+.ufzoom{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:10px;color:#8f8f9b}.ufzoom input{width:170px;accent-color:var(--accent)}
+.ufdica{text-align:center;font-size:12px;color:#8f8f9b;margin-top:8px}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.avatar.comfoto{background:#1c1c22;overflow:hidden}
 .btnmain{width:100%;background:var(--accent);border:0;color:var(--ink);border-radius:10px;padding:12px;font-weight:700;font-size:14px}
 .btnmain:active{background:var(--accent-2)}
 .btnghost{background:transparent;border:1px solid var(--line);color:var(--soft);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600}
@@ -2372,10 +2379,19 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
 <!-- MODAL: foto do usuário -->
 <div class="modal" id="userModal"><div class="sheet">
-  <div class="mh"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><div><div class="nm2">Foto do usuário</div><div class="rl">Leonardo Lemos</div></div><button class="x" data-close>×</button></div>
+  <div class="mh"><span class="face" id="ufHeadFace" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><div><div class="nm2">Foto do usuário</div><div class="rl" id="ufNome">Leonardo Lemos</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
-    <div class="field"><label>Foto</label><div class="photopick"><span class="face" style="background:linear-gradient(135deg,var(--accent),#8a7400);color:var(--ink)">LL</span><button class="btnghost" onclick="toast('Selecionar foto do computador (exemplo)')">Selecionar foto…</button></div></div>
-    <button class="btnmain" onclick="toast('Foto atualizada (exemplo)');closeModal()">Salvar</button>
+    <div class="field"><label>Foto</label>
+      <div class="ufcrop" id="ufCrop"><canvas id="ufCanvas" width="440" height="440"></canvas><div class="ufvazio" id="ufVazio">LL</div></div>
+      <div class="ufzoom" id="ufZoomBox" style="display:none"><span>−</span><input type="range" id="ufZoom" min="1" max="4" step="0.01" value="1"><span>+</span></div>
+      <div class="ufdica" id="ufDica">Escolha uma foto do computador.</div>
+      <input type="file" id="ufFile" accept="image/*" style="display:none">
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="btnghost" style="flex:1" onclick="document.getElementById('ufFile').click()">Selecionar foto…</button>
+        <button class="btnghost" style="flex:1" id="ufRemover" onclick="ufRemover()">Remover foto</button>
+      </div>
+    </div>
+    <button class="btnmain" id="ufSalvar" onclick="ufSalvar()">Salvar</button>
     <div style="display:flex;gap:10px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
       <button class="btnghost" style="flex:1" onclick="closeModal();abreTrocaSenha(false)">Trocar senha</button>
       <button class="btnghost" style="flex:1;border-color:#5a2a2a;color:#e08a8a" onclick="logout()">Sair do sistema</button>
@@ -2540,7 +2556,51 @@ function gearLinha(cols){return '<tr><td colspan="'+cols+'" class="gearTd">'+gea
 function forcarLogin(){setToken('');NEG_USER=null;var l=document.getElementById('login');if(l)l.classList.remove('hide');}
 function mostraUsuario(){if(!NEG_USER)return;var n=document.getElementById('uName');if(n)n.textContent=NEG_USER.nome;
   var nv=document.getElementById('uNivel');if(nv)nv.textContent=NEG_USER.nivel==='diretoria'?'Diretoria':'Cedente';
-  var av=document.getElementById('userAvatar');if(av){var p=NEG_USER.nome.trim().split(/\s+/);av.textContent=((p[0]||'')[0]||'')+((p[p.length-1]||'')[0]||'');}}
+  ufPintaAvatar();}
+function ufIniciais(){if(!NEG_USER)return 'LL';var p=NEG_USER.nome.trim().split(/\s+/);return (((p[0]||'')[0]||'')+((p[p.length-1]||'')[0]||'')).toUpperCase();}
+function ufPinta(el){if(!el)return;var f=NEG_USER&&NEG_USER.foto;el.innerHTML='';
+  if(f){var i=new Image();i.src=f;i.alt='';el.appendChild(i);el.classList.add('comfoto');}else{el.textContent=ufIniciais();el.classList.remove('comfoto');}}
+function ufPintaAvatar(){ufPinta(document.getElementById('userAvatar'));ufPinta(document.getElementById('ufHeadFace'));}
+// Foto do usuário: escolhe imagem, arrasta/zoom dentro do círculo, grava 256x256 JPEG no servidor (vale em qualquer computador)
+var UF={img:null,z:1,x:0,y:0,base:1,mudou:false,remover:false};
+function ufAbre(){UF={img:null,z:1,x:0,y:0,base:1,mudou:false,remover:false};
+  document.getElementById('ufNome').textContent=NEG_USER?NEG_USER.nome:'';document.getElementById('ufZoom').value=1;
+  document.getElementById('ufVazio').textContent=ufIniciais();ufPintaAvatar();
+  if(NEG_USER&&NEG_USER.foto){var i=new Image();i.onload=function(){ufCarrega(i,false);};i.src=NEG_USER.foto;}else ufDesenha();
+  openModal('userModal');}
+function ufCarrega(img,nova){UF.img=img;UF.base=440/Math.min(img.width,img.height);UF.z=1;UF.x=0;UF.y=0;UF.remover=false;if(nova)UF.mudou=true;
+  document.getElementById('ufZoom').value=1;ufDesenha();}
+function ufLimita(){if(!UF.img)return;var s=UF.base*UF.z,w=UF.img.width*s,h=UF.img.height*s;
+  var mx=Math.max(0,(w-440)/2),my=Math.max(0,(h-440)/2);UF.x=Math.max(-mx,Math.min(mx,UF.x));UF.y=Math.max(-my,Math.min(my,UF.y));}
+function ufRender(ctx,tam){var k=tam/440,s=UF.base*UF.z*k,w=UF.img.width*s,h=UF.img.height*s;
+  ctx.fillStyle='#1c1c22';ctx.fillRect(0,0,tam,tam);ctx.imageSmoothingQuality='high';
+  ctx.drawImage(UF.img,(tam-w)/2+UF.x*k,(tam-h)/2+UF.y*k,w,h);}
+function ufDesenha(){var c=document.getElementById('ufCanvas'),v=document.getElementById('ufVazio'),tem=!!UF.img;
+  v.style.display=tem?'none':'grid';document.getElementById('ufZoomBox').style.display=tem?'flex':'none';
+  document.getElementById('ufRemover').style.display=(tem||(NEG_USER&&NEG_USER.foto&&!UF.remover))?'':'none';
+  document.getElementById('ufDica').textContent=tem?'Arraste a foto para posicionar e use o controle para aproximar.':'Escolha uma foto do computador.';
+  if(tem){ufLimita();ufRender(c.getContext('2d'),440);}}
+function ufRemover(){UF.img=null;UF.remover=true;UF.mudou=true;ufDesenha();}
+function ufSalvar(){if(!UF.mudou){closeModal();return;}
+  var foto='';if(UF.img){var c=document.createElement('canvas');c.width=c.height=256;ufRender(c.getContext('2d'),256);foto=c.toDataURL('image/jpeg',0.86);}
+  var b=document.getElementById('ufSalvar');b.disabled=true;b.textContent='Salvando…';
+  fetch('/api/auth/foto',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({foto:foto})})
+   .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+   .then(function(x){b.disabled=false;b.textContent='Salvar';
+     if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível salvar a foto');return;}
+     NEG_USER.foto=x.d.foto||null;ufPintaAvatar();toast(foto?'Foto atualizada':'Foto removida');closeModal();})
+   .catch(function(e){b.disabled=false;b.textContent='Salvar';toast('Falha: '+e.message);});}
+(function(){function liga(){var f=document.getElementById('ufFile'),cr=document.getElementById('ufCrop'),z=document.getElementById('ufZoom');if(!f)return;
+  f.onchange=function(){var a=f.files&&f.files[0];f.value='';if(!a)return;
+    if(!/^image\//.test(a.type)){toast('Escolha um arquivo de imagem (JPG, PNG…)');return;}
+    var u=URL.createObjectURL(a),i=new Image();i.onload=function(){ufCarrega(i,true);URL.revokeObjectURL(u);};
+    i.onerror=function(){toast('Não foi possível abrir essa imagem');URL.revokeObjectURL(u);};i.src=u;};
+  z.oninput=function(){if(!UF.img)return;UF.z=+z.value;UF.mudou=true;ufDesenha();};
+  var arr=null;cr.addEventListener('pointerdown',function(e){if(!UF.img)return;arr={x:e.clientX,y:e.clientY,ox:UF.x,oy:UF.y};cr.classList.add('arr');cr.setPointerCapture(e.pointerId);});
+  cr.addEventListener('pointermove',function(e){if(!arr)return;var k=440/cr.clientWidth;UF.x=arr.ox+(e.clientX-arr.x)*k;UF.y=arr.oy+(e.clientY-arr.y)*k;UF.mudou=true;ufDesenha();});
+  function solta(){arr=null;cr.classList.remove('arr');}cr.addEventListener('pointerup',solta);cr.addEventListener('pointercancel',solta);
+  cr.addEventListener('wheel',function(e){if(!UF.img)return;e.preventDefault();UF.z=Math.max(1,Math.min(4,UF.z*(e.deltaY<0?1.08:1/1.08)));z.value=UF.z;UF.mudou=true;ufDesenha();},{passive:false});}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',liga);else liga();})();
 function fazLogin(){
   var login=document.getElementById('luser').value.trim();var senha=document.getElementById('lpass').value;
   if(!login||!senha){toast('Informe usuário e senha');return;}
@@ -7775,7 +7835,7 @@ function mlEnviar(){var to=document.getElementById('mlTo').value.trim();if(!to){
   toast('Enviando…');
   apiPatch('/api/mail/send',body,'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('E-mail enviado');mlCarregaLista();}).catch(function(e){toast('Falha: '+e.message);});
 }
-document.getElementById('userAvatar').onclick=function(){openModal('userModal');};
+document.getElementById('userAvatar').onclick=function(){ufAbre();};
 (function(){try{var u=localStorage.getItem('neg_user');if(u){document.getElementById('luser').value=u;document.getElementById('lremember').checked=true;}}catch(e){}})();
 document.getElementById('enterBtn').onclick=fazLogin;
 document.getElementById('lpass').addEventListener('keydown',function(e){if(e.key==='Enter')fazLogin();});

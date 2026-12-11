@@ -26,13 +26,13 @@ router.post('/login', async (req, res) => {
     await query('update usuario set ultimo_acesso=now() where id=$1', [u.id]);
     const token = await a.emiteToken(u);
     res.json({ token, usuario: { id: u.id, nome: u.nome, nivel: u.nivel,
-      trocar_senha: u.trocar_senha, cedente_id: u.cedente_id } });
+      trocar_senha: u.trocar_senha, cedente_id: u.cedente_id, foto: u.foto || null } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
 // GET /api/auth/me
 router.get('/me', a.exigeLogin, async (req, res) => {
-  const u = (await query('select id,nome,nivel,trocar_senha,cedente_id from usuario where id=$1', [req.user.id])).rows[0];
+  const u = (await query('select id,nome,nivel,trocar_senha,cedente_id,foto from usuario where id=$1', [req.user.id])).rows[0];
   if (!u) return res.status(401).json({ error: 'Sessão inválida' });
   res.json({ usuario: u });
 });
@@ -52,6 +52,19 @@ router.put('/assinatura', a.exigeLogin, async (req, res) => {
     html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
     await query('update usuario set assinatura_html=$2 where id=$1', [req.user.id, html || null]);
     res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// PUT /api/auth/foto { foto } -> foto do usuário logado (data URL de imagem já recortada; vazio = remove)
+router.put('/foto', a.exigeLogin, async (req, res) => {
+  try {
+    const foto = String((req.body && req.body.foto) || '').trim();
+    if (foto && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(foto)) {
+      return res.status(400).json({ error: 'Imagem inválida' });
+    }
+    if (foto.length > 1500000) return res.status(400).json({ error: 'Foto muito grande (máx. 1 MB)' });
+    await query('update usuario set foto=$2 where id=$1', [req.user.id, foto || null]);
+    res.json({ ok: true, foto: foto || null });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
