@@ -1129,7 +1129,7 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
       await recalcBordero(t.bordero_id);
       // instrução de baixa (02) ao banco só quando o título é totalmente quitado
       if (total) await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa', obs: 'Baixa manual', criado_por: req.user && req.user.nome });
-      res.json({ ok: true, parcial: !total, saldo: st.saldo, quitado: total, pendencia_id: pendenciaId, pendencia_valor: gerarPend ? difPend : 0 });
+      res.json({ ok: true, baixa_id: bx.id, parcial: !total, saldo: st.saldo, quitado: total, pendencia_id: pendenciaId, pendencia_valor: gerarPend ? difPend : 0 });
     } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1296,7 +1296,7 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     if (!r) return res.status(404).json({ error: 'Título não encontrado' });
     // pega o pagamento (específico, ou o último não estornado)
     let bx = (await query(
-      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, coalesce(desagio,0) as desagio, principal, tipo, coalesce(pagante,'sacado') as pagante
+      `select id, dt_baixa::text as dt_baixa, valor, juros, multa, coalesce(tarifa,0) as tarifa, coalesce(desagio,0) as desagio, principal, tipo, coalesce(origem,'baixa') as origem, coalesce(jpend_gerado,0) as jpend_gerado, coalesce(pagante,'sacado') as pagante
          from baixa_titulo where titulo_id=$1 and estornado=false ${baixaId ? 'and id=$2' : ''}
          order by dt_baixa desc, id desc limit 1`, baixaId ? [id, baixaId] : [id])).rows[0];
     if (!bx && !baixaId && r.situacao === 'B') {
@@ -1309,7 +1309,11 @@ router.get('/titulos/:id/comprovante', exigeLogin, async (req, res) => {
     }
     if (!bx) return res.status(409).json({ error: 'O título ainda não foi baixado' });
     const parcial = bx.tipo === 'parcial';
+    const baixaJuros = bx.origem === 'juros' || bx.tipo === 'juros';
+    // juros pendentes do título agora (o que sobrou depois desta baixa de juros)
+    const jpendAgora = baixaJuros ? await jurosPendentes(query, id) : 0;
     res.json({ comprovante: {
+      baixa_juros: baixaJuros, juros_pendentes: jpendAgora,
       ...r, dt_baixa: bx.dt_baixa, valor_baixa: bx.valor, juros: bx.juros, multa: bx.multa, tarifa: bx.tarifa || 0, desagio: Number(bx.desagio) || 0,
       pagante: bx.pagante, parcial, saldo_devedor: r.saldo_devedor
     } });

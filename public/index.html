@@ -3962,7 +3962,7 @@ var MAN_DATA=[
    ['Novo borderô','Lança uma nova operação: escolhe o cedente, adiciona os títulos, e as taxas (deságio e ad valorem) são calculadas ao lançar cada título, como na Cuper.'],
    ['Movimentação de borderô','Abre um borderô já lançado para alterar: baixar taxa para NF, corrigir ou cancelar título.'],
    ['📁 Arquivos (no borderô)','As fotos, PDFs e XMLs lidos ao lançar os títulos ficam guardados no Google Drive, em Negocial — Sistema › Borderôs › Negocial ou NF › nº do borderô — cedente. Na simulação eles esperam e só vão para a pasta quando ela vira borderô. O botão mostra os arquivos, abre a pasta e permite anexar mais.'],
-   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). O PDF fica em Comprovante de liquidação.'],
+   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). Ao salvar, o comprovante abre sozinho para imprimir; depois também fica em Comprovante de liquidação.'],
    ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
    ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
    ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
@@ -4736,11 +4736,12 @@ function bxPendEscolha(gerar){var body=bxPendBody;if(!body)return;bxPendBody=nul
   if(gerar){body.gerar_pendencia=true;body.motivo_pendencia=document.getElementById('bxPendMotivo').value.trim().toUpperCase();}
   closeModal();baixaEnviar(body);}
 function baixaEnviar(body){
-  var tid=bxTitId;
+  var tid=bxTitId,w=compJanela();
   apiPatch('/api/operacoes/titulos/'+tid+'/baixar',body,'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}closeModal();
+    if(r.error){if(w)w.close();toast('Erro: '+r.error);return;}closeModal();
     if(r.quitado&&r.pendencia_id){toast('Título liquidado e pendência de R$ '+fmtM(r.pendencia_valor)+' gerada em Pendências do Cliente.');}
-    else if(r.quitado){toast('Título liquidado. O comprovante fica em Comprovante de liquidação.');}else{toast('Baixa parcial registrada — saldo R$ '+fmtM(r.saldo));}
+    else if(r.quitado){toast('Título liquidado.');}else{toast('Baixa parcial registrada — saldo R$ '+fmtM(r.saldo));}
+    if(w)compDaBaixa(tid,r.baixa_id,w).then(function(c){comprovanteRender(c,w);}).catch(function(e){w.close();toast('Baixa feita, mas o comprovante falhou: '+e.message);});
     delete BX_LOTE[tid];(bxOnSalvo||baixaBuscar)();});}
 // Baixa de juros: o botão no modal de Liquidar usa os mesmos campos (data, juros, valor recebido)
 function baixaJuros(){bxModo='juros';baixaSalvar();}
@@ -4749,8 +4750,10 @@ function baixaJurosEnviar(body){var tid=bxTitId;
   if(!(body.valor_baixa>0)){toast('Informe o valor recebido');bxModo=document.getElementById('bxBtnLiq').style.display==='none'?'juros':'liquidar';return;}
   if(dev<=0.005){toast('Informe os juros (taxa ou valor em R$) para fazer a baixa de juros');bxModo=document.getElementById('bxBtnLiq').style.display==='none'?'juros':'liquidar';return;}
   if(pago>dev+0.005){toast('O valor recebido passa dos juros (R$ '+fmtM(dev)+'). Para abater o título use Liquidar.');bxModo=document.getElementById('bxBtnLiq').style.display==='none'?'juros':'liquidar';return;}
+  var w=compJanela();
   apiPatch('/api/operacoes/titulos/'+tid+'/baixa-juros',body,'POST').then(function(r){
-    if(r.error){toast('Erro: '+r.error);return;}closeModal();
+    if(r.error){if(w)w.close();toast('Erro: '+r.error);return;}closeModal();
+    if(w)compDaBaixa(tid,r.baixa_id,w).then(function(c){comprovanteRender(c,w);}).catch(function(e){w.close();toast('Baixa feita, mas o comprovante falhou: '+e.message);});
     toast('Baixa de juros de R$ '+fmtM(r.juros_pagos)+' registrada'+(r.juros_pendentes>0.005?' — ficaram R$ '+fmtM(r.juros_pendentes)+' de juros pendentes no título':'')+'. O título continua em aberto.');
     (bxOnSalvo||baixaBuscar)();}).catch(function(e){toast('Falha: '+e.message);});}
 // ---- BAIXA EM LOTE: marca vários títulos e liquida todos de uma vez (saldo total de cada um) ----
@@ -4772,15 +4775,18 @@ async function bxLoteSalvar(){var ids=Object.keys(BX_LOTE);if(!ids.length)return
   var dt=document.getElementById('bxlData').value,pag=document.getElementById('bxlPagante').value;
   if(!dt){toast('Informe a data da baixa');return;}
   var btn=document.getElementById('bxlBtn'),prog=document.getElementById('bxlProg');btn.disabled=true;
-  var ok=0,erros=[];
+  var ok=0,erros=[],feitos=[],w=compJanela();
   for(var i=0;i<ids.length;i++){var id=ids[i],x=BX_LOTE[id];prog.textContent='Baixando '+(i+1)+' de '+ids.length+'…';
     try{var r=await apiPatch('/api/operacoes/titulos/'+id+'/baixar',{dt_baixa:dt,valor_baixa:Math.round(x.saldo*100)/100,juros:0,multa:0,pagante:pag},'POST');
-      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;delete BX_LOTE[id];}
+      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;feitos.push([id,r.baixa_id]);delete BX_LOTE[id];}
     }catch(e){erros.push('nº '+x.doc+': '+e.message);}
   }
   btn.disabled=false;
   if(erros.length){prog.style.color='#e8a0a0';prog.textContent=ok+' baixado(s), '+erros.length+' com erro: '+erros.slice(0,3).join(' | ');}
-  else{closeModal();toast(ok+' título(s) liquidado(s). Os comprovantes ficam em Comprovante de liquidação.');}
+  else{closeModal();toast(ok+' título(s) liquidado(s).');}
+  if(w){if(!feitos.length)w.close();
+    else Promise.all(feitos.map(function(f){return compDaBaixa(f[0],f[1]);})).then(function(l){comprovanteLoteRender(l,w);})
+      .catch(function(e){w.close();toast('Baixa feita, mas o comprovante falhou: '+e.message);});}
   var a=document.getElementById('bxLoteAll');if(a)a.checked=false;
   bxLoteUpd();baixaBuscar();}
 function baixaEstornar(id){
@@ -4891,52 +4897,94 @@ function comprovante(id){
     if(d.error){toast('Erro: '+d.error);return;}comprovanteRender(d.comprovante);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function comprovanteRender(c){
-    var w=window.open('','_blank');
-    if(!w){toast('Libere pop-ups para ver o comprovante');return;}
+var COMPROV_CSS='@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:16mm}'+
+  '.doc{border:3px solid #111;border-radius:10px;overflow:hidden;max-width:720px;margin:0 auto}'+
+  '.hd{background:#111;color:#F5C518;padding:16px 22px;display:flex;justify-content:space-between;align-items:center}'+
+  '.hd .nm{font-size:22px;font-weight:800;letter-spacing:.5px}.hd .sub{color:#fff;font-size:12px}'+
+  '.ttl{background:#F5C518;color:#111;font-weight:800;text-align:center;padding:8px;font-size:16px;letter-spacing:1px}'+
+  '.bd{padding:22px}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;font-size:14px}'+
+  '.row .k{color:#555}.row .v{font-weight:700;text-align:right}'+
+  '.tot{margin-top:14px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;font-size:18px;font-weight:800}'+
+  '.ft{padding:0 22px 22px;font-size:12px;color:#555}.sign{margin-top:48px;text-align:center}.sign .ln{border-top:1px solid #111;width:300px;margin:0 auto;padding-top:6px}'+
+  '.decl{margin-top:16px;padding:12px 14px;background:#faf7ea;border-left:4px solid #F5C518;font-size:13px;line-height:1.65;text-align:justify}'+
+  'table.lt{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}table.lt th{background:#111;color:#F5C518;text-align:left;padding:6px 7px}table.lt td{padding:6px 7px;border-bottom:1px solid #eee}table.lt .n{text-align:right;white-space:nowrap}'+
+  '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
+  '@media print{.btn{display:none}}';
+function compM(v){return 'R$ '+fmtM(v);}
+function compDt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function compPagina(titulo,corpo){return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(titulo)+'</title><style>'+COMPROV_CSS+'</style></head><body>'+corpo+
+  '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';}
+function compCab(c,ttl){return '<div class="doc"><div class="hd"><div><div class="nm">'+esc(c.nome_fantasia||c.razao_social)+'</div><div class="sub">'+esc(c.razao_social)+' · CNPJ '+esc(c.cnpj||'')+'</div></div></div>'+
+  '<div class="ttl">'+ttl+'</div><div class="bd">';}
+function compRodape(c){return '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social)+'</div></div>'+
+  '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'.</div></div>';}
+// janela aberta JÁ no clique (senão o navegador bloqueia o pop-up); o comprovante é escrito nela depois
+function compJanela(){var w=window.open('','_blank');
+  if(w)w.document.write('<p style="font-family:Arial;padding:20px">Gerando comprovante…</p>');
+  else toast('Libere pop-ups deste site para o comprovante abrir sozinho');
+  return w;}
+function compEscreve(w,html){if(!w)w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver o comprovante');return;}
+  w.document.open();w.document.write(html);w.document.close();}
+function comprovanteRender(c,w){
     var pagNome=c.pagante==='cedente'?(c.cedente||'—'):(c.sacado||'—');
     var pagDoc=c.pagante==='cedente'?(c.cedente_doc||''):(c.sacado_doc||'');
     var pix=c.oficial?('PIX (CNPJ): '+(c.cnpj||'')):'';
-    function m(v){return 'R$ '+fmtM(v);}
-    function dt(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
-    var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Comprovante '+esc(c.numero_doc||c.id)+'</title>'+
-      '<style>@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:16mm}'+
-      '.doc{border:3px solid #111;border-radius:10px;overflow:hidden;max-width:720px;margin:0 auto}'+
-      '.hd{background:#111;color:#F5C518;padding:16px 22px;display:flex;justify-content:space-between;align-items:center}'+
-      '.hd .nm{font-size:22px;font-weight:800;letter-spacing:.5px}.hd .sub{color:#fff;font-size:12px}'+
-      '.ttl{background:#F5C518;color:#111;font-weight:800;text-align:center;padding:8px;font-size:16px;letter-spacing:1px}'+
-      '.bd{padding:22px}.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;font-size:14px}'+
-      '.row .k{color:#555}.row .v{font-weight:700;text-align:right}'+
-      '.tot{margin-top:14px;background:#faf3d0;border:2px solid #F5C518;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;font-size:18px;font-weight:800}'+
-      '.ft{padding:0 22px 22px;font-size:12px;color:#555}.sign{margin-top:48px;text-align:center}.sign .ln{border-top:1px solid #111;width:300px;margin:0 auto;padding-top:6px}'+
-      '.decl{margin-top:16px;padding:12px 14px;background:#faf7ea;border-left:4px solid #F5C518;font-size:13px;line-height:1.65;text-align:justify}'+
-      '.btn{display:block;width:260px;margin:18px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}'+
-      '@media print{.btn{display:none}}</style></head><body>'+
-      '<div class="doc"><div class="hd"><div><div class="nm">'+esc(c.nome_fantasia||c.razao_social)+'</div><div class="sub">'+esc(c.razao_social)+' · CNPJ '+esc(c.cnpj||'')+'</div></div></div>'+
-      '<div class="ttl">RECIBO DE LIQUIDAÇÃO</div><div class="bd">'+
+    var m=compM,dt=compDt,bj=!!c.baixa_juros;
+    var corpo=compCab(c,bj?'RECIBO DE BAIXA DE JUROS':'RECIBO DE LIQUIDAÇÃO')+
       '<div class="row"><span class="k">Recebido de ('+(c.pagante==='cedente'?'cedente':'sacado')+')</span><span class="v">'+esc(pagNome)+(pagDoc?' · '+esc(pagDoc):'')+'</span></div>'+
       (c.pagante==='cedente'?'':'<div class="row"><span class="k">Cedente</span><span class="v">'+esc(c.cedente||'—')+'</span></div>')+
       '<div class="row"><span class="k">Borderô</span><span class="v">'+esc(c.bordero_numero||'—')+'</span></div>'+
       '<div class="row"><span class="k">Título '+(c.tipo_doc?'('+esc(c.tipo_doc)+')':'')+' nº</span><span class="v">'+esc(c.numero_doc||'—')+'</span></div>'+
       '<div class="row"><span class="k">Vencimento</span><span class="v">'+dt(c.dt_vencimento)+'</span></div>'+
       '<div class="row"><span class="k">Valor do título</span><span class="v">'+m(c.valor_titulo)+'</span></div>'+
-      (Number(c.juros)?'<div class="row"><span class="k">Juros</span><span class="v">'+m(c.juros)+'</span></div>':'')+
+      (bj?'<div class="row"><span class="k">Saldo em aberto do título</span><span class="v">'+m(c.saldo_devedor)+'</span></div>':'')+
+      (Number(c.juros)?'<div class="row"><span class="k">'+(bj?'Juros pagos':'Juros')+'</span><span class="v">'+m(c.juros)+'</span></div>':'')+
       (Number(c.multa)?'<div class="row"><span class="k">Multa</span><span class="v">'+m(c.multa)+'</span></div>':'')+
       (Number(c.tarifa)?'<div class="row"><span class="k">Tarifa</span><span class="v">'+m(c.tarifa)+'</span></div>':'')+
       (Number(c.desagio)?'<div class="row"><span class="k">Deságio concedido</span><span class="v">− '+m(c.desagio)+'</span></div>':'')+
       '<div class="row"><span class="k">Data do pagamento</span><span class="v">'+dt(c.dt_baixa)+'</span></div>'+
-      '<div class="tot"><span>'+(c.parcial?'Valor recebido (parcial)':'Valor recebido')+'</span><span>'+m(c.valor_baixa)+'</span></div>'+
-      (c.parcial?'<div class="row"><span class="k">Saldo devedor</span><span class="v">'+m(c.saldo_devedor)+'</span></div>':'')+
+      '<div class="tot"><span>'+(bj?'Valor recebido (juros)':(c.parcial?'Valor recebido (parcial)':'Valor recebido'))+'</span><span>'+m(c.valor_baixa)+'</span></div>'+
+      (c.parcial&&!bj?'<div class="row"><span class="k">Saldo devedor</span><span class="v">'+m(c.saldo_devedor)+'</span></div>':'')+
+      (bj&&Number(c.juros_pendentes)>0.005?'<div class="row"><span class="k">Juros que ficaram pendentes</span><span class="v">'+m(c.juros_pendentes)+'</span></div>':'')+
       (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
-      '<div class="decl">'+(c.parcial
+      '<div class="decl">'+(bj
+        ? 'Declaro, para os devidos fins, que recebi em '+dt(c.dt_baixa)+' o valor de '+m(c.valor_baixa)+' referente aos juros do título acima, que permanece em aberto pelo saldo de '+m(c.saldo_devedor)+(Number(c.juros_pendentes)>0.005?', além de '+m(c.juros_pendentes)+' de juros pendentes':'')+'.'
+        : c.parcial
         ? 'Declaro, para os devidos fins, que recebi em '+dt(c.dt_baixa)+' o valor de '+m(c.valor_baixa)+' em pagamento parcial do título acima, permanecendo em aberto o saldo de '+m(c.saldo_devedor)+'.'
         : 'Declaro, para os devidos fins, que o título acima, pago em '+dt(c.dt_baixa)+', encontra-se integralmente quitado perante '+esc(c.nome_fantasia||c.razao_social)+', não restando qualquer dívida, saldo ou pendência a ele relativa.')+'</div>'+
-      '<div class="sign"><div class="ln">'+esc(c.nome_fantasia||c.razao_social)+'</div></div>'+
-      '</div><div class="ft">Comprovante gerado pelo sistema em '+new Date().toLocaleString("pt-BR")+'.</div></div>'+
-      '<button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button>'+
-      '</body></html>';
-    w.document.write(html);w.document.close();
+      compRodape(c);
+    compEscreve(w,compPagina('Comprovante '+(c.numero_doc||c.id),corpo));
 }
+// Baixa em lote: um comprovante só com todos os títulos liquidados
+function comprovanteLoteRender(lst,w){
+  if(!lst.length){if(w)w.close();return;}
+  if(lst.length===1){comprovanteRender(lst[0],w);return;}
+  var c=lst[0],m=compM,dt=compDt,tot=0;
+  var pag=c.pagante==='cedente';
+  function uniq(f){var o=[];lst.forEach(function(x){var v=f(x)||'—';if(o.indexOf(v)<0)o.push(v);});return o;}
+  var ceds=uniq(function(x){return x.cedente;}),sacs=uniq(function(x){return x.sacado;}),datas=uniq(function(x){return x.dt_baixa;});
+  var umSac=sacs.length===1;
+  var de=pag?(ceds.length===1?ceds[0]+(c.cedente_doc?' · '+c.cedente_doc:''):'cedentes abaixo'):(umSac?sacs[0]+(c.sacado_doc?' · '+c.sacado_doc:''):'sacados abaixo');
+  var linhas=lst.map(function(x){tot+=Number(x.valor_baixa)||0;
+    return '<tr><td>'+esc(x.bordero_numero||'—')+'</td><td>'+esc(x.numero_doc||'—')+'</td>'+(umSac?'':'<td>'+esc(x.sacado||'—')+'</td>')+(ceds.length>1?'<td>'+esc(x.cedente||'—')+'</td>':'')+
+      '<td>'+dt(x.dt_vencimento)+'</td><td class="n">'+m(x.valor_titulo)+'</td><td class="n">'+m(x.valor_baixa)+'</td></tr>';}).join('');
+  var pix=c.oficial?('PIX (CNPJ): '+(c.cnpj||'')):'';
+  var corpo=compCab(c,'RECIBO DE LIQUIDAÇÃO')+
+    '<div class="row"><span class="k">Recebido de ('+(pag?'cedente':'sacado')+')</span><span class="v">'+esc(de)+'</span></div>'+
+    (!pag&&ceds.length===1?'<div class="row"><span class="k">Cedente</span><span class="v">'+esc(ceds[0])+'</span></div>':'')+
+    '<div class="row"><span class="k">Data do pagamento</span><span class="v">'+datas.map(dt).join(', ')+'</span></div>'+
+    '<div class="row"><span class="k">Títulos</span><span class="v">'+lst.length+'</span></div>'+
+    '<table class="lt"><thead><tr><th>Borderô</th><th>Título nº</th>'+(umSac?'':'<th>Sacado</th>')+(ceds.length>1?'<th>Cedente</th>':'')+'<th>Vencimento</th><th class="n">Valor do título</th><th class="n">Valor recebido</th></tr></thead><tbody>'+linhas+'</tbody></table>'+
+    '<div class="tot"><span>Total recebido</span><span>'+m(tot)+'</span></div>'+
+    (pix?'<div class="row" style="border:0;margin-top:8px"><span class="k">'+esc(pix)+'</span><span class="v"></span></div>':'')+
+    '<div class="decl">Declaro, para os devidos fins, que os '+lst.length+' títulos acima, pagos em '+datas.map(dt).join(', ')+', no total de '+m(tot)+', encontram-se integralmente quitados perante '+esc(c.nome_fantasia||c.razao_social)+', não restando qualquer dívida, saldo ou pendência a eles relativa.</div>'+
+    compRodape(c);
+  compEscreve(w,compPagina('Comprovante de liquidação ('+lst.length+' títulos)',corpo));
+}
+// busca o comprovante de uma baixa recém-feita e escreve na janela já aberta
+function compDaBaixa(tid,bid,w){
+  return fetch('/api/operacoes/titulos/'+tid+'/comprovante'+(bid?'?baixa_id='+bid:'')).then(function(r){return r.json();}).then(function(d){
+    if(d.error)throw new Error(d.error);return d.comprovante;});}
 
 // ===== PDF do borderô (recompra + pendências na mesma página, moderno) =====
 function borderoPDF(id){
