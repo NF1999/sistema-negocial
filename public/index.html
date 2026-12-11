@@ -2264,6 +2264,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
+<!-- MODAL: estorno de cheque com alínea de devolução (Leo, 11/12) -->
+<div class="modal" id="alineaModal"><div class="sheet" style="max-width:520px">
+  <div class="mh"><div><div class="nm2" id="alTitle">Estornar baixa do cheque</div><div class="rl" id="alSub">alínea de devolução</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div id="alMsg" style="font-size:13px;line-height:1.5;white-space:pre-line;margin-bottom:12px"></div>
+    <div style="display:flex;gap:10px">
+      <div class="field" style="flex:2"><label>Alínea da devolução</label><select id="alSel" onchange="alineaPreview()" style="width:100%;background:var(--panel-2);border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px"></select></div>
+      <div class="field" style="flex:1"><label>Data da devolução</label><input id="alData" type="date"></div>
+    </div>
+    <div id="alDesc" class="muted" style="font-size:12px;min-height:18px;margin:-2px 0 8px"></div>
+    <div id="alPrev" style="font-size:13px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini on" id="alBtn" onclick="alineaSalvar()">Estornar</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: histórico de baixas (parciais) -->
 <div class="modal" id="bxPendModal"><div class="sheet" style="max-width:400px">
   <div class="mh"><div><div class="nm2">Título não quitado</div><div class="rl" id="bxPendMsg">falta receber</div></div><button class="x" title="voltar à liquidação" onclick="bxPendBody=null;openModal('baixaModal')">×</button></div>
@@ -3021,7 +3036,7 @@ function consultaBuscar(){
         '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num ctv'+(CT_SEL[t.id]?' sel':'')+'" title="Clique para somar" onclick="ctSelToggle(this,'+t.id+','+(+t.valor_titulo||0)+','+(+t.empresa_id||0)+',\''+esc(t.empresa||'').replace(/'/g,'')+'\')">'+fmtM(t.valor_titulo)+'</td>'+
         '<td>'+fmtD(t.dt_vencimento)+'</td><td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+jpTag(t.juros_pendentes)+'</td>'+
-        '<td style="white-space:nowrap">'+sitCobSelect(t)+'</td>';
+        '<td style="white-space:nowrap">'+sitCobSelect(t)+alTag(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
@@ -4328,7 +4343,7 @@ function prorScreenBuscar(){
         '<td class="num">'+fmtM(t.valor_titulo)+'</td>'+
         '<td class="'+(atraso?'atraso':'')+'">'+fmtD(t.dt_vencimento)+(atraso?' ⚠':'')+'</td>'+
         '<td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td>'+
-        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+jpTag(t.juros_pendentes)+'</td>'+
+        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+jpTag(t.juros_pendentes)+alTag(t)+'</td>'+
         '<td style="white-space:nowrap"><button class="mini on" onclick="prorAbrir('+t.id+',\''+esc(t.empresa)+'\',\''+venc+'\','+(t.perc_desagio!=null?t.perc_desagio:'null')+')">Prorrogar</button>'+
         (aberto?' <button class="mini" title="Recebe só os juros (ou parte deles): o título continua em aberto" onclick="baixaAbrir('+t.id+',\''+venc+'\','+saldoP+',\''+sacP+'\','+(t.parcial?1:0)+',\'juros\')">Baixa de juros</button>':'')+'</td>';
       tb.appendChild(tr);});
@@ -4557,8 +4572,8 @@ function baixaBuscar(){
           (temBx?' <button class="mini" onclick="bxHistorico('+t.id+')">Histórico</button>':'')
         : (t.situacao==='B'?'<button class="mini" onclick="bxHistorico('+t.id+')">Histórico</button> <button class="mini" onclick="baixaEstornar('+t.id+')">Estornar</button>':'');
       var valCell=fmtM(t.valor_titulo)+(t.parcial?'<br><span class="muted" style="font-size:11px">saldo '+fmtM(saldo)+'</span>':'');
-      var sitTag='<span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" style="color:#e8c07a">parcial</span>':'')+jpTag(jp);
-      BX_DOC[t.id]=t.numero_doc||String(t.id);
+      var sitTag='<span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" style="color:#e8c07a">parcial</span>':'')+jpTag(jp)+alTag(t);
+      BX_DOC[t.id]=t.numero_doc||String(t.id);BX_TIPO[t.id]=t.tipo_doc_id;
       var ck=aberto?'<input type="checkbox" class="bxLoteChk" data-id="'+t.id+'" data-saldo="'+saldo+'" data-doc="'+esc(t.numero_doc||'—')+'" data-sac="'+sacEsc+'"'+(BX_LOTE[t.id]?' checked':'')+' onchange="bxLoteMarca(this)">':'';
       tr.innerHTML='<td>'+ck+'</td><td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td>'+
@@ -4573,7 +4588,7 @@ function baixaBuscar(){
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 var bxTitId=null,bxValorBase=0,bxParcial=false,bxAcresAnt=0,bxVenc=null,bxModo='liquidar',bxJpend=0,bxOnSalvo=null;
-var BX_DOC={},BX_INFO={};
+var BX_DOC={},BX_INFO={},BX_TIPO={};
 // guarda o que a Baixa precisa do título (taxa do cedente, última baixa, juros pendentes); usado pela Baixa e pela Prorrogação
 function bxInfoSet(t){BX_INFO[t.id]={taxa:t.ced_taxa_juros!=null?+t.ced_taxa_juros:null,ult:t.ult_baixa_dt?String(t.ult_baixa_dt).slice(0,10):null,jpend:+t.juros_pendentes||0};BX_DOC[t.id]=t.numero_doc||String(t.id);}
 function jpTag(v){return (+v||0)>0.005?' <span class="tag P" style="color:#f0a868" title="Juros de baixa de juros que ficaram sem pagar: entram na próxima baixa, prorrogação ou recompra">juros pend. '+fmtM(v)+'</span>':'';}
@@ -4708,10 +4723,47 @@ async function bxLoteSalvar(){var ids=Object.keys(BX_LOTE);if(!ids.length)return
   else{closeModal();toast(ok+' título(s) liquidado(s). Os comprovantes ficam em Comprovante de liquidação.');}
   var a=document.getElementById('bxLoteAll');if(a)a.checked=false;
   bxLoteUpd();baixaBuscar();}
-function baixaEstornar(id){confirmaAcao({titulo:'Estornar baixa',rotulo:'Estornar baixa',
-  msg:'Estornar toda a baixa do título '+(BX_DOC[id]||id)+'?\n\nO título volta a ficar em aberto. Se a baixa gerou pendência da diferença e ela ainda não foi paga nem abatida, a pendência é apagada.',
+function baixaEstornar(id){
+  var msg='Estornar toda a baixa do título '+(BX_DOC[id]||id)+'?\n\nO título volta a ficar em aberto. Se a baixa gerou pendência da diferença e ela ainda não foi paga nem abatida, a pendência é apagada.';
+  if(ehCheque(id)){alineaAbrir(id,null,msg,function(){baixaBuscar();});return;}
+  confirmaAcao({titulo:'Estornar baixa',rotulo:'Estornar baixa',msg:msg,
   onOk:function(){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');baixaBuscar();});}});}
+// ===== Cheque devolvido: alínea no estorno =====
+var ALINEAS=null,AL_CTX=null;
+function ehCheque(id){return Number(BX_TIPO[id])===1;}
+function alTag(t){if(!t||!t.alinea_devolucao)return '';
+  return ' <span class="tag P" style="color:#e8a0a0" title="Cheque devolvido em '+fmtD(t.dt_devolucao)+' · alínea '+t.alinea_devolucao+'">al. '+esc(String(t.alinea_devolucao))+' · '+esc(t.alinea_status||'')+'</span>';}
+function alineasCarrega(){if(ALINEAS)return Promise.resolve(ALINEAS);
+  return fetch('/api/operacoes/alineas-cheque').then(function(r){return r.json();}).then(function(d){if(d.error)throw new Error(d.error);ALINEAS=d.alineas||[];return ALINEAS;});}
+function alineaAbrir(id,baixaId,msg,onFeito,voltar){
+  alineasCarrega().then(function(lst){
+    AL_CTX={id:id,baixaId:baixaId,onFeito:onFeito};
+    document.getElementById('alTitle').textContent=baixaId?'Estornar pagamento do cheque':'Estornar baixa do cheque';
+    document.getElementById('alSub').textContent='cheque nº '+(BX_DOC[id]||id);
+    document.getElementById('alMsg').textContent=msg;
+    var sel=document.getElementById('alSel');
+    sel.innerHTML='<option value="">Sem alínea (o status do título não muda)</option>'+lst.map(function(a){return '<option value="'+a.codigo+'">'+a.codigo+' · '+esc(a.status)+'</option>';}).join('');
+    sel.value='';document.getElementById('alData').value=hojeISO();
+    document.getElementById('alBtn').disabled=false;
+    alineaPreview();openModal('alineaModal');
+  }).catch(function(e){toast('Falha ao carregar as alíneas: '+e.message);});}
+function alineaPreview(){var v=document.getElementById('alSel').value,a=(ALINEAS||[]).filter(function(x){return String(x.codigo)===v;})[0];
+  document.getElementById('alDesc').textContent=a?a.descricao:'';
+  document.getElementById('alData').disabled=!a;
+  document.getElementById('alPrev').innerHTML=a
+    ?'O título passa para <b style="color:var(--accent)">'+esc(a.situacao_cobranca)+'</b> com o motivo <b>'+esc(a.status)+'</b> (alínea '+a.codigo+').'
+    :'<span class="muted">Sem alínea: o estorno é feito e a situação de cobrança do título fica como está.</span>';}
+function alineaSalvar(){if(!AL_CTX)return;var c=AL_CTX,v=document.getElementById('alSel').value;
+  var body={};if(c.baixaId)body.baixa_id=c.baixaId;
+  if(v){body.alinea=Number(v);body.dt_devolucao=document.getElementById('alData').value||null;}
+  var btn=document.getElementById('alBtn');btn.disabled=true;
+  apiPatch('/api/operacoes/titulos/'+c.id+'/estornar-baixa',body,'POST').then(function(r){btn.disabled=false;
+    if(r.error){toast('Erro: '+r.error);return;}
+    closeModal();AL_CTX=null;
+    toast(r.devolucao?('Estornado. Título agora: '+r.devolucao.situacao_cobranca+' · '+r.devolucao.status+' (alínea '+r.devolucao.alinea+')'):(c.baixaId?'Pagamento estornado':'Baixa estornada'));
+    if(c.onFeito)c.onFeito();
+  }).catch(function(e){btn.disabled=false;toast('Falha: '+e.message);});}
 // histórico de baixas de um título, com estorno por pagamento
 function bxHistorico(id){
   fetch('/api/operacoes/titulos/'+id+'/baixas').then(function(r){return r.json();}).then(function(d){
@@ -4728,13 +4780,17 @@ function bxHistorico(id){
     openModal('bxHistModal');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function bxEstornaUm(id,bid){confirmaAcao({titulo:'Estornar pagamento',rotulo:'Estornar pagamento',
-  msg:'Estornar este pagamento do título '+(BX_DOC[id]||id)+'?\n\nO valor volta para o saldo devedor do título. Se for uma baixa de juros, os juros voltam a ser devidos desde a baixa anterior e os juros pendentes que ela gerou somem.',
+function bxEstornaUm(id,bid){
+  var msg='Estornar este pagamento do título '+(BX_DOC[id]||id)+'?\n\nO valor volta para o saldo devedor do título. Se for uma baixa de juros, os juros voltam a ser devidos desde a baixa anterior e os juros pendentes que ela gerou somem.';
+  if(ehCheque(id)){alineaAbrir(id,bid,msg,function(){bxHistorico(id);baixaBuscar();});return;}
+  confirmaAcao({titulo:'Estornar pagamento',rotulo:'Estornar pagamento',msg:msg,
   onOk:function(){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{baixa_id:bid},'POST').then(function(r){
   if(r.error){toast('Erro: '+r.error);return;}toast('Pagamento estornado');bxHistorico(id);baixaBuscar();});},
   onCancel:function(){openModal('bxHistModal');}});}
-function bxEstornaTudo(id){confirmaAcao({titulo:'Estornar todos os pagamentos',rotulo:'Estornar tudo',
-  msg:'Estornar TODOS os pagamentos do título '+(BX_DOC[id]||id)+'?\n\nO título volta a ficar em aberto pelo valor total.',
+function bxEstornaTudo(id){
+  var msg='Estornar TODOS os pagamentos do título '+(BX_DOC[id]||id)+'?\n\nO título volta a ficar em aberto pelo valor total.';
+  if(ehCheque(id)){alineaAbrir(id,null,msg,function(){baixaBuscar();});return;}
+  confirmaAcao({titulo:'Estornar todos os pagamentos',rotulo:'Estornar tudo',msg:msg,
   onOk:function(){apiPatch('/api/operacoes/titulos/'+id+'/estornar-baixa',{},'POST').then(function(r){
   if(r.error){toast('Erro: '+r.error);return;}toast('Baixa estornada');baixaBuscar();});},
   onCancel:function(){openModal('bxHistModal');}});}

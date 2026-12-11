@@ -1190,11 +1190,29 @@ router.get('/titulos/:id/baixas', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /alineas-cheque -> lista de alíneas de devolução de cheque (pop-up do estorno)
+router.get('/alineas-cheque', async (req, res) => {
+  try {
+    const rows = (await query(`select codigo, status, descricao, situacao_cobranca from alinea_cheque where ativo order by ordem, codigo`)).rows;
+    res.json({ alineas: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
+// GET /titulos/:id/devolucoes -> histórico de devoluções do cheque
+router.get('/titulos/:id/devolucoes', async (req, res) => {
+  try {
+    const rows = (await query(
+      `select d.id, d.alinea, d.status, d.dt_devolucao::text as dt_devolucao, d.registrado_por, d.criado_em
+         from cheque_devolucao d where d.titulo_id=$1 order by d.criado_em, d.id`, [Number(req.params.id)])).rows;
+    res.json({ devolucoes: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // POST /titulos/:id/estornar-baixa {baixa_id?} -> estorna um pagamento (parcial) ou toda a baixa
 router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const t = (await query(`select bordero_id from titulo where id=$1`, [id])).rows[0];
+    const t = (await query(`select bordero_id, tipo_doc_id from titulo where id=$1`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     const baixaId = req.body.baixa_id ? Number(req.body.baixa_id) : null;
     const quem = (req.user && req.user.nome) || null;
@@ -1225,11 +1243,33 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
               and status='A' and bordero_abatimento_id is null`, [id]);
       } catch (e) { await cli.query('rollback to savepoint sp_pend'); } // já teve recebimento: fica a pendência
       const st = await recalcTituloBaixas(cli, id);
+      // cheque devolvido: com alínea, o título passa para a situação da alínea e guarda a alínea (Leo, 11/12).
+      // Sem alínea, o status do título fica como está.
+      let devolucao = null;
+      const alinea = Number(req.body.alinea);
+      if (Number(t.tipo_doc_id) === 1 && req.body.alinea != null && req.body.alinea !== '' && Number.isInteger(alinea)) { // só cheque
+        const al = (await cli.query(
+          `select a.codigo, a.status, sc.id as sc_id, sc.nome as sc_nome
+             from alinea_cheque a left join situacao_cobranca sc on sc.nome = a.situacao_cobranca
+            where a.codigo=$1 and a.ativo`, [alinea])).rows[0];
+        if (!al) { await cli.query('rollback'); return res.status(400).json({ error: 'Alínea ' + alinea + ' não encontrada' }); }
+        const dtDev = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.dt_devolucao || '')) ? req.body.dt_devolucao : null;
+        const ant = (await cli.query('select situacao_cobranca_id from titulo where id=$1', [id])).rows[0];
+        await cli.query(
+          `insert into cheque_devolucao (titulo_id, alinea, status, situacao_cobranca_ant, dt_devolucao, registrado_por)
+           values ($1,$2,$3,$4,coalesce($5::date,current_date),$6)`,
+          [id, al.codigo, al.status, ant ? ant.situacao_cobranca_id : null, dtDev, quem]);
+        await cli.query(
+          `update titulo set alinea_devolucao=$2, dt_devolucao=coalesce($3::date,current_date),
+                  situacao_cobranca_id=coalesce($4, situacao_cobranca_id) where id=$1`,
+          [id, al.codigo, dtDev, al.sc_id]);
+        devolucao = { alinea: al.codigo, status: al.status, situacao_cobranca: al.sc_nome };
+      }
       await cli.query('commit');
       await recalcBordero(t.bordero_id);
       // se voltou a ficar em aberto, cancela instrução de baixa (02) ainda pendente
       if (!st.quitado) await query(`update instrucao_bancaria set status='C' where titulo_id=$1 and ocorrencia='02' and status='P'`, [id]);
-      res.json({ ok: true, saldo: st.saldo, quitado: st.quitado });
+      res.json({ ok: true, saldo: st.saldo, quitado: st.quitado, devolucao });
     } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -2403,7 +2443,9 @@ router.get('/titulos/consulta', async (req, res) => {
               b.perc_desagio, c.taxa_juros as ced_taxa_juros,
               (select max(bt.dt_baixa)::text from baixa_titulo bt where bt.titulo_id = t.id and bt.estornado = false) as ult_baixa_dt,
               (case when t.situacao in ('N','P') then ${JPEND_SQL('t')} else 0 end) as juros_pendentes,
-              c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc
+              c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, t.tipo_doc_id,
+              t.alinea_devolucao, t.dt_devolucao::text as dt_devolucao,
+              (select a.status from alinea_cheque a where a.codigo = t.alinea_devolucao) as alinea_status
 ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
     )).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
