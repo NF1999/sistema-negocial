@@ -7361,7 +7361,6 @@ TEAM.forEach(function(c,i){var b=document.createElement('button');b.className='r
   b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();openEdit(i);return;}openChat(i);};
   railR.appendChild(b);});
 var sep2=document.createElement('div');sep2.className='railsep';railR.appendChild(sep2);
-var addC=document.createElement('button');addC.className='railbtn railadd';addC.innerHTML='<span class="circ">+</span><span class="cap">Novo</span>';addC.onclick=function(){toast('Adicionar colaborador (exemplo)');};railR.appendChild(addC);
 
 // ===== ACESSOS: Google Drive / E-mail =====
 var LAUNCH=[
