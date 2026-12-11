@@ -491,6 +491,12 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 #oper .opf input{min-width:0;text-transform:none;letter-spacing:normal}
 #oper .opbar input[type=date]{flex:0 0 auto;width:150px;color-scheme:dark}
 #oper .opbar #opQ{min-width:220px}
+/* FILTROS (11/12, pedido do Leo): opção escolhida/preenchida em BRANCO; cinza claro só no vazio (placeholder, data sem escolha, "todas/todos") */
+:is(.opbar,.cvfilters,.nfbar) :where(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]),select){color:#fff!important}
+:is(.opbar,.cvfilters,.nfbar) input::placeholder{color:var(--muted)!important;opacity:1}
+:is(.opbar,.cvfilters,.nfbar) input[type=date]:invalid::-webkit-datetime-edit{color:var(--muted)}
+:is(.opbar,.cvfilters,.nfbar) select:has(option:is([value=""],[value="todos"],[value="todas"],.fvazio):checked){color:var(--muted)!important}
+:is(.opbar,.cvfilters,.nfbar) select option{color:var(--fg);background:#15151b}
 </style>
 <div class="wrap app">
   <!-- RAIL ESQUERDA: atalhos (glass) -->
@@ -1446,7 +1452,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="cvfilters">
           <div class="cvf"><label>Vencimento de</label><input type="date" id="blDe"></div>
           <div class="cvf"><label>até</label><input type="date" id="blAte"></div>
-          <div class="cvf"><label>Mostrar</label><select id="blQual"><option value="1">Só sem boleto</option><option value="0">Todos</option><option value="d">Dispensados (não emitir)</option></select></div>
+          <div class="cvf"><label>Mostrar</label><select id="blQual"><option value="1">Só sem boleto</option><option value="0" class="fvazio">Todos</option><option value="d">Dispensados (não emitir)</option></select></div>
           <div class="cvf"><label>Busca (borderô/sacado/cedente/nº)</label><input type="text" id="blQ" placeholder="nº borderô, nome ou título" style="min-width:210px"></div>
           <button class="cvbtn" onclick="blBuscar()">Buscar</button>
         </div>
@@ -8749,4 +8755,9 @@ if('serviceWorker' in navigator){try{
   var _swReloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swReloaded)return;_swReloaded=true;location.reload();});
 }catch(e){}}
+</script>
+<script>
+/* Filtros: data vazia marcada "required" só para o CSS achar o estado vazio (:invalid) e deixá-la cinza */
+(function(){function marca(){document.querySelectorAll('.opbar input[type=date],.cvfilters input[type=date],.nfbar input[type=date]').forEach(function(e){if(!e.closest('form'))e.required=true;});}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',marca);else marca();})();
 </script>
