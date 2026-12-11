@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Portal do Cedente · Negocial</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest-portal.json">
+<meta name="theme-color" content="#0a0a0c">
+<meta name="apple-mobile-web-app-title" content="Negocial">
 <style>
 :root{--bg:#0a0a0c;--panel:#141418;--panel-2:#1b1b20;--line:#2a2a31;--fg:#f3f3f5;--muted:#8f8f9b;--soft:#c7c7cf;
   --accent:#F5C518;--accent-2:#d8ab00;--ink:#1a1500;--good:#36c26e;--warn:#f0a830;--bad:#e05656;
@@ -15,7 +21,7 @@ body{margin:0;background:radial-gradient(900px 500px at 50% 0%,rgba(245,197,24,.
 /* topo */
 .top{display:flex;align-items:center;gap:12px;padding:16px 4px 10px}
 .lg{width:44px;height:44px;border-radius:12px;background:#111;border:1px solid #333;display:grid;place-items:center;flex:none}
-.lg b{color:var(--accent);font-weight:800;letter-spacing:.5px}
+.lg svg{width:30px;height:30px}
 .top h1{font-size:16px;margin:0;font-weight:700}
 .top .sb{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:2px}
 .top .out{margin-left:auto;background:transparent;border:1px solid #5a2a2a;color:#e08a8a;border-radius:10px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
@@ -26,7 +32,7 @@ body{margin:0;background:radial-gradient(900px 500px at 50% 0%,rgba(245,197,24,.
 .card{width:100%;max-width:380px;background:var(--glass);backdrop-filter:blur(16px) saturate(130%);-webkit-backdrop-filter:blur(16px) saturate(130%);
   border:1px solid var(--glass-brd);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);padding:30px 26px;text-align:center}
 .card .lgb{width:72px;height:72px;border-radius:18px;background:#111;border:1px solid #333;display:grid;place-items:center;margin:0 auto 16px}
-.card .lgb b{color:var(--accent);font-size:22px;font-weight:800}
+.card .lgb svg{width:46px;height:46px}
 .card h2{margin:0 0 2px;font-size:19px}.card h2 b{color:var(--accent)}
 .card .sub{font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:22px}
 .field{text-align:left;margin-bottom:14px}
@@ -69,7 +75,7 @@ input:focus{outline:none;border-color:var(--accent)}
 
 <div class="login" id="login">
   <div class="card">
-    <div class="lgb"><b>NF</b></div>
+    <div class="lgb"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg></div>
     <h2>Portal do <b>Cedente</b></h2>
     <div class="sub">Negocial Factoring</div>
     <div class="field"><label>CNPJ</label><input id="cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="username" oninput="var x=this.value.replace(/\D/g,'').slice(0,14);this.value=x.length<=11?x.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/,'$1.$2.$3-$4'):x.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2})$/,'$1.$2.$3/$4-$5')"></div>
@@ -80,7 +86,7 @@ input:focus{outline:none;border-color:var(--accent)}
 
 <div class="wrap hide" id="app">
   <div class="top">
-    <div class="lg"><b>NF</b></div>
+    <div class="lg"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="miter"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg></div>
     <div><h1 id="cedNome">—</h1><div class="sb" id="cedDoc">cedente</div></div>
     <button class="out" onclick="sair()">Sair</button>
   </div>
