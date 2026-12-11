@@ -8,6 +8,37 @@ const router = express.Router();
 
 const CAMPOS = ['razao_social', 'nome_fantasia', 'cnpj', 'endereco', 'bairro', 'cidade', 'uf', 'cep', 'telefone', 'email', 'pix_chave'];
 
+// Colaboradores do rail (nome, função, foto). Vazio = padrão do sistema.
+const COLABS = ['geraldo', 'betina', 'ubaldo'];
+router.get('/colaboradores', exigeLogin, async (req, res) => {
+  try {
+    const r = await query('select id, nome, funcao, foto from colaborador');
+    res.json({ colaboradores: r.rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+router.put('/colaboradores/:id', exigeLogin, exigeDiretoria, async (req, res) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!COLABS.includes(id)) return res.status(404).json({ error: 'Colaborador não encontrado' });
+    const b = req.body || {};
+    const nome = String(b.nome || '').trim().slice(0, 60) || null;
+    const funcao = String(b.funcao || '').trim().slice(0, 60) || null;
+    let foto;
+    if (Object.prototype.hasOwnProperty.call(b, 'foto')) {
+      foto = String(b.foto || '').trim();
+      if (foto && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(foto)) return res.status(400).json({ error: 'Imagem inválida' });
+      if (foto.length > 1500000) return res.status(400).json({ error: 'Foto muito grande (máx. 1 MB)' });
+    }
+    const r = await query(
+      `insert into colaborador (id, nome, funcao, foto, atualizado_em) values ($1,$2,$3,$4,now())
+       on conflict (id) do update set nome=excluded.nome, funcao=excluded.funcao,
+         foto=case when $5 then excluded.foto else colaborador.foto end, atualizado_em=now()
+       returning id, nome, funcao, foto`,
+      [id, nome, funcao, foto === undefined ? null : (foto || null), foto !== undefined]);
+    res.json({ ok: true, colaborador: r.rows[0] });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /empresas -> parâmetros das duas empresas (Negocial oficial e NF)
 router.get('/empresas', exigeLogin, async (req, res) => {
   try {
