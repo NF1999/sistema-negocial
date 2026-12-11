@@ -408,6 +408,8 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .ufcrop.arr{cursor:grabbing}.ufcrop canvas{width:100%;height:100%;display:block}
 .ufvazio{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;font-weight:700;color:var(--ink);background:linear-gradient(135deg,var(--accent),#8a7400)}
 .ufzoom{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:10px;color:#8f8f9b}.ufzoom input{width:170px;accent-color:var(--accent)}
+.cftabs{display:flex;gap:8px;margin-bottom:14px}.cftabs button{flex:1;padding:8px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--soft);font-weight:600;cursor:pointer}.cftabs button.on{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.cfface{display:contents}.cfvazio{background:#1c1c22}.cfvazio img{width:100%;height:100%;object-fit:cover}
 .ufdica{text-align:center;font-size:12px;color:#8f8f9b;margin-top:8px}
 .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .avatar.comfoto{background:#1c1c22;overflow:hidden}
@@ -1970,11 +1972,21 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
 <!-- MODAL: editar colaborador -->
 <div class="modal" id="editModal"><div class="sheet">
-  <div class="mh"><div><div class="nm2">Editar colaborador</div><div class="rl">nome e foto</div></div><button class="x" data-close>×</button></div>
+  <div class="mh"><div><div class="nm2">Colaboradores</div><div class="rl">nome, função e foto</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
-    <div class="field"><label>Foto</label><div class="photopick"><span class="face" id="eFace"></span><button class="btnghost" onclick="toast('Selecionar nova foto (exemplo)')">Trocar foto…</button></div></div>
-    <div class="field"><label>Nome</label><input id="eName" placeholder="Nome do colaborador"></div>
-    <div class="field"><label>Função</label><input id="eRole" placeholder="Função"></div>
+    <div class="cftabs" id="cfTabs"></div>
+    <div class="field"><label>Foto</label>
+      <div class="ufcrop" id="cfCrop"><canvas id="cfCanvas" width="440" height="440"></canvas><div class="ufvazio cfvazio" id="cfVazio"></div></div>
+      <div class="ufzoom" id="cfZoomBox" style="display:none"><span>−</span><input type="range" id="cfZoom" min="1" max="4" step="0.01" value="1"><span>+</span></div>
+      <div class="ufdica" id="cfDica"></div>
+      <input type="file" id="cfFile" accept="image/*" style="display:none">
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="btnghost" style="flex:1" onclick="document.getElementById('cfFile').click()">Trocar foto…</button>
+        <button class="btnghost" style="flex:1" id="cfRemover" onclick="CF.tirar()">Voltar à foto original</button>
+      </div>
+    </div>
+    <div class="field"><label>Nome</label><input id="eName" placeholder="Nome do colaborador" maxlength="60"></div>
+    <div class="field"><label>Função</label><input id="eRole" placeholder="Função" maxlength="60"></div>
     <button class="btnmain" id="eSave">Salvar alterações</button>
   </div>
 </div></div>
@@ -2606,28 +2618,45 @@ function ufIniciais(){if(!NEG_USER)return 'LL';var p=NEG_USER.nome.trim().split(
 function ufPinta(el){if(!el)return;var f=NEG_USER&&NEG_USER.foto;el.innerHTML='';
   if(f){var i=new Image();i.src=f;i.alt='';el.appendChild(i);el.classList.add('comfoto');}else{el.textContent=ufIniciais();el.classList.remove('comfoto');}}
 function ufPintaAvatar(){ufPinta(document.getElementById('userAvatar'));ufPinta(document.getElementById('ufHeadFace'));}
-// Foto do usuário: escolhe imagem, arrasta/zoom dentro do círculo, grava 256x256 JPEG no servidor (vale em qualquer computador)
-var UF={img:null,z:1,x:0,y:0,base:1,mudou:false,remover:false};
-function ufAbre(){UF={img:null,z:1,x:0,y:0,base:1,mudou:false,remover:false};
-  document.getElementById('ufNome').textContent=NEG_USER?NEG_USER.nome:'';document.getElementById('ufZoom').value=1;
-  document.getElementById('ufVazio').textContent=ufIniciais();ufPintaAvatar();
-  if(NEG_USER&&NEG_USER.foto){var i=new Image();i.onload=function(){ufCarrega(i,false);};i.src=NEG_USER.foto;}else ufDesenha();
-  openModal('userModal');}
-function ufCarrega(img,nova){UF.img=img;UF.base=440/Math.min(img.width,img.height);UF.z=1;UF.x=0;UF.y=0;UF.remover=false;if(nova)UF.mudou=true;
-  document.getElementById('ufZoom').value=1;ufDesenha();}
-function ufLimita(){if(!UF.img)return;var s=UF.base*UF.z,w=UF.img.width*s,h=UF.img.height*s;
-  var mx=Math.max(0,(w-440)/2),my=Math.max(0,(h-440)/2);UF.x=Math.max(-mx,Math.min(mx,UF.x));UF.y=Math.max(-my,Math.min(my,UF.y));}
-function ufRender(ctx,tam){var k=tam/440,s=UF.base*UF.z*k,w=UF.img.width*s,h=UF.img.height*s;
-  ctx.fillStyle='#1c1c22';ctx.fillRect(0,0,tam,tam);ctx.imageSmoothingQuality='high';
-  ctx.drawImage(UF.img,(tam-w)/2+UF.x*k,(tam-h)/2+UF.y*k,w,h);}
-function ufDesenha(){var c=document.getElementById('ufCanvas'),v=document.getElementById('ufVazio'),tem=!!UF.img;
-  v.style.display=tem?'none':'grid';document.getElementById('ufZoomBox').style.display=tem?'flex':'none';
-  document.getElementById('ufRemover').style.display=(tem||(NEG_USER&&NEG_USER.foto&&!UF.remover))?'':'none';
-  document.getElementById('ufDica').textContent=tem?'Arraste a foto para posicionar e use o controle para aproximar.':'Escolha uma foto do computador.';
-  if(tem){ufLimita();ufRender(c.getContext('2d'),440);}}
-function ufRemover(){UF.img=null;UF.remover=true;UF.mudou=true;ufDesenha();}
+// Recorte de foto em círculo (usuário e colaboradores): escolhe imagem, arrasta/zoom, exporta 256x256 JPEG.
+// p = prefixo dos ids (p+'Crop', 'Canvas', 'Vazio', 'Zoom', 'ZoomBox', 'Dica', 'File', 'Remover').
+function mkCropper(p){var C={img:null,z:1,x:0,y:0,base:1,mudou:false,remover:false,salva:null};
+  function el(n){return document.getElementById(p+n);}
+  function limita(){if(!C.img)return;var s=C.base*C.z,w=C.img.width*s,h=C.img.height*s;
+    var mx=Math.max(0,(w-440)/2),my=Math.max(0,(h-440)/2);C.x=Math.max(-mx,Math.min(mx,C.x));C.y=Math.max(-my,Math.min(my,C.y));}
+  function render(ctx,tam){var k=tam/440,s=C.base*C.z*k,w=C.img.width*s,h=C.img.height*s;
+    ctx.fillStyle='#1c1c22';ctx.fillRect(0,0,tam,tam);ctx.imageSmoothingQuality='high';
+    ctx.drawImage(C.img,(tam-w)/2+C.x*k,(tam-h)/2+C.y*k,w,h);}
+  function desenha(){var tem=!!C.img;el('Vazio').style.display=tem?'none':'grid';el('ZoomBox').style.display=tem?'flex':'none';
+    el('Remover').style.display=(!C.remover&&((tem&&C.mudou)||C.temRem))?'':'none';
+    el('Dica').textContent=tem?'Arraste a foto para posicionar e use o controle para aproximar.':'Escolha uma foto do computador.';
+    if(tem){limita();render(el('Canvas').getContext('2d'),440);}}
+  function carrega(img,nova){C.img=img;C.base=440/Math.min(img.width,img.height);C.z=1;C.x=0;C.y=0;C.remover=false;if(nova)C.mudou=true;
+    el('Zoom').value=1;desenha();}
+  C.reset=function(salva,vazioHTML,temRem){C.temRem=temRem===undefined?!!salva:!!temRem;C.img=null;C.z=1;C.x=0;C.y=0;C.mudou=false;C.remover=false;C.salva=salva||null;
+    el('Zoom').value=1;el('Vazio').innerHTML=vazioHTML||'';
+    if(C.salva){var i=new Image();i.onload=function(){carrega(i,false);};i.src=C.salva;}desenha();};
+  C.tirar=function(){C.img=null;C.remover=true;C.mudou=true;desenha();};
+  C.exporta=function(){if(!C.img)return '';var c=document.createElement('canvas');c.width=c.height=256;render(c.getContext('2d'),256);return c.toDataURL('image/jpeg',0.86);};
+  function liga(){var f=el('File'),cr=el('Crop'),z=el('Zoom');if(!f)return;
+    f.onchange=function(){var a=f.files&&f.files[0];f.value='';if(!a)return;
+      if(!/^image\//.test(a.type)){toast('Escolha um arquivo de imagem (JPG, PNG…)');return;}
+      var u=URL.createObjectURL(a),i=new Image();i.onload=function(){carrega(i,true);URL.revokeObjectURL(u);};
+      i.onerror=function(){toast('Não foi possível abrir essa imagem');URL.revokeObjectURL(u);};i.src=u;};
+    z.oninput=function(){if(!C.img)return;C.z=+z.value;C.mudou=true;desenha();};
+    var arr=null;cr.addEventListener('pointerdown',function(e){if(!C.img)return;arr={x:e.clientX,y:e.clientY,ox:C.x,oy:C.y};cr.classList.add('arr');cr.setPointerCapture(e.pointerId);});
+    cr.addEventListener('pointermove',function(e){if(!arr)return;var k=440/cr.clientWidth;C.x=arr.ox+(e.clientX-arr.x)*k;C.y=arr.oy+(e.clientY-arr.y)*k;C.mudou=true;desenha();});
+    function solta(){arr=null;cr.classList.remove('arr');}cr.addEventListener('pointerup',solta);cr.addEventListener('pointercancel',solta);
+    cr.addEventListener('wheel',function(e){if(!C.img)return;e.preventDefault();C.z=Math.max(1,Math.min(4,C.z*(e.deltaY<0?1.08:1/1.08)));z.value=C.z;C.mudou=true;desenha();},{passive:false});}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',liga);else liga();
+  return C;}
+// Foto do usuário: grava no servidor (vale em qualquer computador)
+var UF=mkCropper('uf');
+function ufAbre(){document.getElementById('ufNome').textContent=NEG_USER?NEG_USER.nome:'';ufPintaAvatar();
+  UF.reset(NEG_USER&&NEG_USER.foto,esc(ufIniciais()));openModal('userModal');}
+function ufRemover(){UF.tirar();}
 function ufSalvar(){if(!UF.mudou){closeModal();return;}
-  var foto='';if(UF.img){var c=document.createElement('canvas');c.width=c.height=256;ufRender(c.getContext('2d'),256);foto=c.toDataURL('image/jpeg',0.86);}
+  var foto=UF.exporta();
   var b=document.getElementById('ufSalvar');b.disabled=true;b.textContent='Salvando…';
   fetch('/api/auth/foto',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({foto:foto})})
    .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
@@ -2635,17 +2664,6 @@ function ufSalvar(){if(!UF.mudou){closeModal();return;}
      if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível salvar a foto');return;}
      NEG_USER.foto=x.d.foto||null;ufPintaAvatar();toast(foto?'Foto atualizada':'Foto removida');closeModal();})
    .catch(function(e){b.disabled=false;b.textContent='Salvar';toast('Falha: '+e.message);});}
-(function(){function liga(){var f=document.getElementById('ufFile'),cr=document.getElementById('ufCrop'),z=document.getElementById('ufZoom');if(!f)return;
-  f.onchange=function(){var a=f.files&&f.files[0];f.value='';if(!a)return;
-    if(!/^image\//.test(a.type)){toast('Escolha um arquivo de imagem (JPG, PNG…)');return;}
-    var u=URL.createObjectURL(a),i=new Image();i.onload=function(){ufCarrega(i,true);URL.revokeObjectURL(u);};
-    i.onerror=function(){toast('Não foi possível abrir essa imagem');URL.revokeObjectURL(u);};i.src=u;};
-  z.oninput=function(){if(!UF.img)return;UF.z=+z.value;UF.mudou=true;ufDesenha();};
-  var arr=null;cr.addEventListener('pointerdown',function(e){if(!UF.img)return;arr={x:e.clientX,y:e.clientY,ox:UF.x,oy:UF.y};cr.classList.add('arr');cr.setPointerCapture(e.pointerId);});
-  cr.addEventListener('pointermove',function(e){if(!arr)return;var k=440/cr.clientWidth;UF.x=arr.ox+(e.clientX-arr.x)*k;UF.y=arr.oy+(e.clientY-arr.y)*k;UF.mudou=true;ufDesenha();});
-  function solta(){arr=null;cr.classList.remove('arr');}cr.addEventListener('pointerup',solta);cr.addEventListener('pointercancel',solta);
-  cr.addEventListener('wheel',function(e){if(!UF.img)return;e.preventDefault();UF.z=Math.max(1,Math.min(4,UF.z*(e.deltaY<0?1.08:1/1.08)));z.value=UF.z;UF.mudou=true;ufDesenha();},{passive:false});}
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',liga);else liga();})();
 function fazLogin(){
   var login=document.getElementById('luser').value.trim();var senha=document.getElementById('lpass').value;
   if(!login||!senha){toast('Informe usuário e senha');return;}
@@ -2681,7 +2699,7 @@ var SRV_OK=false;
       pinta(false,'Servidor acordando… pode digitar a senha');setTimeout(vai,n<3?1500:3000);});}
   setTimeout(function(){if(!SRV_OK)pinta(false,'Servidor acordando… pode digitar a senha');},1200);
   vai();})();
-function iniciaSessao(){if(typeof loadDashboard==='function')loadDashboard();if(typeof agTagsLoad==='function')agTagsLoad(function(){calLoad();setTimeout(agAtrasados,900);});setTimeout(agLembrete0512,1500);setTimeout(gdriveChecaInicio,2500);}
+function iniciaSessao(){if(typeof colabLoad==='function')colabLoad();if(typeof loadDashboard==='function')loadDashboard();if(typeof agTagsLoad==='function')agTagsLoad(function(){calLoad();setTimeout(agAtrasados,900);});setTimeout(agLembrete0512,1500);setTimeout(gdriveChecaInicio,2500);}
 function gdriveChecaInicio(){fetch('/api/google/status').then(function(r){return r.json();}).then(function(d){if(d&&d.expirado)gdriveAviso();}).catch(function(){});}
 function logout(){setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
@@ -7737,11 +7755,21 @@ var CHATS={
  ubaldo:["Ubaldo, preciso fechar o mês com a contabilidade.|me",
   "Posso montar o resumo de deságio, impostos e comissões do mês e exportar para a integração contábil. Começo pelo período 01 a 30/11?|ag"]
 };
+TEAM.forEach(function(c){c.pad={nome:c.nome,func:c.func,img:c.img};});
 var railR=document.getElementById('railR');
-TEAM.forEach(function(c,i){var b=document.createElement('button');b.className='railbtn';
-  b.innerHTML='<span class="circ '+(c.ph?'ph':'')+'">'+faceHTML(c)+'<span class="edit" title="editar">✎</span></span><span class="cap">'+c.nome.split(' ')[0]+'</span>';
+TEAM.forEach(function(c,i){var b=document.createElement('button');b.className='railbtn';b.dataset.colab=c.id;
+  b.innerHTML='<span class="circ '+(c.ph?'ph':'')+'"><span class="cfface">'+faceHTML(c)+'</span><span class="edit" title="editar">✎</span></span><span class="cap">'+esc(c.nome.split(' ')[0])+'</span>';
   b.querySelector('.circ').onclick=function(e){if(e.target.closest('.edit')){e.stopPropagation();openEdit(i);return;}openChat(i);};
   railR.appendChild(b);});
+// nome/função/foto gravados no servidor (iguais em qualquer computador); vazio = padrão
+function colabPinta(){TEAM.forEach(function(c){var b=railR.querySelector('[data-colab="'+c.id+'"]');if(!b)return;
+  b.querySelector('.cfface').innerHTML=faceHTML(c);b.querySelector('.cap').textContent=c.nome.split(' ')[0];});
+  var g=TEAM.filter(function(t){return t.id==='geraldo';})[0],cr=document.getElementById('crFace');if(g&&cr)cr.innerHTML=faceHTML(g);}
+function colabAplica(r){var c=TEAM.filter(function(t){return t.id===r.id;})[0];if(!c)return;
+  c.nome=r.nome||c.pad.nome;c.func=r.funcao||c.pad.func;c.img=r.foto||c.pad.img;c.foto=r.foto||null;}
+function colabLoad(){fetch('/api/config/colaboradores').then(function(r){return r.ok?r.json():null;}).then(function(d){
+  if(!d||!d.colaboradores)return;d.colaboradores.forEach(colabAplica);colabPinta();}).catch(function(){});}
+if(getToken())colabLoad();
 var sep2=document.createElement('div');sep2.className='railsep';railR.appendChild(sep2);
 
 // ===== ACESSOS: Google Drive / E-mail =====
@@ -8463,10 +8491,23 @@ document.getElementById('dfCopy').onclick=function(){var t=document.getElementBy
   else toast('Copie manualmente.');};
 
 // editar colaborador
-var curEdit=0;
-function openEdit(i){curEdit=i;var c=TEAM[i];document.getElementById('eFace').innerHTML=faceHTML(c);document.getElementById('eFace').className='face'+(c.ph?' ph':'');
-  document.getElementById('eName').value=c.ph?'':c.nome;document.getElementById('eRole').value=c.func;openModal('editModal');}
-document.getElementById('eSave').onclick=function(){toast('Alterações salvas (exemplo)');closeModal();};
+var curEdit=0,CF=mkCropper('cf');
+function openEdit(i){curEdit=i;var c=TEAM[i];
+  document.getElementById('cfTabs').innerHTML=TEAM.map(function(t,k){return '<button class="'+(k===i?'on':'')+'" onclick="openEdit('+k+')">'+esc(t.nome.split(' ')[0])+'</button>';}).join('');
+  CF.reset(c.img,c.pad.img?'<img src="'+c.pad.img+'" alt="">':esc(c.ini),!!c.foto);
+  document.getElementById('eName').value=c.nome;document.getElementById('eRole').value=c.func;openModal('editModal');}
+document.getElementById('eSave').onclick=function(){var c=TEAM[curEdit],b=this;
+  var nome=document.getElementById('eName').value.trim(),func=document.getElementById('eRole').value.trim();
+  if(!nome){toast('Informe o nome');return;}
+  var body={nome:nome===c.pad.nome?'':nome,funcao:func===c.pad.func?'':func};
+  if(CF.mudou)body.foto=CF.remover?'':CF.exporta();
+  b.disabled=true;b.textContent='Salvando…';
+  fetch('/api/config/colaboradores/'+c.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+   .then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});})
+   .then(function(x){b.disabled=false;b.textContent='Salvar alterações';
+     if(!x.ok){toast((x.d&&x.d.error)||'Não foi possível salvar');return;}
+     colabAplica(x.d.colaborador);colabPinta();toast('Colaborador atualizado');closeModal();})
+   .catch(function(e){b.disabled=false;b.textContent='Salvar alterações';toast('Falha: '+e.message);});};
 
 // modais
 function openModal(id){document.querySelectorAll('.modal.open').forEach(function(m){m.classList.remove('open')});document.getElementById(id).classList.add('open');}
