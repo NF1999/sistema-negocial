@@ -1979,6 +1979,23 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .mlcompose textarea{min-height:220px;resize:vertical}
 </style>
 <!-- MODAL: E-mail (cliente embutido IMAP/SMTP) -->
+<div class="modal" id="tbAvisoModal"><div class="sheet" style="max-width:520px">
+  <div class="mh"><span class="face" style="background:#2a2a33"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
+    <div><div class="nm2">O Thunderbird não abriu</div><div class="rl">neste computador</div></div>
+    <button class="x" data-close style="margin-left:auto">×</button></div>
+  <div style="padding:16px 20px;font-size:13px;line-height:1.6">
+    <p style="margin:0 0 10px">O ícone de e-mail abre o Thunderbird, mas este computador ainda não está preparado. Para deixar pronto (uma vez só por computador):</p>
+    <ol style="margin:0 0 14px;padding-left:20px">
+      <li>Se o Thunderbird não estiver instalado, <a href="https://www.thunderbird.net/pt-BR/" target="_blank" rel="noopener" style="color:var(--accent)">baixe e instale aqui</a> e configure as contas de e-mail nele.</li>
+      <li><a href="/setup/registrar_thunderbird.bat" download style="color:var(--accent)">Baixe o atalho do Thunderbird</a> e dê dois cliques no arquivo baixado (se o Windows avisar, clique em <b>Mais informações › Executar assim mesmo</b>).</li>
+      <li>Feche e reabra o navegador, entre no sistema e clique de novo no ícone de e-mail. Na 1ª vez, marque <b>Sempre permitir</b>.</li>
+    </ol>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button class="mini" onclick="closeModal();mlOpen()">Abrir o e-mail do sistema</button>
+      <button class="mini" data-close>Fechar</button>
+    </div>
+  </div>
+</div></div>
 <div class="modal" id="mailModal"><div class="sheet">
   <div class="mh"><span class="face" style="background:#2a2a33"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#5aa0e6" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
     <div><div class="nm2">E-mail — Negocial</div><div class="rl">suas caixas, dentro do sistema</div></div>
@@ -7415,7 +7432,8 @@ function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje
   return hoje?d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
 // Ícone de e-mail: abre SOMENTE o Thunderbird (pedido do Leo, 03/12). Tenta o
 // atalho negocial-thunderbird: (registrado no PC pelo .bat) e, se não responder,
-// o mailto: (Thunderbird como programa de e-mail padrão). Se nada abrir, só avisa:
+// o mailto: (Thunderbird como programa de e-mail padrão). Se nada abrir, mostra o aviso
+// tbAvisoModal com o passo a passo (instalar + baixar o .bat) — 11/12, laptop do Ricardo:
 // nunca abre o e-mail embutido do sistema.
 function tbMail(ev){
   var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
@@ -7425,7 +7443,7 @@ function tbMail(ev){
     if(ok()){window.removeEventListener('blur',marcou);return;}
     try{window.location.href='mailto:';}catch(e){}
     setTimeout(function(){window.removeEventListener('blur',marcou);
-      if(!ok())toast('O Thunderbird não abriu neste computador.');
+      if(!ok())openModal('tbAvisoModal');
     },1500);
   },1500);
 }
