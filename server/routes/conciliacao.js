@@ -79,12 +79,13 @@ async function regras() {
 async function cedentes() {
   return (await query(`select distinct nome from pessoa where eh_cedente and nome is not null`)).rows.map(r => r.nome);
 }
-// borderôs da Negocial no período (a conta Bradesco é da Negocial; NF fica fora)
+// borderôs da Negocial no período (a conta Bradesco é da Negocial; NF fica fora).
+// Recompra NÃO entra no saldo (pedido do Leo, 11/12): DED = só pendências descontadas.
 async function borderosPeriodo(de, ate) {
   const rows = (await query(
     `select b.numero, b.dt_movimentacao::text as data, p.nome as cliente,
             coalesce(b.valor_liquido,0) - coalesce(b.valor_recompra,0) - coalesce(b.valor_pendencias,0) as liquido,
-            coalesce(b.valor_recompra,0) + coalesce(b.valor_pendencias,0) as ded
+            coalesce(b.valor_pendencias,0) as ded
        from bordero b left join pessoa p on p.id = b.cedente_id
       where b.empresa_id = 1 and not coalesce(b.simulacao,false) and coalesce(b.situacao,'') <> 'C'
         and b.dt_movimentacao between $1::date and $2::date
