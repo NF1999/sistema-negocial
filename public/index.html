@@ -3485,7 +3485,7 @@ function relPdfMenu(btn,fn){
     b.onmouseenter=function(){b.style.background='rgba(245,197,24,.15)';};b.onmouseleave=function(){b.style.background='transparent';};
     b.innerHTML='<span style="font-size:20px;color:var(--accent)">'+ic+'</span><span><b>'+t+'</b><br><span style="font-size:11px;opacity:.7">'+sub+'</span></span>';
     b.onclick=function(ev){ev.stopPropagation();m.remove();REL_ORI=ori;try{fn();}finally{REL_ORI='h';}};return b;}
-  var h=op('h','▭','Horizontal','paisagem · para o computador'),v=op('v','▯','Vertical','retrato · para ler no celular');
+  var h=op('h','▭','Horizontal','paisagem · para o computador'),v=op('v','▯','Vertical','retrato · listagem, 2 linhas por registro');
   if(cel){m.appendChild(v);m.appendChild(h);}else{m.appendChild(h);m.appendChild(v);}
   document.body.appendChild(m);
   var r=btn.getBoundingClientRect();var left=r.left+window.scrollX;if(left+240>window.innerWidth+window.scrollX)left=Math.max(8,window.innerWidth+window.scrollX-248);
@@ -3533,11 +3533,56 @@ function relCardsHtml(o){
   });
   return out+(tot?'<div class="vtot">'+tot+'</div>':'');
 }
+// versão listagem (retrato): cada registro em 2 linhas — 1ª com data/empresa/nº e o nome em destaque,
+// 2ª com os valores em colunas; zebra por registro, zero vira "–", totais em faixa amarela
+function relListaHtml(o){
+  var t=document.createElement('table');t.innerHTML='<thead>'+o.headHtml+'</thead><tbody>'+o.rowsHtml+'</tbody>'+(o.footHtml||'');
+  var heads=Array.prototype.map.call(t.tHead.rows[0].cells,function(c){return c.textContent.trim();});
+  var n=heads.length,v=o.vert||{titulo:0,sub:[]},r1=o.lista&&o.lista.l1r!=null?o.lista.l1r:null;
+  function tx(c){return c.textContent.replace(/\s+/g,' ').trim();}
+  function zero(x){return /^(R\$\s*)?0,00%?$/.test(x);}
+  function sr(x){return x.replace(/R\$\s*/g,'');}
+  function num(x){return /^[−\-+]?\s*(R\$\s*)?[\d.]+(,\d+)?%?\s*\*?$/.test(x);}
+  var l1=(v.sub||[]).concat([v.titulo]);if(r1!=null)l1.push(r1);
+  var l2=[];for(var k=0;k<n;k++)if(l1.indexOf(k)<0)l2.push(k);
+  var m=l2.length;if(m<2)return null;
+  var rows=Array.prototype.slice.call(t.tBodies[0].rows);
+  var dir={};l2.forEach(function(k){var a=rows.map(function(tr){return tr.cells.length===n&&tr.cells[k]?tx(tr.cells[k]):'';}).filter(function(x){return x&&x!=='—';});dir[k]=a.length?a.every(num):true;});
+  var a=Math.min(m-1,Math.max(2,Math.ceil(m*0.3))),b=m-a-(r1!=null?1:0);if(b<1){b=m-a;r1=null;}
+  var hd='<tr><th class="l" colspan="'+a+'">'+esc((v.sub||[]).map(function(k){return heads[k];}).join(' · '))+'</th><th class="l" colspan="'+b+'">'+esc(heads[v.titulo])+'</th>'+(r1!=null?'<th>'+esc(heads[r1])+'</th>':'')+'</tr>'+
+    '<tr>'+l2.map(function(k){return '<th class="'+(dir[k]?'':'l')+'">'+esc(heads[k])+'</th>';}).join('')+'</tr>';
+  var out='',z=0;
+  rows.forEach(function(tr){
+    var cs=Array.prototype.slice.call(tr.cells);
+    var simples=cs.length===n&&cs.every(function(c){return c.colSpan===1;});
+    var zc=(z%2?' z':'');
+    if(simples){z++;zc=(z%2?'':' z');var vals=cs.map(tx);
+      var sub=(v.sub||[]).map(function(k){var x=vals[k];return x&&x!=='—'?esc(x):'';}).filter(Boolean).join(' · ');
+      out+='<tr class="l1'+zc+'"><td colspan="'+a+'" class="ls">'+sub+'</td><td colspan="'+b+'" class="lc">'+esc(vals[v.titulo]||'—')+'</td>'+(r1!=null?'<td class="lr">'+esc(vals[r1])+'</td>':'')+'</tr>'+
+        '<tr class="l2'+zc+'">'+l2.map(function(k,i){var x=vals[k];var y=(!x||x==='—')?(dir[k]?'–':'—'):(zero(x)?'–':sr(x));return '<td class="'+(dir[k]?'':'l')+(i===m-1?' ld':'')+'">'+esc(y)+'</td>';}).join('')+'</tr>';
+      return;}
+    var nao=cs.filter(function(c){return tx(c);});if(!nao.length)return;
+    if(cs.indexOf(nao[0])===0&&nao[0].colSpan>=n/2){
+      out+='<tr class="lsec"><td colspan="'+m+'">'+esc(tx(nao[0]))+(nao.length>1?'<b>'+esc(nao.slice(1).map(tx).join(' · '))+'</b>':'')+'</td></tr>';return;}
+    out+='<tr class="lsub'+(z%2?'':' z')+'"><td colspan="'+m+'">↳ '+esc(nao.map(function(c){return tx(c).replace(/^↳\s*/,'');}).join(' · '))+'</td></tr>';
+  });
+  var ft='';
+  if(t.tFoot)Array.prototype.forEach.call(t.tFoot.rows,function(tr){var pos=0,lab=[],vals={},tem=false;
+    var nao=Array.prototype.filter.call(tr.cells,function(c){return tx(c);});
+    Array.prototype.forEach.call(tr.cells,function(c){var x=tx(c),p=pos;pos+=c.colSpan;if(!x)return;
+      var i=l2.indexOf(p);if(c.colSpan===1&&i>=0){vals[i]=x;tem=true;}else if(c.colSpan===1&&p===r1){lab.push(x+' '+heads[r1].toLowerCase());}else lab.push(x);});
+    if(!tem&&nao.length===2){ft+='<tr class="lrec"><td colspan="'+m+'">'+esc(tx(nao[0]))+'<b>'+esc(tx(nao[1]))+'</b></td></tr>';return;}
+    if(lab.length)ft+='<tr class="lt lt1"><td colspan="'+m+'">'+esc(lab.join(' · '))+'</td></tr>';
+    if(tem)ft+='<tr class="lt">'+l2.map(function(k,i){return '<td class="'+(dir[k]?'':'l')+'">'+esc(vals[i]!=null?sr(vals[i]):'')+'</td>';}).join('')+'</tr>';
+  });
+  return '<table class="lista"><thead>'+hd+'</thead><tbody>'+out+ft+'</tbody></table>';
+}
 function relPDF(o){ // {titulo, metaHtml, headHtml, rowsHtml, footHtml, landscape, vert:{titulo,sub,dest}}
-  var vertical=REL_ORI==='v';
+  var lista=REL_ORI==='v'?relListaHtml(o):null; // vertical = listagem (cai nos blocos só se não houver colunas suficientes)
+  var vertical=REL_ORI==='v'||!!lista;
   var w=window.open('','_blank');if(!w){toast('Libere pop-ups para ver o PDF');return;}
   var size=vertical?'A4':(o.landscape?'A4 landscape':'A4');
-  var corpo=vertical?'<div class="vbody">'+relCardsHtml(o)+'</div>':'<table><thead>'+o.headHtml+'</thead><tbody>'+o.rowsHtml+'</tbody>'+(o.footHtml||'')+'</table>';
+  var corpo=lista?'<div class="lbody">'+lista+'</div>':vertical?'<div class="vbody">'+relCardsHtml(o)+'</div>':'<table><thead>'+o.headHtml+'</thead><tbody>'+o.rowsHtml+'</tbody>'+(o.footHtml||'')+'</table>';
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(o.titulo)+'</title>'+
     '<style>@page{size:'+size+';margin:'+(vertical?'8mm 0':'0')+'}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:'+(vertical?'4mm 8mm':'12mm')+'}'+
     '.doc{border:3px solid #111;border-radius:10px;overflow:hidden}'+
@@ -3555,10 +3600,18 @@ function relPDF(o){ // {titulo, metaHtml, headHtml, rowsHtml, footHtml, landscap
     '.vsec{display:flex;justify-content:space-between;background:#111;color:#F5C518;border-radius:8px;padding:8px 12px;margin:14px 0 6px;font-weight:800;font-size:13px;break-after:avoid}.vsec b{color:#fff}'+
     '.vtot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;background:#faf3d0;border:2px solid #F5C518;border-radius:10px;padding:12px 14px;margin-top:14px;break-inside:avoid}'+
     '.vtf b{font-size:14px}.vtw{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:10px}.vtw span{font-size:12px;text-transform:none;letter-spacing:0;color:#333;font-weight:700}.vtw b{font-size:15px}'+
+    '.lbody{padding:8px 10px 10px}table.lista{font-size:8.6px}table.lista th{background:#111;color:#F5C518;text-align:right;padding:5px 4px;font-size:8px;text-transform:uppercase;border:0}table.lista th.l{text-align:left}'+
+    'table.lista td{padding:2px 4px;text-align:right;white-space:nowrap;border:0}table.lista td.l{text-align:left;white-space:normal}table.lista tr{break-inside:avoid;page-break-inside:avoid}'+
+    'table.lista tr.l1 td{padding-top:5px;border-top:1px solid #ddd;text-align:left;white-space:normal}table.lista tr.l1 td.ls{color:#555}table.lista tr.l1 td.lc{font-weight:800;font-size:9.4px}table.lista tr.l1 td.lr{text-align:right;color:#555}'+
+    'table.lista tr.l2 td{padding-bottom:5px;break-before:avoid;page-break-before:avoid}table.lista td.ld{font-weight:800}table.lista tr.z td{background:#faf6e6}'+
+    'table.lista tr.lsub td{text-align:left;color:#444;font-size:8px;padding:1px 4px 3px 16px;white-space:normal}'+
+    'table.lista tr.lsec td{background:#111;color:#F5C518;font-weight:800;text-align:left;padding:6px 8px;font-size:9.5px}table.lista tr.lsec b{float:right;color:#fff}'+
+    'table.lista tr.lt td{background:#F5C518;font-weight:800;padding:6px 4px}table.lista tr.lt1 td{text-align:left;border-top:2px solid #111}'+
+    'table.lista tr.lrec td{background:#111;color:#F5C518;font-weight:800;text-align:left;padding:7px 10px;font-size:11px}table.lista tr.lrec b{float:right}'+
     '.btn{display:block;width:260px;margin:16px auto;padding:12px;background:#111;color:#F5C518;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}@media print{.btn{display:none}}</style></head><body>'+
     '<div class="doc"><div class="hd"><div class="nm">Negocial Factoring</div><div class="sub">'+esc(o.titulo)+'</div></div>'+
     '<div class="ttl">'+esc(o.titulo.toUpperCase())+'</div>'+
-    '<div class="meta">'+o.metaHtml+(vertical?'<br><span style="font-size:11px;color:#777">Versão vertical · campos com valor zero não aparecem.</span>':'')+'</div>'+
+    '<div class="meta">'+o.metaHtml+(lista?'':vertical?'<br><span style="font-size:11px;color:#777">Versão vertical · campos com valor zero não aparecem.</span>':'')+'</div>'+
     corpo+
     '</div><button class="btn" onclick="window.print()">Imprimir / Salvar PDF</button></body></html>';
   w.document.write(html);w.document.close();
@@ -3659,7 +3712,7 @@ function rfSacRows(b,pdf){if(!b.titulos||!b.titulos.length)return '';
 function rfPendRows(pdf){var a=RF.pend||[];if(!a.length)return '';
   var R=pdf?function(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}:function(v){return '<td class="num">'+fmtM(v)+'</td>';};
   var h='<tr'+(pdf?'':' class="rfbor"')+'><td colspan="15" style="font-weight:700'+(pdf?'':';color:#9a9aa5')+'">Pendências recebidas (fora de borderô)</td></tr>';
-  return h+a.map(function(p){return '<tr><td>'+fmtD(p.dt_pagamento)+'</td><td>'+(pdf?esc(p.empresa):'<span class="emp e'+p.empresa_id+'">'+esc(p.empresa)+'</span>')+'</td><td>'+(p.tipo==='A'?'Adiant.':'Dívida')+'</td><td title="'+esc(p.motivo||'')+'">'+esc(pdf&&REL_ORI==='v'?(p.cedente||'—'):relTrunc(p.cedente||'—',pdf?28:24))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>'+R(p.juros)+R(p.principal)+'<td></td></tr>';}).join('');}
+  return h+a.map(function(p){return '<tr><td>'+fmtD(p.dt_pagamento)+'</td><td>'+(pdf?esc(p.empresa):'<span class="emp e'+p.empresa_id+'">'+esc(p.empresa)+'</span>')+'</td><td>'+(p.tipo==='A'?'Adiant.':'Dívida')+'</td><td title="'+esc(p.motivo||'')+'">'+esc(pdf&&REL_ORI!=='h'?(p.cedente||'—'):relTrunc(p.cedente||'—',pdf?28:24))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>'+R(p.juros)+R(p.principal)+'<td></td></tr>';}).join('');}
 // deságios concedidos (recompra de título a vencer e baixa com deságio): diminuem a receita
 function rfDesagRows(pdf){var a=RF.desag||[];if(!a.length)return '';
   var tot=a.reduce(function(s,x){return s+(+x.valor||0);},0);
@@ -3671,10 +3724,10 @@ function rfPDF(){if(!RF.rows.length&&!(RF.pend||[]).length&&!(RF.desag||[]).leng
   var de=document.getElementById('rfDe').value,ate=document.getElementById('rfAte').value;
   var baseTxt=document.getElementById('rfPor').value==='emissao'?'emissão':'mov.';
   var periodo=(de||ate)?(baseTxt+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(REL_ORI==='v'?(b.cedente||'—'):relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('')+rfPendRows(true)+rfDesagRows(true);
+  var rows=RF.rows.map(function(b){return '<tr><td>'+fmtD(rfData(b))+'</td><td>'+esc(b.empresa)+'</td><td>'+esc(b.numero)+'</td><td>'+esc(REL_ORI!=='h'?(b.cedente||'—'):relTrunc(b.cedente||'—',28))+'</td><td style="text-align:right">'+esc(b.qtd_titulos)+'</td><td style="text-align:right">'+relMoedaP(b.bruto)+'</td><td style="text-align:right">'+relMoedaP(b.desagio)+'</td><td style="text-align:right">'+relMoedaP(b.advalorem)+'</td><td style="text-align:right">'+relMoedaP(b.iof_base)+'</td><td style="text-align:right">'+relMoedaP(b.iof_adic)+'</td><td style="text-align:right">'+relMoedaP(b.despesa)+'</td><td style="text-align:right">'+relMoedaP(b.recompra)+'</td><td style="text-align:right">'+relMoedaP(b.recompra_juros)+'</td><td style="text-align:right">'+relMoedaP(b.pendencias)+'</td><td style="text-align:right">'+relMoedaP(b.liquido)+'</td></tr>'+rfSacRows(b,true);}).join('')+rfPendRows(true)+rfDesagRows(true);
   var r=RF.resumo;
   function R(v){return '<td style="text-align:right">'+relMoedaP(v)+'</td>';}
-  relPDF({titulo:'Financeiro / Cedente',landscape:true,vert:{titulo:3,sub:[0,1,2],dest:14},
+  relPDF({titulo:'Financeiro / Cedente',landscape:true,vert:{titulo:3,sub:[0,1,2],dest:14},lista:{l1r:4},
     metaHtml:'<b>Empresa:</b> '+esc(relEmpTxt('rfEmp'))+' · <b>Período:</b> '+esc(periodo)+' · <b>Títulos:</b> '+esc(rfSitTxt())+' ('+(r.qtd_filtro||0)+' · '+relMoedaP(r.valor_filtro)+') · <b>'+RF.rows.length+'</b> borderô(s) · '+((+r.desagios||0)>0?'<b>Receita bruta:</b> '+relMoedaP(r.receita_bruta)+' − <b>deságios concedidos:</b> '+relMoedaP(r.desagios)+' = ':'')+'<b>Receita:</b> '+relMoedaP(r.receita)+' · emitido em '+new Date().toLocaleString('pt-BR'),
     headHtml:'<tr><th>Data</th><th>Emp.</th><th>Nº</th><th>Cedente</th><th style="text-align:right">Tít.</th><th style="text-align:right">Bruto</th><th style="text-align:right">Deságio</th><th style="text-align:right">Ad val.</th><th style="text-align:right">IOF</th><th style="text-align:right">IOF adic.</th><th style="text-align:right">Despesa</th><th style="text-align:right">Recompra</th><th style="text-align:right">Juros rec.</th><th style="text-align:right">Pendência</th><th style="text-align:right">Líquido</th></tr>',
     rowsHtml:rows,
@@ -3722,7 +3775,7 @@ function fsRecalc(){
 function fsPDF(){if(!FS.rows.length)return;var taxa=Number(document.getElementById('fsJuros').value)||0;
   var to=0,tj=0;
   var rows=FS.rows.map(function(t){var b=fsBase(t);var j=fsJurosAtual(t,taxa);var atual=b.base+j;to+=b.base;tj+=j;
-    return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(REL_ORI==='v'?(t.cedente||'—'):relTrunc(t.cedente||'—',26))+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+relMoedaP(b.base)+(b.parcial?' *':'')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td style="text-align:right">'+b.dias+'</td><td style="text-align:right">'+relMoedaP(j)+'</td><td style="text-align:right">'+relMoedaP(atual)+'</td><td>'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');
+    return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(REL_ORI!=='h'?(t.cedente||'—'):relTrunc(t.cedente||'—',26))+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+relMoedaP(b.base)+(b.parcial?' *':'')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td style="text-align:right">'+b.dias+'</td><td style="text-align:right">'+relMoedaP(j)+'</td><td style="text-align:right">'+relMoedaP(atual)+'</td><td>'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');
   relPDF({titulo:'Financeiro / Sacado',landscape:true,vert:{titulo:0,sub:[1,2],dest:8},
     metaHtml:'<b>Sacado:</b> '+esc(document.getElementById('fsQ').value.trim()||'todos')+' · <b>Cedente:</b> '+esc(document.getElementById('fsCed').value.trim()||'todos')+' · <b>Juros:</b> '+fmtM(taxa)+'% a.m. · <b>'+FS.rows.length+'</b> título(s) · emitido em '+new Date().toLocaleString('pt-BR')+(FS.rows.some(function(t){return !!t.parcial;})?' · <span style="font-size:10px">* saldo após baixa parcial (juros contados a partir da última baixa)</span>':''),
     headHtml:'<tr><th>Sacado</th><th>Cedente</th><th>Nº doc</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th style="text-align:right">Atraso</th><th style="text-align:right">Juros</th><th style="text-align:right">Atualizado</th><th>Cobrança</th></tr>',
