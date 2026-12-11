@@ -25,6 +25,7 @@ const app = express();
 app.use('/api/operacoes/borderos/:id/aviso-email', express.json({ limit: '15mb' }));
 app.use('/api/operacoes/borderos/:id/envio-cedente', express.json({ limit: '15mb' }));
 app.use('/api/auth/assinatura', express.json({ limit: '4mb' }));
+app.use('/api/auth/foto', express.json({ limit: '2mb' }));
 app.use(express.json());
 // CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
 app.use('/api', docsNaResposta);
