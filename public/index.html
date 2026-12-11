@@ -1842,18 +1842,19 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div><label class="lb">Até</label><input type="date" id="cbAte"></div>
         </div>
         <div style="margin-bottom:12px">
-          <label class="lb">Extrato do Bradesco (PDF)</label>
-          <input type="file" id="cbPdf" accept="application/pdf" style="font-size:12.5px" onchange="cbArquivo()">
-          <div class="drop" id="cbPdfMsg" style="margin-top:8px">Selecione o PDF do extrato do período.</div>
+          <label class="lb">Extratos do período (PDF) · Bradesco e Itaú</label>
+          <input type="file" id="cbPdf" accept="application/pdf" multiple style="font-size:12.5px" onchange="cbArquivo()">
+          <div class="drop" id="cbPdfMsg" style="margin-top:8px">Selecione os dois PDFs (Bradesco e Itaú) de uma vez.</div>
         </div>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
           <button class="big" id="cbBtn" onclick="cbGerar()">Conciliar</button>
           <span class="muted" id="cbStatus" style="font-size:12.5px"></span>
         </div>
         <ul style="margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.6">
-          <li>O Ubaldo cruza o extrato com os borderôs da Negocial e o Banco de Saldo.</li>
+          <li>O Ubaldo junta os dois extratos dia a dia (Bradesco do dia, depois Itaú do dia) e cruza com os borderôs da Negocial e o Banco de Saldo.</li>
+          <li>Pode conciliar por partes no mês (ex.: 01 a 10, depois 11 em diante): a numeração das fichas continua de onde parou.</li>
           <li>O que ele não souber classificar vira <b>dúvida</b>: você responde aqui (ou imprime o PDF de dúvidas).</li>
-          <li>Sem dúvidas em aberto, você fecha a conciliação e ele gera os 3 arquivos na pasta <b>Conciliação bancária</b> do Drive.</li>
+          <li>Sem dúvidas em aberto, você fecha e ele salva os 3 arquivos e os extratos usados numa pasta do período dentro de <b>Conciliação bancária</b> no Drive.</li>
         </ul>
       </div>
       <div class="ccard" id="cbRes" style="display:none"></div>
@@ -8047,18 +8048,18 @@ function ctExportar(){var de=document.getElementById('ctDe').value,ate=document.
     st.textContent='Planilha baixada.';b.disabled=false;
   }).catch(function(e){st.textContent='Falha: '+e.message;b.disabled=false;});}
 // ===== Conciliação bancária (Ubaldo) — gera 3 arquivos p/ Drive, sem mensagem =====
-var CB_PDF=null,CB={id:null,res:null,cedentes:[]};
+var CB_PDF=[],CB={id:null,res:null,cedentes:[]};
 function cbA(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function cbBR(iso){return iso?iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4):'';}
 function cbB64(file){return new Promise(function(ok,ko){var fr=new FileReader();fr.onload=function(){ok(String(fr.result).split(',')[1]||'');};fr.onerror=ko;fr.readAsDataURL(file);});}
 function cbApi(url,body,method){return fetch(url,{method:method||'POST',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().then(function(j){j._st=r.status;return j;});});}
 function openConcilia(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('concilia').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   var h=new Date(),p=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
-  // padrão: mês anterior (o extrato do mês fechado)
-  document.getElementById('cbDe').value=p(new Date(h.getFullYear(),h.getMonth()-1,1));
-  document.getElementById('cbAte').value=p(new Date(h.getFullYear(),h.getMonth(),0));
-  CB_PDF=null;var fi=document.getElementById('cbPdf');if(fi)fi.value='';
-  document.getElementById('cbPdfMsg').textContent='Selecione o PDF do extrato do período.';
+  // padrão provisório: ontem (o estado troca pelo dia seguinte à última conciliação)
+  var ont=new Date(h.getFullYear(),h.getMonth(),h.getDate()-1);
+  document.getElementById('cbDe').value=p(ont);document.getElementById('cbAte').value=p(ont);
+  CB_PDF=[];var fi=document.getElementById('cbPdf');if(fi)fi.value='';
+  document.getElementById('cbPdfMsg').textContent='Selecione os dois PDFs (Bradesco e Itaú) de uma vez.';
   document.getElementById('cbStatus').textContent='';
   document.getElementById('cbRes').style.display='none';
   cbEstado(true);}
@@ -8074,16 +8075,20 @@ function cbEstado(abreAberta){
       document.getElementById('cbBtn').disabled=true;
     }else{
       var mes=d.banco.mes_ref.split('-');
+      if(abreAberta&&d.banco.proxDe){var pd=d.banco.proxDe,hj=new Date(),ont=new Date(hj.getFullYear(),hj.getMonth(),hj.getDate()-1);
+        var ontS=ont.getFullYear()+'-'+String(ont.getMonth()+1).padStart(2,'0')+'-'+String(ont.getDate()).padStart(2,'0');
+        var fimMes=new Date(+pd.slice(0,4),+pd.slice(5,7),0),fimS=fimMes.getFullYear()+'-'+String(fimMes.getMonth()+1).padStart(2,'0')+'-'+String(fimMes.getDate()).padStart(2,'0');
+        document.getElementById('cbDe').value=pd;document.getElementById('cbAte').value=(ontS<pd?pd:(ontS>fimS?fimS:ontS));}
       bc.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">'+
-        '<div><div class="muted" style="font-size:11px;text-transform:uppercase">Banco de Saldo · até '+mes[1]+'/'+mes[0]+(d.banco.status==='importada'?' (planilha)':'')+'</div>'+
+        '<div><div class="muted" style="font-size:11px;text-transform:uppercase">Banco de Saldo · conciliado até '+cbBR(d.banco.ate)+(d.banco.status==='importada'?' (planilha)':'')+'</div>'+
         '<div style="font-size:20px;font-weight:700">R$ '+fmtM(d.banco.disponivel)+' <span class="muted" style="font-size:12.5px;font-weight:400">disponível</span></div></div>'+
-        (d.banco.arquivos&&d.banco.arquivos.links&&d.banco.arquivos.links.banco?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(d.banco.arquivos.links.banco)+'">Abrir Banco de Saldo no Drive</a>':'')+'</div>';
+        (d.banco.arquivos&&d.banco.arquivos.pasta?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(d.banco.arquivos.pasta)+'">Pasta da última conciliação no Drive</a>':'')+'</div>';
       document.getElementById('cbBtn').disabled=false;
     }
     cbRegras(d.regras||[]);
     if(abreAberta&&d.aberta){
       document.getElementById('cbDe').value=d.aberta.de;document.getElementById('cbAte').value=d.aberta.ate;
-      document.getElementById('cbStatus').textContent='Conciliação de '+d.aberta.mes_ref.slice(5)+'/'+d.aberta.mes_ref.slice(0,4)+' em andamento (extrato '+d.aberta.extrato_nome+').';
+      document.getElementById('cbStatus').textContent='Conciliação de '+cbBR(d.aberta.de)+' a '+cbBR(d.aberta.ate)+' em andamento ('+d.aberta.extrato_nome+'). Para continuar, responda as dúvidas abaixo.';
       cbApi('/api/conciliacao/'+d.aberta.id,null,'GET').then(function(r){if(!r.error)cbMostra(r);});
     }
   }).catch(function(e){document.getElementById('cbBancoCard').innerHTML='<span class="muted">Falha: '+esc(e.message)+'</span>';});}
@@ -8094,16 +8099,17 @@ function cbImportar(){var fi=document.getElementById('cbXlsx'),f=fi&&fi.files&&f
     if(r.error){m.textContent=r.error;return;}
     toast('Banco de Saldo carregado: R$ '+fmtM(r.disponivel));cbEstado(false);
   }).catch(function(e){m.textContent='Falha: '+e.message;});}
-function cbArquivo(){var fi=document.getElementById('cbPdf');CB_PDF=fi&&fi.files&&fi.files[0]?fi.files[0]:null;
-  document.getElementById('cbPdfMsg').textContent=CB_PDF?('Extrato selecionado: '+CB_PDF.name):'Selecione o PDF do extrato do período.';}
+function cbArquivo(){var fi=document.getElementById('cbPdf');CB_PDF=fi&&fi.files?Array.prototype.slice.call(fi.files):[];
+  document.getElementById('cbPdfMsg').textContent=CB_PDF.length?(CB_PDF.length+' extrato(s): '+CB_PDF.map(function(f){return f.name;}).join(' · ')+(CB_PDF.length<2?' (falta o outro banco?)':'')):'Selecione os dois PDFs (Bradesco e Itaú) de uma vez.';}
 function cbGerar(refazer){var de=document.getElementById('cbDe').value,ate=document.getElementById('cbAte').value,st=document.getElementById('cbStatus'),b=document.getElementById('cbBtn');
   if(!de||!ate){toast('Informe o período');return;}
-  if(!CB_PDF){toast('Anexe o extrato do Bradesco (PDF)');return;}
-  b.disabled=true;st.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Lendo o extrato e cruzando com os borderôs…</span>';
-  cbB64(CB_PDF).then(function(b64){return cbApi('/api/conciliacao/analisar',{de:de,ate:ate,nome:CB_PDF.name,pdf:b64,refazer:!!refazer});}).then(function(r){
+  if(!CB_PDF.length){toast('Anexe os extratos do Bradesco e do Itaú (PDF)');return;}
+  if(CB_PDF.length<2&&!confirm('Só um extrato anexado. Continuar sem o do outro banco?'))return;
+  b.disabled=true;st.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Lendo os extratos e cruzando com os borderôs…</span>';
+  Promise.all(CB_PDF.map(function(f){return cbB64(f).then(function(b64){return {nome:f.name,pdf:b64};});})).then(function(ex){return cbApi('/api/conciliacao/analisar',{de:de,ate:ate,extratos:ex,refazer:!!refazer});}).then(function(r){
     b.disabled=false;
     if(r.error){
-      if(r.podeRefazer&&confirm(r.error+'\n\nRefazer a conciliação deste mês? O fechamento anterior será substituído quando você fechar de novo.')){cbGerar(true);return;}
+      if(r.podeRefazer&&confirm(r.error+'\n\nRefazer a conciliação deste período? O fechamento anterior será substituído quando você fechar de novo.')){cbGerar(true);return;}
       st.textContent=r.error;return;}
     st.textContent='';cbMostra(r);
   }).catch(function(e){b.disabled=false;st.textContent='Falha: '+e.message;});}
@@ -8114,8 +8120,8 @@ function cbOpcaoExtra(d,o,i){var nm='cbx_'+i;
   if(o.pedeDescricao)return '<input class="txt" data-campo="descricao" data-for="'+nm+'" placeholder="Descrição da ficha (ex.: TAXA DE CONDOMÍNIO)">';
   return '';}
 function cbMostra(r){CB.id=r.id;CB.res=r;var box=document.getElementById('cbRes');box.style.display='block';
-  var cat=r.categorias||{},mm=r.mes_ref.slice(5)+'/'+r.mes_ref.slice(0,4);
-  var h='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div style="font-size:16px;font-weight:700">Conciliação '+mm+' <span class="muted" style="font-size:12.5px;font-weight:400">('+cbBR(r.de)+' a '+cbBR(r.ate)+' · '+cbA(r.extrato_nome||'')+')</span></div>'+
+  var cat=r.categorias||{};
+  var h='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div style="font-size:16px;font-weight:700">Conciliação '+cbBR(r.de)+' a '+cbBR(r.ate)+' <span class="muted" style="font-size:12.5px;font-weight:400">('+cbA(r.extrato_nome||'')+')</span></div>'+
     '<span class="chip">'+(r.status==='fechada'?'<b>Fechada</b>':r.duvidas.length?'<b>'+r.duvidas.length+'</b> dúvida(s) para responder':'<b>Pronta para fechar</b>')+'</span></div>'+
     '<div class="chips"><span class="chip"><b>'+r.fichas+'</b> fichas</span><span class="chip">Borderô <b>'+(cat['Borderô']||0)+'</b></span><span class="chip">Saldo <b>'+(cat.Saldo||0)+'</b></span><span class="chip">Despesa <b>'+(cat.Despesa||0)+'</b></span>'+
     '<span class="chip">Saldo início <b>R$ '+fmtM(r.saldoInicial)+'</b></span><span class="chip">Saldo fim <b>R$ '+fmtM(r.saldoFinal)+'</b></span>'+(r.socios?'<span class="chip">Retirada de sócios <b>R$ '+fmtM(r.socios)+'</b></span>':'')+'</div>';
@@ -8138,9 +8144,9 @@ function cbDuvidaHtml(d,i){var nm='cbx_'+i,h='<div class="dq" data-id="'+cbA(d.i
         '<td><input type="radio" name="x_'+cbA(b.num)+'" value="saldo" checked></td><td><input type="radio" name="x_'+cbA(b.num)+'" value="outra"> <input class="txt" style="min-width:110px;width:110px" data-x="'+cbA(b.num)+'" placeholder="0,00" onfocus="this.previousElementSibling.checked=true"></td></tr>';}).join('')+'</table>';
     return h+'</div>';}
   if(d.tipo==='F'){
-    h+='<div class="det">Pagamentos: '+d.lancamentos.map(function(l){return cbBR(l.data)+' · R$ '+fmtM(l.valor);}).join(' | ')+'</div>';
+    h+='<div class="det">Pagamentos: '+d.lancamentos.map(function(l){return cbBR(l.data)+' · R$ '+fmtM(l.valor)+(l.banco?' · '+l.banco:'');}).join(' | ')+'</div>';
     if(d.sugestoes&&d.sugestoes.length)h+='<div class="det">Borderôs do mesmo dia que podem ser deste pagamento: '+d.sugestoes.map(function(b){return cbA(b.num)+' ('+esc(b.cliente)+')';}).join(', ')+'</div>';
-  }else h+='<div class="det">'+cbBR(d.data)+' · R$ '+fmtM(d.valor)+' · '+esc(d.favorecido||'')+'</div>';
+  }else h+='<div class="det">'+cbBR(d.data)+' · R$ '+fmtM(d.valor)+' · '+esc(d.favorecido||'')+(d.banco?' · '+d.banco:'')+'</div>';
   h+=d.opcoes.map(function(o,k){var v=o.acao+(o.bordero?':'+o.bordero:'');
     return '<label class="op" data-v="'+cbA(v)+'"><input type="radio" name="'+nm+'" value="'+cbA(v)+'" data-k="'+k+'"> '+esc(o.rotulo)+' '+cbOpcaoExtra(d,o,i)+'</label>';}).join('');
   if(d.tipo==='F')h+='<label class="lem"><input type="checkbox" data-lembrar checked> Lembrar esta resposta nos próximos meses</label>';
@@ -8176,11 +8182,11 @@ function cbFechar(){var m=document.getElementById('cbResMsg');
   m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Gerando os 3 arquivos…</span>';
   cbApi('/api/conciliacao/'+CB.id+'/fechar',{}).then(function(r){
     if(r.error){m.textContent=r.error;return;}
-    r.arquivos={links:r.links,driveErro:r.driveErro};
+    r.arquivos={links:r.links,pasta:r.pasta,driveErro:r.driveErro};
     toast('Conciliação fechada. Saldo disponível R$ '+fmtM(r.disponivel));cbMostra(r);cbEstado(false);
   }).catch(function(e){m.textContent='Falha: '+e.message;});}
 function cbArquivosHtml(r){var a=r.arquivos||{},l=a.links||{},n={fichas:'Fichas de Lançamento (.docx)',banco:'Banco de Saldo (.xlsx)',conferencia:'Conferência (.xlsx)'};
-  var h='<div style="font-size:13.5px;margin:4px 0 8px"><b>Conciliação fechada.</b> '+(a.driveErro?'<span class="muted">Não salvou no Drive ('+esc(a.driveErro)+'). Baixe abaixo.</span>':'Os 3 arquivos estão na pasta Conciliação bancária do Drive.')+'</div><div class="acoes">';
+  var h='<div style="font-size:13.5px;margin:4px 0 8px"><b>Conciliação fechada.</b> '+(a.driveErro?'<span class="muted">Não salvou no Drive ('+esc(a.driveErro)+'). Baixe abaixo.</span>':'Os 3 arquivos e os extratos usados estão na pasta do período, dentro de Conciliação bancária no Drive.')+'</div><div class="acoes">'+(a.pasta?'<a class="big" style="text-decoration:none" target="_blank" href="'+cbA(a.pasta)+'">Abrir pasta no Drive</a>':'');
   ['fichas','banco','conferencia'].forEach(function(k){
     h+=(l[k]?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(l[k])+'">'+n[k]+' no Drive</a>':'')+
       '<a class="sec" style="text-decoration:none" href="/api/conciliacao/'+r.id+'/arquivo/'+k+'">Baixar '+n[k]+'</a>';});
@@ -8316,7 +8322,7 @@ var COLAB_ACOES={
  ],
  ubaldo:[
    {t:'Exportar integração contábil',diz:'Abri a Integração contábil (Excel) para você gerar a planilha do período.',run:function(){closeModal();openContabil();}},
-   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período e anexe o extrato do Bradesco. O que eu não souber classificar vira dúvida para você responder (na tela ou em PDF); depois eu fecho e salvo os 3 arquivos na pasta Conciliação bancária do Drive.',run:function(){closeModal();openConcilia();}}
+   {t:'Conciliação Bancária',diz:'Abri a Conciliação bancária. Escolha o período e anexe os extratos do Bradesco e do Itaú. O que eu não souber classificar vira dúvida para você responder (na tela ou em PDF); depois eu fecho e salvo os 3 arquivos e os extratos numa pasta do período no Drive.',run:function(){closeModal();openConcilia();}}
  ]
 };
 function renderColabActions(id){var box=document.getElementById('chatActions');box.innerHTML='';

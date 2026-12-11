@@ -17,7 +17,7 @@ const IGNORAR_TIPO = [
   /^TARIFA\b/i, /^TAR\b/i, /^CESTA\b/i, /\bTAR\.?\b/i,
   /ENCARGO/i, /\bJUROS\b/i, /\bMULTA\b/i, /\bIOF\b/i,
   /RENTAB/i, /APLIC/i, /RESGATE/i, /INVEST/i,
-  /DEVOL/i, /ESTORNO/i, /SALDO ANTERIOR/i, /SALDO INVEST/i,
+  /DEVOL/i, /ESTORNO/i, /^DEV\s+CH/i, /^EST\s+DEP/i, /SALDO ANTERIOR/i, /SALDO INVEST/i,
 ];
 function geraFicha(l) {
   if (l.credito > 0 || !(l.debito > 0)) return false;           // só débitos
@@ -67,7 +67,7 @@ function classificaDespesa(favorecido) {
 function favLimpo(favorecido) {
   return (favorecido || '')
     .replace(/^DES:\s*/i, '')
-    .replace(/\s+\d{2}\/\d{2}(\/\d{2,4})?\s*$/, '')
+    .replace(/\s+\d{2}\/(\d{2}(\/\d{2,4})?)?\s*$/, '')
     .trim();
 }
 
