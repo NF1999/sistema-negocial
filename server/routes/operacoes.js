@@ -408,7 +408,8 @@ router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     const b = (await query(
-      `select b.id, p.nome as cedente, p.email as cedente_email, rf.email as rf_email
+      `select b.id, p.nome as cedente, p.email as cedente_email, rf.email as rf_email,
+              coalesce(nullif(p.celular,''), nullif(p.telefone,''), nullif(rf.celular,''), '') as celular
          from bordero b left join pessoa p on p.id=b.cedente_id
          left join pessoa rf on rf.id=p.resp_financeiro_id where b.id=$1`, [id])).rows[0];
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
@@ -420,7 +421,7 @@ router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
       `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados, ok, erro, aceitos, recusados
          from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 8`, [id])).rows;
     const temSig = !!(await mail.assinaturaDe(req.user));
-    res.json({ cedente: b.cedente || '', para: para.join(', '), envios, tem_assinatura: temSig,
+    res.json({ cedente: b.cedente || '', para: para.join(', '), celular: b.celular || '', envios, tem_assinatura: temSig,
       contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })) });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

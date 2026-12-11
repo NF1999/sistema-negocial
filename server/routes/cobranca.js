@@ -726,6 +726,20 @@ router.get('/envio-email/info', exigeLogin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
+// POST /pdf { arquivo, html } -> devolve o PDF (para baixar e arrastar para o WhatsApp,
+// que não aceita anexo por link). Usado na cobrança de vencidos e no aviso de cessão.
+router.post('/pdf', exigeLogin, async (req, res) => {
+  try {
+    if (!req.body.html) return res.status(400).json({ error: 'Faltou o conteúdo do PDF' });
+    const nome = String(req.body.arquivo || 'Documento').replace(/\.pdf$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';
+    const [pdf] = await htmlsParaPdf([{ nome, html: String(req.body.html) }]);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(nome) + '"; filename*=UTF-8\'\'' + encodeURIComponent(nome));
+    res.send(pdf.buffer);
+  } catch (e) { res.status(502).json({ error: 'Não consegui gerar o PDF: ' + String(e.message || e).split('\n')[0] }); }
+});
+
 // POST /envio-email { sacado_id|cedente_id, titulo_ids, acct, to, bcc, assunto, texto, arquivo, pdf_html, assinatura }
 // -> envia a relação de vencidos em PDF pelo SMTP da Negocial (cópia em Enviados) e registra no log de cobrança
 router.post('/envio-email', exigeLogin, async (req, res) => {
