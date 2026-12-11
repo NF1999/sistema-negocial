@@ -28,7 +28,9 @@ function P(runs, opts = {}) {
 }
 
 function fichaParas(f) {
-  const cab = 'NEGOCIAL FACTORING LTDA  ·  Bradesco (237)  ·  Ag. 3593  ·  C/C 40.711-9';
+  const cab = /ita/i.test(f.banco || '')
+    ? 'NEGOCIAL FACTORING LTDA  ·  Itaú (341)  ·  Ag. 4710  ·  C/C 97826-5'
+    : 'NEGOCIAL FACTORING LTDA  ·  Bradesco (237)  ·  Ag. 3593  ·  C/C 40.711-9';
   const ps = [];
   ps.push(P([{ t: 'FICHA DE LANÇAMENTO BANCÁRIO', bold: true, size: 22 }], { after: 20 }));
   ps.push(P([{ t: cab, size: 16, color: '555555' }], { after: 60 }));

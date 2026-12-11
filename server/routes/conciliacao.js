@@ -13,6 +13,8 @@ const express = require('express');
 const { query } = require('../db');
 const { exigeDiretoria } = require('../auth');
 const { parseExtrato } = require('../conciliacao/parser');
+const { parseItau } = require('../conciliacao/itau');
+const pdfParse = require('pdf-parse');
 const motor = require('../conciliacao/motor');
 const banco = require('../conciliacao/banco');
 const { gerarFichasDocx } = require('../conciliacao/fichas');
@@ -32,11 +34,44 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&
 function mesExtenso(m) { return MESES[+m.slice(5, 7) - 1] + '/' + m.slice(0, 4); }
 function addDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-// Banco de Saldo vigente ANTES do mês informado (último fechamento/importação anterior)
-async function bancoAntes(mesRef) {
-  return (await query(`select id, mes_ref, status, banco from conciliacao
-     where status in ('fechada','importada') and mes_ref < $1 order by mes_ref desc, id desc limit 1`, [mesRef])).rows[0] || null;
+const ORDEM_BANCO = { Bradesco: 0, 'Itaú': 1 };
+// Banco de Saldo vigente ANTES do período (último fechamento/importação que termina antes de `de`)
+async function bancoAntes(de) {
+  return (await query(`select id, mes_ref, de, ate, status, banco from conciliacao
+     where status in ('fechada','importada') and ate < $1::date order by ate desc, id desc limit 1`, [de])).rows[0] || null;
 }
+async function ultimaFechada() {
+  return (await query(`select id, mes_ref, de, ate, status, banco, arquivos from conciliacao
+     where status in ('fechada','importada') order by ate desc, id desc limit 1`)).rows[0] || null;
+}
+// fichas já numeradas no mesmo mês, em conciliações anteriores (a numeração continua)
+async function seqInicial(mesRef, de) {
+  const r = (await query(`select coalesce(sum(jsonb_array_length(resultado->'fichas')),0)::int as n from conciliacao
+     where status='fechada' and mes_ref=$1 and ate < $2::date`, [mesRef, de])).rows[0];
+  return r ? r.n : 0;
+}
+// lê um extrato (Bradesco ou Itaú, reconhecido pelo conteúdo) e marca o banco em cada lançamento
+async function leExtrato(nome, buf) {
+  let txt = '';
+  try { txt = (await pdfParse(buf)).text || ''; } catch (e) { /* segue pelo nome */ }
+  const itau = /ita[uú]\s*unibanco|itau\.com\.br|Lançamentos do período/i.test(txt) || (/ita[uú]/i.test(nome || '') && !/bradesco/i.test(txt));
+  if (itau) return { banco: 'Itaú', ...(await parseItau(buf)) };
+  const r = await parseExtrato(buf);
+  r.lancamentos.forEach(l => { l.banco = 'Bradesco'; });
+  return { banco: 'Bradesco', ...r };
+}
+const isoBR = (d) => { const p = (d || '').split('/'); return p[2] + '-' + p[1] + '-' + p[0]; };
+// junta os extratos na ordem do Leo: dia a dia, Bradesco do dia e depois Itaú do dia
+function juntaLancamentos(listas) {
+  const todos = [];
+  listas.forEach(L => L.forEach((l, i) => todos.push({ l, i })));
+  todos.sort((a, b) => { const da = isoBR(a.l.data), db = isoBR(b.l.data);
+    if (da !== db) return da < db ? -1 : 1;
+    const ba = ORDEM_BANCO[a.l.banco] || 0, bb = ORDEM_BANCO[b.l.banco] || 0;
+    return ba !== bb ? ba - bb : a.i - b.i; });
+  return todos.map(t => t.l);
+}
+function nomePeriodo(c) { const de = d10(c.de), ate = d10(c.ate); return de.slice(8, 10) + ' a ' + ate.slice(8, 10) + '-' + ate.slice(5, 7) + '-' + ate.slice(0, 4); }
 async function regras() {
   return (await query('select chave, favorecido, tipo, descricao, clientes from conc_regra order by favorecido')).rows;
 }
@@ -57,14 +92,14 @@ async function borderosPeriodo(de, ate) {
 }
 
 async function roda(c) {
-  const base = await bancoAntes(c.mes_ref);
-  if (!base) throw Object.assign(new Error('Importe antes o Banco de Saldo (planilha) do mês anterior.'), { status: 409 });
   const de = d10(c.de), ate = d10(c.ate);
+  const base = await bancoAntes(de);
+  if (!base) throw Object.assign(new Error('Importe antes o Banco de Saldo (planilha) do mês anterior.'), { status: 409 });
   const lanc = (c.lancamentos || []).filter(l => { const p = (l.data || '').split('/'); const iso = p[2] + '-' + p[1] + '-' + p[0]; return iso >= de && iso <= ate; });
   const res = motor.processa({
     lancamentos: lanc, borderos: await borderosPeriodo(de, ate), poolInicial: banco.poolDe(base.banco),
     clientes: await cedentes(), regras: await regras(), respostas: c.respostas || {},
-    mesRef: c.mes_ref, periodoInicio: de,
+    mesRef: c.mes_ref, periodoInicio: de, seqInicial: await seqInicial(c.mes_ref, de),
   });
   res.saldoInicial = banco.disponivel(base.banco);
   res.base = base;
@@ -82,11 +117,11 @@ function resumo(c, res) {
 
 router.get('/estado', async (req, res) => {
   try {
-    const ult = (await query(`select id, mes_ref, status, banco, fechado_em, arquivos from conciliacao
-       where status in ('fechada','importada') order by mes_ref desc, id desc limit 1`)).rows[0];
+    const ult = await ultimaFechada();
     const aberta = (await query(`select id, mes_ref, de, ate, status, extrato_nome from conciliacao where status='aberta' order by criado_em desc limit 1`)).rows[0];
     res.json({
-      banco: ult ? { mes_ref: ult.mes_ref, status: ult.status, disponivel: banco.disponivel(ult.banco), borderos: ult.banco.borderos.length, arquivos: ult.arquivos } : null,
+      banco: ult ? { mes_ref: ult.mes_ref, status: ult.status, ate: d10(ult.ate), proxDe: addDias(d10(ult.ate), 1),
+        disponivel: banco.disponivel(ult.banco), borderos: ult.banco.borderos.length, arquivos: ult.arquivos } : null,
       aberta: aberta ? { id: aberta.id, mes_ref: aberta.mes_ref, de: d10(aberta.de), ate: d10(aberta.ate), extrato_nome: aberta.extrato_nome } : null,
       regras: await regras(),
       cedentes: (await cedentes()).sort(),
@@ -100,10 +135,11 @@ router.post('/importar-banco', async (req, res) => {
     if (!buf.length) return res.status(400).json({ error: 'Anexe a planilha Banco de Saldo (.xlsx)' });
     const b = await banco.lerBancoXlsx(buf);
     const mes = banco.ultimoMes(b);
-    const ja = (await query(`select 1 from conciliacao where status='fechada' and mes_ref >= $1 limit 1`, [mes])).rows[0];
-    if (ja) return res.status(409).json({ error: 'Já existe conciliação fechada a partir de ' + mesExtenso(mes) + '. A planilha só serve como ponto de partida.' });
+    const ja = (await query(`select 1 from conciliacao where status='fechada' limit 1`)).rows[0];
+    if (ja) return res.status(409).json({ error: 'Já existe conciliação fechada no sistema. A planilha só serve como ponto de partida.' });
     await query(`delete from conciliacao where status='importada'`);
-    await query(`insert into conciliacao (mes_ref, status, extrato_nome, banco, criado_por) values ($1,'importada',$2,$3,$4)`,
+    await query(`insert into conciliacao (mes_ref, ate, status, extrato_nome, banco, criado_por)
+       values ($1, (to_date($1 || '-01','YYYY-MM-DD') + interval '1 month - 1 day')::date, 'importada', $2, $3, $4)`,
       [mes, req.body.nome || 'Banco de Saldo.xlsx', JSON.stringify(b), quem(req)]);
     res.json({ ok: true, mes_ref: mes, borderos: b.borderos.length, utilizacoes: b.utilizacoes.length, disponivel: banco.disponivel(b) });
   } catch (e) { res.status(400).json({ error: 'Não consegui ler a planilha: ' + e.message }); }
@@ -113,28 +149,43 @@ router.post('/analisar', async (req, res) => {
   try {
     const { de, ate } = req.body;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(de || '') || !/^\d{4}-\d{2}-\d{2}$/.test(ate || '') || de > ate) return res.status(400).json({ error: 'Período inválido' });
-    if (de.slice(0, 7) !== ate.slice(0, 7)) return res.status(400).json({ error: 'A conciliação é mensal: use datas do mesmo mês.' });
+    if (de.slice(0, 7) !== ate.slice(0, 7)) return res.status(400).json({ error: 'Use datas do mesmo mês (a numeração das fichas é mensal).' });
     const mes = de.slice(0, 7);
-    const buf = Buffer.from(String(req.body.pdf || ''), 'base64');
-    if (!buf.length) return res.status(400).json({ error: 'Anexe o extrato do Bradesco (PDF)' });
-    const fech = (await query(`select id from conciliacao where status='fechada' and mes_ref=$1`, [mes])).rows[0];
-    if (fech) {
-      const depois = (await query(`select 1 from conciliacao where status='fechada' and mes_ref > $1 limit 1`, [mes])).rows[0];
-      if (depois) return res.status(409).json({ error: mesExtenso(mes) + ' já está fechado e há meses fechados depois dele. Não dá para refazer.' });
-      if (!req.body.refazer) return res.status(409).json({ error: mesExtenso(mes) + ' já está fechado. Para refazer, confirme.', podeRefazer: true });
+    let arqs = Array.isArray(req.body.extratos) ? req.body.extratos : [];
+    if (!arqs.length && req.body.pdf) arqs = [{ nome: req.body.nome, pdf: req.body.pdf }];
+    arqs = arqs.map(a => ({ nome: a.nome || 'extrato.pdf', buf: Buffer.from(String(a.pdf || ''), 'base64') })).filter(a => a.buf.length);
+    if (!arqs.length) return res.status(400).json({ error: 'Anexe os extratos (PDF) do Bradesco e do Itaú' });
+    // sequência: o período começa no dia seguinte à última conciliação fechada
+    const ult = await ultimaFechada();
+    if (!ult) return res.status(409).json({ error: 'Importe antes o Banco de Saldo (planilha) do mês anterior.' });
+    const prox = addDias(d10(ult.ate), 1);
+    if (de !== prox) {
+      const refaz = ult.status === 'fechada' && de === d10(ult.de);
+      if (!refaz) return res.status(409).json({ error: `A última conciliação vai até ${brData(d10(ult.ate))}. Esta precisa começar em ${brData(prox)}.` });
+      if (!req.body.refazer) return res.status(409).json({ error: `O período de ${brData(d10(ult.de))} a ${brData(d10(ult.ate))} já está fechado. Para refazer, confirme.`, podeRefazer: true });
     }
-    let ext;
-    try { ext = await parseExtrato(buf); } catch (e) { return res.status(400).json({ error: 'Não consegui ler o extrato: ' + e.message }); }
-    if (!ext.lancamentos || !ext.lancamentos.length) return res.status(400).json({ error: 'Nenhum lançamento encontrado no PDF. É o extrato do Bradesco?' });
-    // reaproveita as respostas de uma análise aberta do mesmo mês
-    const ab = (await query(`select id, respostas from conciliacao where status='aberta' and mes_ref=$1 order by id desc limit 1`, [mes])).rows[0];
+    const lidos = [];
+    for (const a of arqs) {
+      let ext;
+      try { ext = await leExtrato(a.nome, a.buf); } catch (e) { return res.status(400).json({ error: `Não consegui ler ${a.nome}: ${e.message}` }); }
+      if (!ext.lancamentos || !ext.lancamentos.length) return res.status(400).json({ error: `Nenhum lançamento encontrado em ${a.nome}. É extrato do Bradesco ou do Itaú?` });
+      lidos.push({ nome: a.nome, banco: ext.banco, lancamentos: ext.lancamentos, b64: a.buf.toString('base64') });
+    }
+    const bancos = lidos.map(l => l.banco);
+    if (new Set(bancos).size !== bancos.length) return res.status(400).json({ error: 'Anexou dois extratos do mesmo banco. Mande um do Bradesco e um do Itaú.' });
+    const lanc = juntaLancamentos(lidos.map(l => l.lancamentos));
+    const nomes = lidos.map(l => l.banco + ': ' + l.nome).join(' · ');
+    const extratos = lidos.map(l => ({ nome: l.nome, banco: l.banco, b64: l.b64 }));
+    // uma conciliação aberta por vez; reaproveita as respostas se for o mesmo período
+    const ab = (await query(`select id, de from conciliacao where status='aberta' order by id desc limit 1`)).rows[0];
     let c;
     if (ab) {
-      c = (await query(`update conciliacao set de=$1, ate=$2, extrato_nome=$3, lancamentos=$4, criado_por=$5, criado_em=now() where id=$6 returning *`,
-        [de, ate, req.body.nome || 'extrato.pdf', JSON.stringify(ext.lancamentos), quem(req), ab.id])).rows[0];
+      c = (await query(`update conciliacao set mes_ref=$1, de=$2, ate=$3, extrato_nome=$4, lancamentos=$5, extratos=$6, criado_por=$7, criado_em=now(),
+           respostas = case when de = $2::date then respostas else '{}'::jsonb end where id=$8 returning *`,
+        [mes, de, ate, nomes, JSON.stringify(lanc), JSON.stringify(extratos), quem(req), ab.id])).rows[0];
     } else {
-      c = (await query(`insert into conciliacao (mes_ref, de, ate, status, extrato_nome, lancamentos, criado_por) values ($1,$2,$3,'aberta',$4,$5,$6) returning *`,
-        [mes, de, ate, req.body.nome || 'extrato.pdf', JSON.stringify(ext.lancamentos), quem(req)])).rows[0];
+      c = (await query(`insert into conciliacao (mes_ref, de, ate, status, extrato_nome, lancamentos, extratos, criado_por) values ($1,$2,$3,'aberta',$4,$5,$6,$7) returning *`,
+        [mes, de, ate, nomes, JSON.stringify(lanc), JSON.stringify(extratos), quem(req)])).rows[0];
     }
     const r = await roda(c);
     res.json(resumo(c, r));
@@ -194,7 +245,7 @@ function htmlDuvidas(c, r) {
   const linhas = r.duvidas.map((d, i) => {
     let corpo = '';
     if (d.tipo === 'F') {
-      corpo += '<div class="det">Pagamentos: ' + d.lancamentos.map(l => brData(l.data) + ' · R$ ' + moeda(l.valor)).join(' &nbsp;|&nbsp; ') + '</div>';
+      corpo += '<div class="det">Pagamentos: ' + d.lancamentos.map(l => brData(l.data) + ' · R$ ' + moeda(l.valor) + (l.banco ? ' · ' + l.banco : '')).join(' &nbsp;|&nbsp; ') + '</div>';
       if (d.sugestoes && d.sugestoes.length) corpo += '<div class="det">Borderôs do mesmo dia que podem ser deste pagamento: ' + d.sugestoes.map(b => b.num + ' (' + esc(b.cliente) + ')').join(', ') + '</div>';
       corpo += d.opcoes.map(o => '<div class="op">☐ ' + esc(o.rotulo) + (o.pedeCliente ? ': ______________________________' : o.pedeDescricao ? ': ______________________________' : '') + '</div>').join('');
       corpo += '<div class="op small">☐ Lembrar esta resposta nos próximos meses</div>';
@@ -202,7 +253,7 @@ function htmlDuvidas(c, r) {
       corpo += '<table><tr><th>Borderô</th><th>Data</th><th>Cliente</th><th>Líquido + DED</th><th>Foi para o saldo</th><th>Pago por outra conta (R$)</th></tr>' +
         d.borderos.map(b => `<tr><td>${b.num}</td><td>${brData(b.data)}</td><td>${esc(b.cliente)}</td><td class="n">${moeda(b.liquido + b.ded)}</td><td class="c">☐</td><td></td></tr>`).join('') + '</table>';
     } else {
-      corpo += '<div class="det">' + brData(d.data) + ' · R$ ' + moeda(d.valor) + ' · ' + esc(d.favorecido) + '</div>';
+      corpo += '<div class="det">' + brData(d.data) + ' · R$ ' + moeda(d.valor) + ' · ' + esc(d.favorecido) + (d.banco ? ' · ' + d.banco : '') + '</div>';
       corpo += d.opcoes.map(o => '<div class="op">☐ ' + esc(o.rotulo) + (o.pedeDescricao ? ': ______________________________' : '') + '</div>').join('');
     }
     return `<div class="q"><div class="t"><b>${i + 1}.</b> ${esc(d.pergunta)}</div>${corpo}</div>`;
@@ -217,7 +268,7 @@ function htmlDuvidas(c, r) {
     .n{text-align:right} .c{text-align:center}
   </style></head><body>
   <div class="top"><h1>Conciliação bancária · Dúvidas para responder</h1>
-  <div>Negocial Factoring · Bradesco · ${esc(mesExtenso(c.mes_ref))} (${brData(d10(c.de))} a ${brData(d10(c.ate))}) · extrato ${esc(c.extrato_nome || '')}</div>
+  <div>Negocial Factoring · ${brData(d10(c.de))} a ${brData(d10(c.ate))} · ${esc(c.extrato_nome || '')}</div>
   <div>${r.duvidas.length} dúvida(s). Responda no sistema (Ubaldo › Conciliação bancária) para fechar a conciliação e gerar os 3 arquivos.</div></div>
   ${linhas || '<p>Nenhuma dúvida: a conciliação já pode ser fechada.</p>'}
   </body></html>`;
@@ -241,7 +292,7 @@ async function arquivos(c, r, bancoNovo) {
     utilizacoes: bancoNovo.utilizacoes, socios: bancoNovo.socios,
   });
   const conf = await gerarConferencia({ fichas: r.fichas, borderosSemPagamento: r.semPagamento });
-  const mm = c.mes_ref.slice(5, 7) + '-' + c.mes_ref.slice(0, 4);
+  const mm = nomePeriodo(c);
   return {
     fichas: { nome: `Fichas de Lancamento - ${mm}.docx`, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from(fichas) },
     banco: { nome: `Banco de Saldo - ${mm}.xlsx`, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(bs) },
@@ -258,19 +309,25 @@ router.post('/:id(\\d+)/fechar', async (req, res) => {
     const bancoNovo = banco.junta(r.base.banco, r);
     const arq = await arquivos(c, r, bancoNovo);
     const links = {};
-    let driveErro = null;
+    let driveErro = null, pasta = null;
+    // pasta do período no Drive: os 3 arquivos + os extratos usados, para conferência
+    const sub = PASTA_DRIVE + '/' + d10(c.de) + ' a ' + d10(c.ate);
     if (await drive.configurado()) {
       for (const [k, a] of Object.entries(arq)) {
-        try { links[k] = (await drive.uploadArquivo(a.buffer, a.nome, a.mime, PASTA_DRIVE)).link; }
+        try { const up = await drive.uploadArquivo(a.buffer, a.nome, a.mime, sub); links[k] = up.link; pasta = 'https://drive.google.com/drive/folders/' + up.pastaId; }
+        catch (e) { driveErro = e.message; }
+      }
+      for (const x of (c.extratos || [])) {
+        try { await drive.uploadArquivo(Buffer.from(x.b64, 'base64'), `Extrato ${x.banco} ${nomePeriodo(c)}.pdf`, 'application/pdf', sub); }
         catch (e) { driveErro = e.message; }
       }
     } else driveErro = 'Google Drive não conectado';
-    // refazer: substitui o fechamento anterior do mesmo mês
-    await query(`delete from conciliacao where status='fechada' and mes_ref=$1 and id<>$2`, [c.mes_ref, c.id]);
+    // refazer: substitui o fechamento anterior do mesmo período
+    await query(`delete from conciliacao where status='fechada' and de >= $1::date and id<>$2`, [d10(c.de), c.id]);
     const resultado = { fichas: r.fichas, utilizacoes: r.utilizacoes, socios: r.socios, semPagamento: r.semPagamento, borderos: r.borderos, saldoInicial: r.saldoInicial, saldoFinal: r.saldoFinal };
     const c2 = (await query(`update conciliacao set status='fechada', resultado=$1, banco=$2, arquivos=$3, fechado_por=$4, fechado_em=now() where id=$5 returning *`,
-      [JSON.stringify(resultado), JSON.stringify(bancoNovo), JSON.stringify({ links, driveErro, nomes: Object.fromEntries(Object.entries(arq).map(([k, a]) => [k, a.nome])) }), quem(req), c.id])).rows[0];
-    res.json({ ok: true, ...resumo(c2, r), links, driveErro, disponivel: banco.disponivel(bancoNovo) });
+      [JSON.stringify(resultado), JSON.stringify(bancoNovo), JSON.stringify({ links, pasta, driveErro, nomes: Object.fromEntries(Object.entries(arq).map(([k, a]) => [k, a.nome])) }), quem(req), c.id])).rows[0];
+    res.json({ ok: true, ...resumo(c2, r), links, pasta, driveErro, disponivel: banco.disponivel(bancoNovo) });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 

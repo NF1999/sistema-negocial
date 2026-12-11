@@ -60,8 +60,18 @@ async function rootId(drive) {
 const _sub = new Map();
 async function subpastaId(drive, root, nome) {
   if (!nome) return root;
+  // caminho com "/" = pastas aninhadas (ex.: "Conciliação bancária/2026-12 01 a 10")
+  const partes = String(nome).split('/').map(x => x.trim()).filter(Boolean);
+  if (partes.length > 1) {
+    let pai = root;
+    for (const p of partes) pai = await subpastaUnica(drive, pai, p, pai === root ? p : pai + '/' + p);
+    return pai;
+  }
+  return subpastaUnica(drive, root, partes[0], partes[0]);
+}
+async function subpastaUnica(drive, root, nome, chaveCache) {
   const chave = String(nome).trim();
-  if (_sub.has(chave)) return _sub.get(chave);
+  if (_sub.has(chaveCache)) return _sub.get(chaveCache);
   const q = `name='${chave.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and '${root}' in parents and trashed=false`;
   const achou = await drive.files.list({ q, fields: 'files(id)', pageSize: 1 });
   let id = achou.data.files && achou.data.files[0] && achou.data.files[0].id;
@@ -69,7 +79,7 @@ async function subpastaId(drive, root, nome) {
     const nova = await drive.files.create({ requestBody: { name: chave, mimeType: 'application/vnd.google-apps.folder', parents: [root] }, fields: 'id' });
     id = nova.data.id;
   }
-  _sub.set(chave, id);
+  _sub.set(chaveCache, id);
   return id;
 }
 
@@ -84,7 +94,7 @@ async function uploadArquivo(buffer, nome, mimetype, pasta) {
     media: { mimeType: mimetype || 'application/octet-stream', body: Readable.from(buffer) },
     fields: 'id, name, webViewLink'
   });
-  return { id: r.data.id, link: r.data.webViewLink, nome: r.data.name };
+  return { id: r.data.id, link: r.data.webViewLink, nome: r.data.name, pastaId: parent };
 }
 
 module.exports = { configurado, temClient, authUrl, trocarCodigo, uploadArquivo, redirectUri };

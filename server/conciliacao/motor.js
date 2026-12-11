@@ -58,7 +58,7 @@ function achaCedente(chave, clientes) {
 
 const PREFEITURA_SSA = /P\.?M\.?\s*SALVADOR|PREF.*SALVADOR/i;
 
-function processa({ lancamentos, borderos, poolInicial, clientes, regras, respostas, mesRef, periodoInicio }) {
+function processa({ lancamentos, borderos, poolInicial, clientes, regras, respostas, mesRef, periodoInicio, seqInicial }) {
   respostas = respostas || {};
   const ini = periodoInicio || (mesRef + '-01');
   const regraPor = {};
@@ -115,7 +115,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
 
   const fichas = [], utilizacoes = [], socios = [];
   const duvidas = {}; // id -> dúvida (F agrupa vários lançamentos)
-  let seq = 0;
+  let seq = +seqInicial || 0; // conciliações parciais no mês continuam a numeração
   const ano2 = mesRef.slice(2, 4), mes = mesRef.slice(5, 7);
   const numFicha = () => { seq++; return `${ano2}/${mes}/${String(seq).padStart(3, '0')}`; };
 
@@ -143,7 +143,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
         utilizacoes.splice(utilizacoes.length - usados.length, usados.length);
         f.origem = '';
       } else {
-        duvidas[id] = { id, tipo: 'S', data: dia, valor: base.valor, favorecido: base.favExtrato, falta,
+        duvidas[id] = { id, tipo: 'S', data: dia, valor: base.valor, banco: base.banco, favorecido: base.favExtrato, falta,
           pergunta: `O saldo dos borderôs acabou: faltaram R$ ${falta.toFixed(2)} para cobrir este pagamento. Lançar a diferença como Retirada de Sócios?`,
           opcoes: [{ acao: 'socio', rotulo: 'Sim, Retirada de Sócios' }, { acao: 'despesa', rotulo: 'Não, é Despesa (informar descrição)', pedeDescricao: true }] };
       }
@@ -164,7 +164,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
       const viaF = respF ? { tipo: respF.acao, descricao: respF.descricao, clientes: respF.cliente ? [respF.cliente] : [] } : null;
       const decisao = regra || viaF;
       if (decisao && decisao.tipo === 'ignorar') continue;
-      const mkBase = () => ({ num: numFicha(), data: dia, valor: r2(l.debito), tipo, dcto: l.dcto, favExtrato, key: l._key });
+      const mkBase = () => ({ num: numFicha(), data: dia, valor: r2(l.debito), tipo, dcto: l.dcto, favExtrato, key: l._key, banco: l.banco || 'Bradesco' });
 
       // ---- Despesa ----
       let despDesc = decisao && decisao.tipo === 'despesa' ? decisao.descricao : (!decisao ? classificaDespesa(l.favorecido) : null);
@@ -174,7 +174,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
           const id = 'P:' + l._key, r = respostas[id];
           if (r && r.acao) despDesc = r.acao === 'IPTU' ? 'PAGAMENTO DE IPTU - PREFEITURA DE SALVADOR.'
             : r.acao === 'ISS' ? 'PAGAMENTO DE ISS - PREFEITURA DE SALVADOR.' : (r.descricao || 'PAGAMENTO DE TRIBUTO MUNICIPAL - PREFEITURA DE SALVADOR.').toUpperCase();
-          else duvidas[id] = { id, tipo: 'P', data: dia, valor: base.valor, favorecido: favExtrato,
+          else duvidas[id] = { id, tipo: 'P', data: dia, valor: base.valor, banco: base.banco, favorecido: favExtrato,
             pergunta: 'Pagamento à Prefeitura de Salvador: é ISS ou IPTU?',
             opcoes: [{ acao: 'ISS', rotulo: 'ISS' }, { acao: 'IPTU', rotulo: 'IPTU' }, { acao: 'outro', rotulo: 'Outro (informar)', pedeDescricao: true }] };
         }
@@ -218,7 +218,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
             { acao: 'despesa', rotulo: 'Despesa (informar descrição)', pedeDescricao: true },
             { acao: 'ignorar', rotulo: 'Não gera ficha' },
           ], sugestoes: [] });
-        d.lancamentos.push({ data: dia, valor: base.valor, dcto: l.dcto });
+        d.lancamentos.push({ data: dia, valor: base.valor, dcto: l.dcto, banco: base.banco });
         sug.forEach(b => { if (!d.sugestoes.some(s => s.num === b.num)) d.sugestoes.push(descCand(b)); });
         // provisório: sai do saldo até o Leo responder
         fichaSaldo(base, l, dia);
@@ -232,7 +232,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
         const mesmoDia = doCliente.filter(b => b.data === dia);
         if (mesmoDia.length === 1) escolhido = mesmoDia[0];
         else {
-          duvidas[idB] = { id: idB, tipo: 'B', data: dia, valor: base.valor, favorecido: favExtrato, chave,
+          duvidas[idB] = { id: idB, tipo: 'B', data: dia, valor: base.valor, banco: base.banco, favorecido: favExtrato, chave,
             pergunta: `Este pagamento de R$ ${base.valor.toFixed(2)} quita qual borderô?`,
             opcoes: [...doCliente.map(b => ({ acao: 'bordero', bordero: b.num, rotulo: `Borderô ${b.num} de ${br(b.data)} - ${b.cliente} (líquido ${b.cap.toFixed(2)})` })),
               { acao: 'saldo', rotulo: 'Nenhum, saiu do saldo' }] };
@@ -241,7 +241,7 @@ function processa({ lancamentos, borderos, poolInicial, clientes, regras, respos
         // nenhum borderô do próprio cliente: há borderô de OUTRO cliente no mesmo dia que pode ser pagamento a terceiro?
         const outros = cand.filter(b => b.data === dia && l.debito >= RATIO_OUTRO * b.cap);
         if (outros.length) {
-          duvidas[idB] = { id: idB, tipo: 'B', data: dia, valor: base.valor, favorecido: favExtrato, chave,
+          duvidas[idB] = { id: idB, tipo: 'B', data: dia, valor: base.valor, banco: base.banco, favorecido: favExtrato, chave,
             pergunta: `Pagamento de R$ ${base.valor.toFixed(2)} a "${favLimpo(favExtrato)}": é pagamento de borderô de outro cliente, ou saiu do saldo?`,
             opcoes: [...outros.map(b => ({ acao: 'bordero', bordero: b.num, rotulo: `Borderô ${b.num} de ${br(b.data)} - ${b.cliente} (líquido ${b.cap.toFixed(2)})`, lembraCliente: b.cliente })),
               { acao: 'saldo', rotulo: 'Nenhum, saiu do saldo' }] };

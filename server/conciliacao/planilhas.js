@@ -72,7 +72,7 @@ async function gerarBancoSaldo({ borderos, utilizacoes, socios }) {
 async function gerarConferencia({ fichas, borderosSemPagamento }) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Conferência');
-  ws.getRow(1).values = ['Nº Ficha', 'Data', 'Valor', 'Categoria', 'Favorecido no extrato', 'Borderô(s) / origem'];
+  ws.getRow(1).values = ['Nº Ficha', 'Data', 'Valor', 'Categoria', 'Favorecido no extrato', 'Borderô(s) / origem', 'Banco'];
   ws.getRow(1).font = { bold: true };
   fichas.forEach((f, idx) => {
     const r = 2 + idx;
@@ -82,8 +82,9 @@ async function gerarConferencia({ fichas, borderosSemPagamento }) {
     ws.getCell(`D${r}`).value = f.categoria;
     ws.getCell(`E${r}`).value = f.favExtrato || '';
     ws.getCell(`F${r}`).value = f.origem || '';
+    ws.getCell(`G${r}`).value = f.banco || 'Bradesco';
   });
-  ws.columns = [{ width: 12 }, { width: 12 }, { width: 13 }, { width: 11 }, { width: 34 }, { width: 22 }];
+  ws.columns = [{ width: 12 }, { width: 12 }, { width: 13 }, { width: 11 }, { width: 34 }, { width: 22 }, { width: 10 }];
 
   const wb2 = wb.addWorksheet('Borderôs sem pagamento');
   wb2.getRow(1).values = ['Borderô', 'Cliente', 'Líquido (foi todo para o saldo)'];
