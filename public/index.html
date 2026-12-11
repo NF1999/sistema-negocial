@@ -4940,7 +4940,7 @@ function ecAbrir(id){
     EC={id:id,d:d,contas:contas,envios:e.envios||[],enviando:false,
       acct:(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'',
       to:e.para||'',bcc:'',assunto:'Envio de '+(sim?'simulação de borderô nº '+b.id:'borderô nº '+b.numero)+' — '+(b.oficial?'Negocial Factoring':'NF'),
-      texto:ecTexto(d,!!e.tem_assinatura),temSig:!!e.tem_assinatura,sig:!!e.tem_assinatura,arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||''};
+      texto:ecTexto(d,!!e.tem_assinatura),temSig:!!e.tem_assinatura,sig:!!e.tem_assinatura,arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||'',fone:e.celular||''};
     document.getElementById('ecTitle').textContent='Enviar o '+nome+' ao cedente';
     ecRender();
   }).catch(function(err){toast('Falha: '+err.message);});
@@ -4973,8 +4973,16 @@ function ecRender(){
     '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="borderoPDF('+c.id+')">ver o PDF</button></div></div>'+
     '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="ecEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
     (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
-    '<button class="btnghost" onclick="closeModalId(\'envCedModal\')">Fechar</button></div>';
+    '<button class="btnghost" onclick="closeModalId(\'envCedModal\')">Fechar</button></div>'+
+    '<div class="avfield" style="margin-top:18px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px"><label>Ou pelo WhatsApp</label>'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input style="max-width:220px" value="'+esc(c.fone)+'" oninput="ecCampo(\'fone\',this.value)" placeholder="celular do cedente (DDD)">'+
+      '<button class="btnghost" onclick="ecWhats()">📱 WhatsApp + PDF</button></div>'+
+      '<div class="muted" style="font-size:12px;margin-top:6px">Abre a conversa com a mensagem acima e baixa o borderô em PDF: arraste o arquivo para a conversa e envie.</div></div>';
 }
+function ecWhats(){var c=EC;if(!c||!c.d)return;var f=String(c.fone||'').replace(/\D/g,'');
+  if(f.length<10){toast('Informe o celular do cedente com DDD');return;}
+  var t=String(c.texto||'').replace(/\n+Atenciosamente,[\s\S]*$/,'')+'\n\nAtenciosamente,\n'+(c.d.bordero.oficial?'Negocial Factoring':'NF');
+  waSend(f,t);waBaixarPdf(c.arquivo,borderoPdfHtml(c.d));}
 async function ecEnviar(){
   var c=EC;if(!c||c.enviando)return;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(String(c.to||'').trim())){toast('Informe o e-mail do cedente');return;}
@@ -5122,7 +5130,7 @@ function avRender(){
         '<button class="btnghost" onclick="avGerarBoletos('+i+')" '+dis+' title="Gera/registra os boletos dos títulos marcados (Negocial) para anexar">🧾 Gerar boletos</button>'+
         '<label class="btnghost" style="cursor:pointer;'+(semSel?'opacity:.5;pointer-events:none':'')+'">📎 Anexar NF<input type="file" accept="application/pdf,image/*" multiple style="display:none" onchange="avAnexarNF('+i+',this.files)"></label>'+
         ((sac.email&&!semSel)?'<button class="btnghost" onclick="avEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem e-mail cadastrado')+'">✉ E-mail</button>')+
-        ((avFone(sac)&&!semSel)?'<button class="btnghost" onclick="avEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
+        ((avFone(sac)&&!semSel)?'<button class="btnghost" onclick="avEnviar('+i+',\'whatsapp\')" title="Abre a conversa com a mensagem em texto">📱 WhatsApp texto</button><button class="btnghost" onclick="avEnviar('+i+',\'whatsapp_pdf\')" title="Abre a conversa e baixa a carta em PDF para arrastar para o WhatsApp">📱 WhatsApp + PDF</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
         '<button class="btnghost" onclick="avCarta('+i+')" '+dis+'>🖨 Carta + boletos (PDF)</button>'+
         '<button class="btnghost" onclick="avCopiar('+i+')" '+dis+'>⧉ Copiar</button>'+
         '<button class="btnmini-ok" onclick="avMarcar('+i+',\'manual\')" '+dis+'>✓ Marcar avisado</button>'+
@@ -5156,6 +5164,10 @@ function avSalvarModelo(){var modelo=document.getElementById('avModelo').value;
   apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function avEnviar(i,canal){
   var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título deste sacado');return;}var msg=avMensagem(sac);
+  if(canal==='whatsapp_pdf'){var f2=avFone(sac);if(!f2){toast('Sacado sem celular');return;}
+    var emp=(AVISO.empresa&&AVISO.empresa.nome)||'Negocial Factoring';
+    waSend(f2,'Prezados, '+(sac.nome||'')+'.\n\nSegue em anexo o aviso de cessão de crédito dos títulos emitidos por '+(AVISO.cedente||'nosso cliente')+'.\n\nAtenciosamente,\n'+emp);
+    waBaixarPdf('Aviso de cessão - '+(sac.nome||'sacado'),avCartaHtml(i,false));avMarcar(i,'whatsapp',true);return;}
   if(canal==='whatsapp'){var f=avFone(sac);if(!f){toast('Sacado sem celular');return;}waSend(f,msg);}
   else{if(!sac.email){toast('Sacado sem e-mail');return;}
     // e-mail sai pelo servidor (conta da Negocial), com carta, boletos e NF anexados — ver avCompor
@@ -5441,7 +5453,7 @@ function cvRender(){
       selCtl+'<ul class="avtl">'+tl+'</ul>'+prev+
       '<div class="avacts">'+
         ((sac.email&&!semSel)?'<button class="btnghost" onclick="cvEnviar('+i+',\'email\')">✉ E-mail</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem e-mail cadastrado')+'">✉ E-mail</button>')+
-        ((cvFone(sac)&&!semSel)?'<button class="btnghost" onclick="cvEnviar('+i+',\'whatsapp\')">📱 WhatsApp</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
+        ((cvFone(sac)&&!semSel)?'<button class="btnghost" onclick="cvEnviar('+i+',\'whatsapp\')" title="Abre a conversa com a mensagem em texto">📱 WhatsApp texto</button><button class="btnghost" onclick="cvEnviar('+i+',\'whatsapp_pdf\')" title="Abre a conversa e baixa a relação em PDF para arrastar para o WhatsApp">📱 WhatsApp + PDF</button>':'<button class="btnghost" disabled title="'+(semSel?'marque ao menos um título':'sem celular cadastrado')+'">📱 WhatsApp</button>')+
         '<button class="btnghost" onclick="cvCopiar('+i+')" '+dis+'>⧉ Copiar</button>'+
         '<button class="btnmini-ok" onclick="cvMarcar('+i+',\'manual\')" '+dis+'>✓ Registrar cobrança</button>'+
       '</div></div>';
@@ -5468,6 +5480,10 @@ function cvSalvarModelo(){var m=document.getElementById('cvModelo').value;
   apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
 function cvEnviar(i,canal){
   var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(sac);
+  if(canal==='whatsapp_pdf'){var f2=cvFone(sac);if(!f2){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem celular');return;}
+    var emp=(COB.empresa&&COB.empresa.nome)||'Negocial Factoring';
+    waSend(f2,'Olá, '+(sac.nome||'')+'.\n\nSegue em anexo a relação de títulos vencidos em aberto (total R$ '+cvMoeda(cvTotalSel(sac))+'). Qualquer dúvida, estamos à disposição.\n\nAtenciosamente,\n'+emp);
+    waBaixarPdf('Títulos vencidos - '+(sac.nome||''),cvPdfHtml(sac));cvMarcar(i,'whatsapp',true);return;}
   if(canal==='whatsapp'){var f=cvFone(sac);if(!f){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem celular');return;}waSend(f,msg);}
   else{cvEmailAbrir(i);return;}
   cvMarcar(i,canal,true);
@@ -7454,6 +7470,18 @@ function waAbrirWeb(u){
   try{waJanela.focus();}catch(e){}
 }
 function waCopiar(t){if(!t)return;try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(function(){});}catch(e){}}
+function waAvisoColar(longo){var t=document.getElementById('toast');if(!t)return;
+  t.textContent=longo?'Mensagem grande: na conversa do WhatsApp, aperte Ctrl+V para colar o texto.':'Abrindo no WhatsApp. Se o texto não aparecer, aperte Ctrl+V na conversa.';
+  t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},6000);}
+// Baixa um PDF gerado no servidor (POST /api/cobranca/pdf) para arrastar para a conversa do WhatsApp.
+function waBaixarPdf(nome,html){
+  var t=document.getElementById('toast');if(t){t.textContent='Gerando o PDF… (pode levar até 1 minuto)';t.classList.add('show');clearTimeout(t._t);}
+  return fetch('/api/cobranca/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({arquivo:nome,html:html})})
+    .then(function(r){if(!r.ok)return r.json().then(function(d){throw new Error(d.error||('erro '+r.status));});return r.blob();})
+    .then(function(b){var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\.pdf$/i,'')+'.pdf';document.body.appendChild(a);a.click();
+      setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);
+      if(t){t.textContent='PDF baixado. Arraste o arquivo (barra de downloads) para a conversa do WhatsApp e envie.';t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('show');},9000);}})
+    .catch(function(e){toast('Falha ao gerar o PDF: '+e.message);});}
 function waWeb(ev){
   if(ev&&ev.shiftKey){waEscolher();return;}
   var m=waModo();if(!m){waEscolher(function(){waWeb();});return;}
@@ -7462,8 +7490,12 @@ function waWeb(ev){
 function waSend(fone,texto){var f=String(fone||'').replace(/\D/g,'');if(f&&f.length<=11)f='55'+f;
   waCopiar(texto);
   var m=waModo();if(!m){waEscolher(function(){waSend(fone,texto);});return;}
-  if(m==='app'){waProtocolo('whatsapp://send?'+(f?'phone='+f:'')+(texto?(f?'&':'')+'text='+encodeURIComponent(texto):''));
-    toast('Abrindo no aplicativo do WhatsApp (mensagem também copiada)');return;}
+  if(m==='app'){
+    // o Windows corta links de aplicativo acima de ~2.000 caracteres: aí a conversa abre sem texto
+    // (mensagem já copiada: Ctrl+V). Por isso, texto longo vai só pela área de transferência.
+    var tx=texto?encodeURIComponent(texto):'';var longo=tx.length>1500;
+    waProtocolo('whatsapp://send?'+(f?'phone='+f:'')+(tx&&!longo?(f?'&':'')+'text='+tx:''));
+    waAvisoColar(longo);return;}
   var u=f?('https://web.whatsapp.com/send?phone='+f+(texto?'&text='+encodeURIComponent(texto):'')):'https://web.whatsapp.com/';waAbrirWeb(u);}
 // ===== Cliente de e-mail embutido (IMAP/SMTP) =====
 var ML={acct:null,folder:'INBOX',folderNome:'Entrada',page:1,contas:[]};
