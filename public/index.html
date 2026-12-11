@@ -1265,24 +1265,28 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #promissoria .prrow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
       #promissoria .prrow label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#9a9aa5}
       #promissoria .prrow input,#promissoria .prrow select{background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit}
+      #promissoria .emp{display:inline-block;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;color:#F5C518;border:1px solid #6b5a12}
+      #promissoria .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
       #promissoria .prev{margin-top:10px;font-size:13px;color:#b9b9c4}
       </style>
       <div class="panel">
         <div class="big">Nota promissória</div>
         <div class="opbar">
-          <div class="ced-wrap"><input id="prCedInput" placeholder="cedente — nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="prCedList"></div></div>
-          <select id="prBord" onchange="prBordMuda()" style="display:none"></select>
+          <div class="ced-wrap"><input id="prCedInput" placeholder="borderô da empresa em uso — nº do borderô ou cedente…" autocomplete="off"><div class="ced-list" id="prCedList"></div></div>
+          <span class="emp" id="pmEmpLabel"></span>
         </div>
         <div id="prBordInfo" class="muted" style="font-size:12px;margin-bottom:10px"></div>
         <div class="modes" id="prModes" style="display:none">
-          <button data-m="total" class="on" onclick="prSetMode('total')">Total do borderô (cedente)</button>
-          <button data-m="porsacado" onclick="prSetMode('porsacado')">Uma por sacado (cedente)</button>
-          <button data-m="sacado" onclick="prSetMode('sacado')">Sacado específico</button>
+          <button data-m="total" class="on" onclick="prSetMode('total')">Borderô inteiro · emitente: cedente</button>
+          <button data-m="titulo" onclick="prSetMode('titulo')">Título específico · emitente: sacado</button>
         </div>
         <div class="prcard" id="prOpts" style="display:none">
+          <div id="prTitWrap" style="display:none;margin-bottom:12px">
+            <input id="prTitFiltro" placeholder="filtrar por sacado ou nº do título…" autocomplete="off" oninput="prTitLista()" style="background:rgba(16,16,21,.9);border:1px solid var(--line);color:inherit;border-radius:10px;padding:9px 12px;font:inherit;width:100%;max-width:420px;margin-bottom:8px">
+            <div id="prTitList" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>
+          </div>
           <div class="prrow">
-            <label id="prSacWrap" style="display:none">Sacado<select id="pmSac" onchange="prAtualiza()"></select></label>
-            <label>Vencimento da promissória<input type="date" id="prVenc"></label>
+            <label id="prVencWrap">Vencimento da promissória<input type="date" id="prVenc"></label>
             <label>Praça de pagamento<input id="prPraca" placeholder="Salvador/BA"></label>
           </div>
           <div class="prev" id="prPrev"></div>
@@ -3914,7 +3918,7 @@ var MAN_DATA=[
  {k:'DOCUMENTOS',itens:[
    ['Comprovantes de liquidação','Reimprime o comprovante de qualquer título já liquidado.'],
    ['Contratos e cartas','Gera, em papel timbrado, o Contrato de fomento mercantil, a carta de cessão, a confissão de dívida e a carta de endosso. Escolhe o cedente, revisa o texto e emite o PDF.'],
-   ['Nota promissória','Emite promissória do valor total do borderô para o cedente, individual por sacado, ou para um sacado específico do borderô.'],
+   ['Nota promissória','Escolha um borderô da empresa em uso (Negocial ou NF), pelo nº ou pelo cedente. "Borderô inteiro" emite a promissória pelo cedente, no valor do borderô. "Título específico" emite uma promissória por título marcado, pelo sacado do título, com o valor e o vencimento dele.'],
    ['Manual do sistema','Este manual.']
  ]},
  {k:'UTILITÁRIOS',itens:[
@@ -3988,55 +3992,85 @@ function manPDF(){
 }
 
 // ===== DOCUMENTOS: nota promissória =====
-var PR={cedId:null,bordId:null,dados:null,mode:'total'};
+var PR={bordId:null,dados:null,mode:'total',sel:{},tits:[]};
 function openPromissoria(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('promissoria').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
-  PR={cedId:null,bordId:null,dados:null,mode:'total'};
+  prReset();
+}
+// Nota promissória a partir de um borderô (pedido do Leo, 11/12/2026):
+// só borderôs da empresa em uso (Negocial OU NF, nunca as duas);
+// borderô inteiro -> emitente = cedente, valor do borderô;
+// título específico -> emitente = sacado do título, valor e vencimento do título (uma promissória por título marcado).
+function prReset(){
+  PR={bordId:null,dados:null,mode:'total',total:0,sel:{},emp:currentEmp};
   document.getElementById('prCedInput').value='';document.getElementById('prBordInfo').textContent='';
-  var b=document.getElementById('prBord');b.style.display='none';b.innerHTML='';
+  var l=document.getElementById('pmEmpLabel');if(l){l.textContent=empName(currentEmp);l.className='emp e'+currentEmp;}
   document.getElementById('prModes').style.display='none';document.getElementById('prOpts').style.display='none';
+  document.getElementById('prTitFiltro').value='';
   document.getElementById('prPdfBtn').disabled=true;
 }
 (function(){var tm=null,inp=document.getElementById('prCedInput');if(!inp)return;
-  inp.addEventListener('input',function(){clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('prCedList');
-    if(q.length<2){list.classList.remove('open');return;}
-    tm=setTimeout(function(){fetch('/api/operacoes/borderos?limit=30&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
-      list.innerHTML='';(d.borderos||[]).forEach(function(bo){var b=document.createElement('button');
-        b.textContent='Borderô '+bo.numero+' · '+(bo.cedente||'—')+' · '+empName(bo.empresa_id)+' · '+fmtD(bo.dt_movimentacao)+' · R$ '+fmtM(bo.valor_titulos);
+  function busca(){var q=inp.value.trim();var list=document.getElementById('prCedList');
+    list.innerHTML='<div class="muted" style="padding:8px 12px">'+gearHTML(20)+'</div>';list.classList.add('open');
+    fetch('/api/operacoes/borderos?limit=30&empresa='+currentEmp+(q?'&q='+encodeURIComponent(q):'')).then(function(r){return r.json();}).then(function(d){
+      list.innerHTML='';var bs=d.borderos||[];
+      if(!bs.length){list.innerHTML='<div class="muted" style="padding:8px 12px">Nenhum borderô da '+empName(currentEmp)+' encontrado.</div>';}
+      bs.forEach(function(bo){var b=document.createElement('button');
+        b.textContent='Borderô '+bo.numero+' · '+(bo.cedente||'—')+' · '+fmtD(bo.dt_movimentacao)+' · R$ '+fmtM(bo.valor_titulos);
         b.onclick=function(){inp.value='Borderô '+bo.numero+' — '+(bo.cedente||'');PR.bordId=bo.id;list.classList.remove('open');prCarrega();};list.appendChild(b);});
-      list.classList.add('open');}).catch(function(){});},250);
-  });
+      list.classList.add('open');}).catch(function(){list.classList.remove('open');});}
+  inp.addEventListener('input',function(){clearTimeout(tm);tm=setTimeout(busca,250);});
+  inp.addEventListener('focus',function(){if(!PR||!PR.bordId||!inp.value.trim())busca();});
   document.addEventListener('click',function(e){if(!e.target.closest('#promissoria .ced-wrap')){document.getElementById('prCedList').classList.remove('open');}});
 })();
 function prCarrega(){
   if(!PR.bordId)return;
   document.getElementById('prBordInfo').innerHTML='<span class="muted">Carregando…</span>';
   fetch('/api/operacoes/borderos/'+PR.bordId+'/aviso-dados').then(function(r){return r.json();}).then(function(d){
-    if(d.error){toast('Erro: '+d.error);return;}PR.dados=d;
-    var tot=(d.sacados||[]).reduce(function(a,s){return a+s.titulos.reduce(function(x,t){return x+(Number(t.valor_titulo)||0);},0);},0);
-    PR.total=tot;
-    document.getElementById('prBordInfo').innerHTML='<b>Borderô '+esc(d.bordero.numero)+'</b> · '+esc(d.empresa.nome)+' · cedente '+esc(d.cedente)+' · '+(d.sacados||[]).length+' sacado(s) · total R$ '+fmtM(tot);
-    // popular select de sacados
-    var ss=document.getElementById('pmSac');ss.innerHTML=(d.sacados||[]).map(function(s,i){var v=s.titulos.reduce(function(x,t){return x+(Number(t.valor_titulo)||0);},0);return '<option value="'+i+'">'+esc(s.nome||'—')+' · R$ '+fmtM(v)+'</option>';}).join('');
+    if(d.error){toast('Erro: '+d.error);return;}PR.dados=d;PR.sel={};
+    var tits=[];(d.sacados||[]).forEach(function(s,i){s.titulos.forEach(function(t){tits.push({si:i,t:t});});});
+    tits.sort(function(a,b){return String(a.t.dt_vencimento||'').localeCompare(String(b.t.dt_vencimento||''))||String(a.t.numero_doc||'').localeCompare(String(b.t.numero_doc||''));});
+    PR.tits=tits;
+    PR.total=tits.reduce(function(x,o){return x+(Number(o.t.valor_titulo)||0);},0);
+    document.getElementById('prBordInfo').innerHTML='<b>Borderô '+esc(d.bordero.numero)+'</b> · '+esc(d.empresa.nome)+' · cedente '+esc(d.cedente)+' · '+tits.length+' título(s) · total R$ '+fmtM(PR.total);
     document.getElementById('prModes').style.display='';document.getElementById('prOpts').style.display='';
-    // vencimento padrão: maior vencimento dos títulos do borderô
-    var maxv='';(d.sacados||[]).forEach(function(s){s.titulos.forEach(function(t){if(t.dt_vencimento&&t.dt_vencimento>maxv)maxv=t.dt_vencimento;});});
+    // vencimento padrão (borderô inteiro): maior vencimento dos títulos do borderô
+    var maxv='';tits.forEach(function(o){if(o.t.dt_vencimento&&o.t.dt_vencimento>maxv)maxv=o.t.dt_vencimento;});
     document.getElementById('prVenc').value=(maxv||'').slice(0,10);
     document.getElementById('prPraca').value='Salvador/BA';
-    prSetMode('total');document.getElementById('prPdfBtn').disabled=false;
+    document.getElementById('prTitFiltro').value='';
+    prSetMode('total');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function prBordMuda(){}
 function prSetMode(m){PR.mode=m;
   document.querySelectorAll('#prModes button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-m')===m);});
-  document.getElementById('prSacWrap').style.display=(m==='sacado')?'':'none';
+  document.getElementById('prTitWrap').style.display=(m==='titulo')?'':'none';
+  document.getElementById('prVencWrap').style.display=(m==='titulo')?'none':'';
+  if(m==='titulo')prTitLista();
   prAtualiza();
 }
-function prSacValor(i){var s=PR.dados.sacados[i];return s.titulos.reduce(function(x,t){return x+(Number(t.valor_titulo)||0);},0);}
+function prTitLista(){
+  if(!PR.dados)return;var f=normBusca(document.getElementById('prTitFiltro').value);
+  var d=PR.dados;var h='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="color:#9a9aa5;text-align:left"><th style="padding:7px 10px;width:30px"></th><th style="padding:7px 10px">Sacado</th><th style="padding:7px 10px">Nº título</th><th style="padding:7px 10px">Vencimento</th><th style="padding:7px 10px;text-align:right">Valor</th></tr></thead><tbody>';
+  var n=0;
+  PR.tits.forEach(function(o){var s=d.sacados[o.si];var t=o.t;
+    if(f&&normBusca((s.nome||'')+' '+(t.numero_doc||'')+' '+(s.sacado_doc||'')).indexOf(f)<0)return;n++;
+    var on=!!PR.sel[t.id];
+    h+='<tr onclick="prTitToggle('+t.id+')" style="cursor:pointer;border-top:1px solid var(--line);'+(on?'background:rgba(245,197,24,.12)':'')+'"><td style="padding:7px 10px"><input type="checkbox" '+(on?'checked':'')+' style="pointer-events:none;accent-color:#F5C518"></td><td style="padding:7px 10px">'+esc(s.nome||'—')+'</td><td style="padding:7px 10px">'+esc(t.numero_doc||'—')+'</td><td style="padding:7px 10px">'+fmtD(t.dt_vencimento)+'</td><td style="padding:7px 10px;text-align:right">R$ '+fmtM(t.valor_titulo)+'</td></tr>';});
+  if(!n)h+='<tr><td colspan="5" class="muted" style="padding:10px">Nenhum título.</td></tr>';
+  h+='</tbody></table>';
+  document.getElementById('prTitList').innerHTML=h;
+}
+function normBusca(x){return String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();}
+function prTitToggle(id){if(PR.sel[id])delete PR.sel[id];else PR.sel[id]=true;prTitLista();prAtualiza();}
+function prSelecionados(){return (PR.tits||[]).filter(function(o){return PR.sel[o.t.id];});}
 function prAtualiza(){
-  if(!PR.dados)return;var p=document.getElementById('prPrev');
-  if(PR.mode==='total'){p.innerHTML='1 promissória · emitente <b>'+esc(PR.dados.cedente)+'</b> (cedente) · valor R$ '+fmtM(PR.total);}
-  else if(PR.mode==='porsacado'){p.innerHTML=(PR.dados.sacados||[]).length+' promissória(s), uma por sacado · emitente <b>'+esc(PR.dados.cedente)+'</b> (cedente).';}
-  else{var i=+document.getElementById('pmSac').value||0;var nm=(PR.dados.sacados[i]||{}).nome||'—';p.innerHTML='1 promissória · emitente <b>'+esc(nm)+'</b> (sacado) · valor R$ '+fmtM(prSacValor(i));}
+  if(!PR.dados)return;var p=document.getElementById('prPrev');var btn=document.getElementById('prPdfBtn');
+  if(PR.mode==='total'){p.innerHTML='1 promissória · emitente <b>'+esc(PR.dados.cedente)+'</b> (cedente) · valor do borderô R$ '+fmtM(PR.total);btn.disabled=!(PR.total>0);}
+  else{var sel=prSelecionados();
+    if(!sel.length){p.innerHTML='Marque o(s) título(s): cada título marcado gera uma promissória emitida pelo sacado dele, com o valor e o vencimento do título.';btn.disabled=true;return;}
+    var tot=sel.reduce(function(x,o){return x+(Number(o.t.valor_titulo)||0);},0);
+    var nomes={};sel.forEach(function(o){nomes[PR.dados.sacados[o.si].nome||'—']=1;});
+    p.innerHTML=sel.length+' promissória(s) · emitente(s) <b>'+esc(Object.keys(nomes).join(', '))+'</b> (sacado) · total R$ '+fmtM(tot);btn.disabled=false;}
 }
 // valor por extenso (R$)
 function prExtenso(v){
@@ -4060,15 +4094,15 @@ function prExtenso(v){
   if(!s)s='zero real';
   return s;
 }
-function prNotaHTML(emitNome,emitDoc,emitEnd,valor,favNome,favDoc,venc,praca,emp){
+function prNotaHTML(emitNome,emitDoc,emitEnd,valor,favNome,favDoc,venc,praca,emp,ref){
   var vfmt='R$ '+fmtM(valor);var vext=prExtenso(valor);
   var hoje=new Date();var dataEmi=(praca||'Salvador/BA')+', '+hoje.getDate()+' de '+MESES[hoje.getMonth()].toLowerCase()+' de '+hoje.getFullYear()+'.';
   var vencTxt=venc?fmtD(venc):'À vista';
   return '<div class="np">'+
     '<div class="nphd"><div class="nptit">NOTA PROMISSÓRIA</div><div class="npval">'+vfmt+'</div></div>'+
-    '<div class="nprow"><span>Vencimento: <b>'+vencTxt+'</b></span><span>Praça de pagamento: <b>'+esc(praca||'Salvador/BA')+'</b></span></div>'+
-    '<p class="npbody">Ao(s) '+vencTxt+' pagarei(emos) por esta única via de NOTA PROMISSÓRIA a <b>'+esc(favNome)+'</b>'+(favDoc?', CNPJ nº '+esc(favDoc):'')+', ou à sua ordem, a quantia de <b>'+vfmt+'</b> ('+esc(vext)+') em moeda corrente nacional.</p>'+
-    '<div class="npemit"><div class="npk">Emitente</div><div><b>'+esc(emitNome)+'</b>'+(emitDoc?' — CNPJ/CPF '+esc(emitDoc):'')+(emitEnd?'<br>'+esc(emitEnd):'')+'</div></div>'+
+    '<div class="nprow"><span>Vencimento: <b>'+vencTxt+'</b></span><span>Praça de pagamento: <b>'+esc(praca||'Salvador/BA')+'</b></span>'+(ref?'<span>Ref.: <b>'+esc(ref)+'</b></span>':'')+'</div>'+
+    '<p class="npbody">Ao(s) '+vencTxt+' pagarei(emos) por esta única via de NOTA PROMISSÓRIA a <b>'+esc(favNome)+'</b>'+(favDoc?', CNPJ nº '+esc(fmtDoc(favDoc)):'')+', ou à sua ordem, a quantia de <b>'+vfmt+'</b> ('+esc(vext)+') em moeda corrente nacional.</p>'+
+    '<div class="npemit"><div class="npk">Emitente</div><div><b>'+esc(emitNome)+'</b>'+(emitDoc?' — '+(String(emitDoc).replace(/\D/g,'').length===11?'CPF':'CNPJ')+' '+esc(fmtDoc(emitDoc)):'')+(emitEnd?'<br>'+esc(emitEnd):'')+'</div></div>'+
     '<div class="npdata">'+esc(dataEmi)+'</div>'+
     '<div class="npsig"><div class="s">&nbsp;<br><span>'+esc(emitNome)+'</span></div></div>'+
     '</div>';
@@ -4080,12 +4114,11 @@ function prPDF(){
   var venc=document.getElementById('prVenc').value;var praca=document.getElementById('prPraca').value||'Salvador/BA';
   var notas=[];
   if(PR.mode==='total'){
-    notas.push(prNotaHTML(d.cedente,d.cedente_doc,'',PR.total,emp,favDoc,venc,praca,emp));
-  }else if(PR.mode==='porsacado'){
-    (d.sacados||[]).forEach(function(s,i){var v=prSacValor(i);if(v>0)notas.push(prNotaHTML(d.cedente,d.cedente_doc,'',v,emp,favDoc,venc,praca,emp));});
+    notas.push(prNotaHTML(d.cedente,d.cedente_doc,'',PR.total,emp,favDoc,venc,praca,emp,'Borderô nº '+d.bordero.numero));
   }else{
-    var i=+document.getElementById('pmSac').value||0;var s=d.sacados[i];
-    notas.push(prNotaHTML(s.nome,s.sacado_doc,s.endereco,prSacValor(i),emp,favDoc,venc,praca,emp));
+    var sel=prSelecionados();if(!sel.length){w.close();toast('Marque um título');return;}
+    sel.forEach(function(o){var s=d.sacados[o.si];
+      notas.push(prNotaHTML(s.nome,s.sacado_doc,s.endereco,Number(o.t.valor_titulo)||0,emp,favDoc,(o.t.dt_vencimento||'').slice(0,10),praca,emp,'Título nº '+(o.t.numero_doc||'—')+' · Borderô nº '+d.bordero.numero));});
   }
   var body=notas.map(function(n){return '<div class="frame"><div class="inner">'+
     '<div class="hd"><svg viewBox="0 0 32 32" width="26" height="26"><g fill="none" stroke="#F5C518" stroke-width="3.4" stroke-linecap="round"><path d="M7 25 V8 L19 23 V8"/><path d="M23 8 h4 M23 16 h4"/></g></svg><div class="nm">'+esc(emp)+'</div><div class="tg">Nota promissória</div></div>'+n+'</div></div>';}).join('<div class="pbreak"></div>');
@@ -8031,6 +8064,7 @@ function refreshEmpContext(){
   if(document.getElementById('pror').classList.contains('on'))prorScreenBuscar();
   if(document.getElementById('pagamento').classList.contains('on'))pagBuscar();
   if(document.getElementById('docbx').classList.contains('on'))docBaixaBuscar();
+  if(document.getElementById('promissoria').classList.contains('on')&&typeof prReset==='function')prReset();
   if(document.getElementById('novobord').classList.contains('on')){var l=document.getElementById('nbEmpLabel');if(l){l.textContent=empName(currentEmp);l.className='emp e'+currentEmp;}if(nbCedId)nbCarregaRecompra(nbCedId);}
 }
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){

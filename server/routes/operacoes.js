@@ -133,7 +133,10 @@ router.get('/borderos', async (req, res) => {
     if (req.query.de) add('b.dt_movimentacao >= $?', req.query.de);
     if (req.query.ate) add('b.dt_movimentacao <= $?', req.query.ate);
     if (req.query.q) {
-      const c = condBusca(req.query.q, p, { nomes: ['p.nome'], docs: ['p.cpf_cnpj'] });
+      let c = condBusca(req.query.q, p, { nomes: ['p.nome'], docs: ['p.cpf_cnpj'] });
+      // nº do borderô digitado (até 8 dígitos) também acha o borderô pelo número
+      const qn = String(req.query.q).trim();
+      if (/^\d{1,8}$/.test(qn)) { p.push(qn); c = '(' + (c ? c + ' or ' : '') + 'b.numero::text = $' + p.length + ')'; }
       if (c) where.push(c);
     }
     const wsql = where.length ? 'where ' + where.join(' and ') : '';
