@@ -20,10 +20,11 @@ const banco = require('../conciliacao/banco');
 const { gerarFichasDocx } = require('../conciliacao/fichas');
 const { gerarBancoSaldo, gerarConferencia } = require('../conciliacao/planilhas');
 const { htmlsParaPdf } = require('../pdf_html');
-const drive = require('../drive');
+const google = require('./google');
 const router = express.Router();
 router.use(exigeDiretoria);
 
+// Drive: Negocial — Sistema › Impostos e conciliação › Conciliação bancária › <período>
 const PASTA_DRIVE = 'Conciliação bancária';
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const quem = (req) => (req.user && req.user.nome) || null;
@@ -120,7 +121,7 @@ router.get('/estado', async (req, res) => {
     const ult = await ultimaFechada();
     const aberta = (await query(`select id, mes_ref, de, ate, status, extrato_nome from conciliacao where status='aberta' order by criado_em desc limit 1`)).rows[0];
     res.json({
-      banco: ult ? { mes_ref: ult.mes_ref, status: ult.status, ate: d10(ult.ate), proxDe: addDias(d10(ult.ate), 1),
+      banco: ult ? { id: ult.id, mes_ref: ult.mes_ref, status: ult.status, ate: d10(ult.ate), proxDe: addDias(d10(ult.ate), 1),
         disponivel: banco.disponivel(ult.banco), borderos: ult.banco.borderos.length, arquivos: ult.arquivos } : null,
       aberta: aberta ? { id: aberta.id, mes_ref: aberta.mes_ref, de: d10(aberta.de), ate: d10(aberta.ate), extrato_nome: aberta.extrato_nome } : null,
       regras: await regras(),
@@ -300,6 +301,21 @@ async function arquivos(c, r, bancoNovo) {
   };
 }
 
+// grava os 3 arquivos + extratos usados na pasta do período (mesma conexão Google do resto do sistema)
+async function salvaNoDrive(c, arq) {
+  const links = {};
+  let pasta = null, driveErro = null;
+  try {
+    const t = await google.ensureTree();
+    const conc = await google.ensureFolder(PASTA_DRIVE, t.subs['Impostos e conciliação'].id);
+    const per = await google.ensureFolder(d10(c.de) + ' a ' + d10(c.ate), conc.id);
+    pasta = 'https://drive.google.com/drive/folders/' + per.id;
+    for (const [k, a] of Object.entries(arq)) links[k] = (await google.uploadNaPasta(per.id, a.buffer, a.nome, a.mime)).link;
+    for (const x of (c.extratos || [])) await google.uploadNaPasta(per.id, Buffer.from(x.b64, 'base64'), `Extrato ${x.banco} ${nomePeriodo(c)}.pdf`, 'application/pdf');
+  } catch (e) { driveErro = e.message; }
+  return { links, pasta, driveErro };
+}
+
 router.post('/:id(\\d+)/fechar', async (req, res) => {
   try {
     const c = await carrega(+req.params.id);
@@ -308,26 +324,27 @@ router.post('/:id(\\d+)/fechar', async (req, res) => {
     if (r.duvidas.length) return res.status(409).json({ error: `Ainda há ${r.duvidas.length} dúvida(s) para responder.` });
     const bancoNovo = banco.junta(r.base.banco, r);
     const arq = await arquivos(c, r, bancoNovo);
-    const links = {};
-    let driveErro = null, pasta = null;
-    // pasta do período no Drive: os 3 arquivos + os extratos usados, para conferência
-    const sub = PASTA_DRIVE + '/' + d10(c.de) + ' a ' + d10(c.ate);
-    if (await drive.configurado()) {
-      for (const [k, a] of Object.entries(arq)) {
-        try { const up = await drive.uploadArquivo(a.buffer, a.nome, a.mime, sub); links[k] = up.link; pasta = 'https://drive.google.com/drive/folders/' + up.pastaId; }
-        catch (e) { driveErro = e.message; }
-      }
-      for (const x of (c.extratos || [])) {
-        try { await drive.uploadArquivo(Buffer.from(x.b64, 'base64'), `Extrato ${x.banco} ${nomePeriodo(c)}.pdf`, 'application/pdf', sub); }
-        catch (e) { driveErro = e.message; }
-      }
-    } else driveErro = 'Google Drive não conectado';
+    const { links, pasta, driveErro } = await salvaNoDrive(c, arq);
     // refazer: substitui o fechamento anterior do mesmo período
     await query(`delete from conciliacao where status='fechada' and de >= $1::date and id<>$2`, [d10(c.de), c.id]);
     const resultado = { fichas: r.fichas, utilizacoes: r.utilizacoes, socios: r.socios, semPagamento: r.semPagamento, borderos: r.borderos, saldoInicial: r.saldoInicial, saldoFinal: r.saldoFinal };
     const c2 = (await query(`update conciliacao set status='fechada', resultado=$1, banco=$2, arquivos=$3, fechado_por=$4, fechado_em=now() where id=$5 returning *`,
       [JSON.stringify(resultado), JSON.stringify(bancoNovo), JSON.stringify({ links, pasta, driveErro, nomes: Object.fromEntries(Object.entries(arq).map(([k, a]) => [k, a.nome])) }), quem(req), c.id])).rows[0];
     res.json({ ok: true, ...resumo(c2, r), links, pasta, driveErro, disponivel: banco.disponivel(bancoNovo) });
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
+// reenvia ao Drive uma conciliação já fechada (ex.: a conexão com o Google tinha expirado)
+router.post('/:id(\\d+)/drive', async (req, res) => {
+  try {
+    const c = await carrega(+req.params.id);
+    if (c.status !== 'fechada') return res.status(409).json({ error: 'Conciliação ainda não fechada.' });
+    const arq = await arquivos(c, c.resultado, c.banco);
+    const r = await salvaNoDrive(c, arq);
+    const ant = c.arquivos || {};
+    await query('update conciliacao set arquivos=$1 where id=$2', [JSON.stringify({ ...ant, links: r.links, pasta: r.pasta, driveErro: r.driveErro }), c.id]);
+    if (r.driveErro) return res.status(502).json({ error: r.driveErro });
+    res.json({ ok: true, ...r });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 

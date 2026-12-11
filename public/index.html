@@ -8082,7 +8082,7 @@ function cbEstado(abreAberta){
       bc.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">'+
         '<div><div class="muted" style="font-size:11px;text-transform:uppercase">Banco de Saldo · conciliado até '+cbBR(d.banco.ate)+(d.banco.status==='importada'?' (planilha)':'')+'</div>'+
         '<div style="font-size:20px;font-weight:700">R$ '+fmtM(d.banco.disponivel)+' <span class="muted" style="font-size:12.5px;font-weight:400">disponível</span></div></div>'+
-        (d.banco.arquivos&&d.banco.arquivos.pasta?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(d.banco.arquivos.pasta)+'">Pasta da última conciliação no Drive</a>':'')+'</div>';
+        (d.banco.status==='fechada'?'<button class="sec" onclick="cbVer('+d.banco.id+')">Ver arquivos da última conciliação</button> ':'')+(d.banco.status==='fechada'&&d.banco.arquivos&&d.banco.arquivos.driveErro?'<span><button class="big" onclick="cbDrive('+d.banco.id+')">Enviar a última conciliação ao Drive</button> <span class="muted" id="cbDrvMsg" style="font-size:12.5px"></span></span>':'')+(d.banco.arquivos&&d.banco.arquivos.pasta?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(d.banco.arquivos.pasta)+'">Pasta da última conciliação no Drive</a>':'')+'</div>';
       document.getElementById('cbBtn').disabled=false;
     }
     cbRegras(d.regras||[]);
@@ -8131,7 +8131,7 @@ function cbMostra(r){CB.id=r.id;CB.res=r;var box=document.getElementById('cbRes'
       h+=r.duvidas.map(function(d,i){return cbDuvidaHtml(d,i);}).join('');
     }
     h+='<div class="acoes">'+
-      (r.duvidas.length?'<button class="big" onclick="cbSalvar()">Salvar respostas</button><a class="sec" style="text-decoration:none" target="_blank" href="/api/conciliacao/'+r.id+'/duvidas.pdf">Baixar PDF de dúvidas</a>':'')+
+      (r.duvidas.length?'<button class="big" onclick="cbSalvar()">Salvar respostas</button><button class="sec" onclick="cbBaixar(\'/api/conciliacao/'+r.id+'/duvidas.pdf\',\'Duvidas conciliacao.pdf\',true)">Baixar PDF de dúvidas</button>':'')+
       '<button class="big" '+(r.duvidas.length?'disabled title="Responda as dúvidas primeiro"':'')+' onclick="cbFechar()">Fechar conciliação e gerar 3 arquivos</button><span class="muted" id="cbResMsg" style="font-size:12.5px"></span></div>';
   }else h+=cbArquivosHtml(r);
   box.innerHTML=h;
@@ -8182,14 +8182,25 @@ function cbFechar(){var m=document.getElementById('cbResMsg');
   m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Gerando os 3 arquivos…</span>';
   cbApi('/api/conciliacao/'+CB.id+'/fechar',{}).then(function(r){
     if(r.error){m.textContent=r.error;return;}
-    r.arquivos={links:r.links,pasta:r.pasta,driveErro:r.driveErro};
+    r.arquivos={links:r.links,pasta:r.pasta,driveErro:r.driveErro,nomes:(r.arquivos&&r.arquivos.nomes)||null};if(r.driveErro&&gdriveChecaErro(r.driveErro))gdriveAviso();
     toast('Conciliação fechada. Saldo disponível R$ '+fmtM(r.disponivel));cbMostra(r);cbEstado(false);
   }).catch(function(e){m.textContent='Falha: '+e.message;});}
+function cbBaixar(url,nome,abrir){toast('Preparando arquivo…');
+  fetch(url).then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.error||('HTTP '+r.status));});return r.blob();}).then(function(b){
+    var u=URL.createObjectURL(b);if(abrir){window.open(u,'_blank');setTimeout(function(){URL.revokeObjectURL(u);},60000);return;}
+    var a=document.createElement('a');a.href=u;a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u);},5000);
+  }).catch(function(e){toast('Falha: '+e.message);});}
+function cbVer(id){cbApi('/api/conciliacao/'+id,null,'GET').then(function(r){if(r.error){toast(r.error);return;}cbMostra(r);});}
+function cbDrive(id){var m=document.getElementById('cbDrvMsg');if(m)m.innerHTML='<span class="gearTxt">'+gearHTML(16)+' Enviando ao Drive…</span>';
+  cbApi('/api/conciliacao/'+id+'/drive',{}).then(function(r){
+    if(r.error){if(gdriveChecaErro(r.error))gdriveAviso();if(m)m.textContent=gdriveChecaErro(r.error)?'A conexão com o Google Drive expirou: clique em "Reconectar Google Drive" (aviso no topo) e depois em Enviar ao Drive de novo.':r.error;return;}
+    toast('Arquivos salvos no Drive');if(CB.res&&CB.res.id===id){CB.res.arquivos={links:r.links,pasta:r.pasta,driveErro:null};cbMostra(CB.res);}cbEstado(false);
+  }).catch(function(e){if(m)m.textContent='Falha: '+e.message;});}
 function cbArquivosHtml(r){var a=r.arquivos||{},l=a.links||{},n={fichas:'Fichas de Lançamento (.docx)',banco:'Banco de Saldo (.xlsx)',conferencia:'Conferência (.xlsx)'};
-  var h='<div style="font-size:13.5px;margin:4px 0 8px"><b>Conciliação fechada.</b> '+(a.driveErro?'<span class="muted">Não salvou no Drive ('+esc(a.driveErro)+'). Baixe abaixo.</span>':'Os 3 arquivos e os extratos usados estão na pasta do período, dentro de Conciliação bancária no Drive.')+'</div><div class="acoes">'+(a.pasta?'<a class="big" style="text-decoration:none" target="_blank" href="'+cbA(a.pasta)+'">Abrir pasta no Drive</a>':'');
+  var h='<div style="font-size:13.5px;margin:4px 0 8px"><b>Conciliação fechada.</b> '+(a.driveErro?'<span class="muted">Não salvou no Drive'+(gdriveChecaErro(a.driveErro)?': a conexão com o Google expirou. Clique em "Reconectar Google Drive" (aviso no topo) e depois em <b>Enviar ao Drive</b>.':' ('+esc(a.driveErro)+').')+'</span> <button class="big" onclick="cbDrive('+r.id+')">Enviar ao Drive</button> <span class="muted" id="cbDrvMsg" style="font-size:12.5px"></span>':'Os 3 arquivos e os extratos usados estão na pasta do período, dentro de Conciliação bancária no Drive.')+'</div><div class="acoes">'+(a.pasta?'<a class="big" style="text-decoration:none" target="_blank" href="'+cbA(a.pasta)+'">Abrir pasta no Drive</a>':'');
   ['fichas','banco','conferencia'].forEach(function(k){
     h+=(l[k]?'<a class="sec" style="text-decoration:none" target="_blank" href="'+cbA(l[k])+'">'+n[k]+' no Drive</a>':'')+
-      '<a class="sec" style="text-decoration:none" href="/api/conciliacao/'+r.id+'/arquivo/'+k+'">Baixar '+n[k]+'</a>';});
+      '<button class="sec" onclick="cbBaixar(\'/api/conciliacao/'+r.id+'/arquivo/'+k+'\',\''+cbA((a.nomes&&a.nomes[k])||k)+'\')">Baixar '+n[k]+'</button>';});
   return h+'</div>';}
 function cbRegras(rs){var el=document.getElementById('cbRegras');
   if(!rs.length){el.style.display='none';return;}
