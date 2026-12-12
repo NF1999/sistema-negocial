@@ -6380,8 +6380,10 @@ function confirmaAcao(opts){
   document.getElementById('cfMsg').textContent=opts.msg||'';
   var yes=document.getElementById('cfYes');
   yes.textContent=opts.rotulo||'Confirmar';
-  yes.onclick=function(){closeModal();if(opts.onOk)opts.onOk();};
-  var nao=function(){closeModal();if(opts.onCancel)opts.onCancel();};
+  // opts.voltar: id do modal que estava aberto (ex.: cadModal) — reabre ao fechar a confirmação
+  var fecha=function(){closeModal();if(opts.voltar)openModal(opts.voltar);};
+  yes.onclick=function(){fecha();if(opts.onOk)opts.onOk();};
+  var nao=function(){fecha();if(opts.onCancel)opts.onCancel();};
   document.getElementById('cfNo').onclick=nao;
   document.getElementById('cfCancel').onclick=nao;
   openModal('confirmModal');
@@ -6804,6 +6806,17 @@ function renderCaPortal(portal){
 }
 function portalLiberar(){
   if(!caId)return;
+  if(document.getElementById('caPortalToggle').style.display!=='none'){ // já tem acesso: é reset de senha
+    var nome=document.getElementById('caNome').value||'este cedente';
+    confirmaAcao({titulo:'Resetar senha do portal',rotulo:'Resetar senha',voltar:'cadModal',
+      msg:'Resetar a senha do portal de '+nome+'?\n\nA senha atual deixa de valer na hora. O sistema gera uma senha temporária para você passar ao cedente, e ele troca no 1º acesso.',
+      onOk:portalLiberarExec});
+    return;
+  }
+  portalLiberarExec();
+}
+function portalLiberarExec(){
+  if(!caId)return;
   apiPatch('/api/cadastro/pessoas/'+caId+'/portal-acesso',{},'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
     document.getElementById('caPortalInfo').innerHTML='Acesso liberado. Login (CNPJ): <b>'+esc(r.login)+'</b> · senha temporária: <b style="color:var(--accent)">'+esc(r.senha_temporaria)+'</b> — passe ao cedente; ele troca no 1º acesso.';
@@ -6813,6 +6826,14 @@ function portalLiberar(){
   });
 }
 function portalToggle(){
+  if(!caId)return;var tgl=document.getElementById('caPortalToggle');var novo=tgl.dataset.ativo!=='1';
+  var nome=document.getElementById('caNome').value||'este cedente';
+  confirmaAcao(novo?{titulo:'Reativar acesso ao portal',rotulo:'Reativar acesso',voltar:'cadModal',
+      msg:'Reativar o acesso de '+nome+' ao portal do cedente?\n\nEle volta a entrar com o login e a senha que já tinha.',onOk:portalToggleExec}
+    :{titulo:'Suspender acesso ao portal',rotulo:'Suspender acesso',voltar:'cadModal',
+      msg:'Suspender o acesso de '+nome+' ao portal do cedente?\n\nEle não consegue mais entrar até você reativar. A senha e os dados continuam guardados.',onOk:portalToggleExec});
+}
+function portalToggleExec(){
   if(!caId)return;var tgl=document.getElementById('caPortalToggle');var novo=tgl.dataset.ativo!=='1';
   apiPatch('/api/cadastro/pessoas/'+caId+'/portal-acesso',{ativo:novo}).then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
@@ -8232,7 +8253,9 @@ function usuNovo(){var login=document.getElementById('uLogin').value.trim(),nome
     toast('Usuário criado · senha temporária '+r.senha_temporaria);document.getElementById('uLogin').value='';document.getElementById('uNome').value='';usuCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 function usuNivel(id,v){apiPatch('/api/config/usuarios/'+id,{nivel:v},'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);usuCarrega();return;}toast('Nível atualizado');usuCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 function usuToggle(id,ativo){apiPatch('/api/config/usuarios/'+id,{ativo:!ativo},'PUT').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast(ativo?'Usuário desativado':'Usuário ativado');usuCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
-function usuReset(id,nome){if(!confirm('Resetar a senha de '+nome+'? Ele vai usar a senha temporária e trocar no próximo acesso.'))return;
+function usuReset(id,nome){confirmaAcao({titulo:'Resetar senha',rotulo:'Resetar senha',
+  msg:'Resetar a senha de '+nome+'?\n\nA senha atual deixa de valer. Ele vai usar a senha temporária e trocar no próximo acesso.',onOk:function(){usuResetExec(id);}});}
+function usuResetExec(id){
   apiPatch('/api/config/usuarios/'+id+'/reset-senha',{},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}toast('Senha resetada · temporária '+r.senha_temporaria);usuCarrega();}).catch(function(e){toast('Falha: '+e.message);});}
 function mlOpen(){openModal('mailModal');var sel=document.getElementById('mlAcct');
   document.getElementById('mlReader').innerHTML='<div class="mlmsg">Carregando…</div>';
@@ -8537,7 +8560,7 @@ document.querySelectorAll('.modal').forEach(function(m){
     if(e.target.closest('[data-close]')){closeModal();return;}
     // clicar fora (no fundo): o cadastro só fecha pelo X/Salvar; os demais fecham,
     // mas só se o clique começou e terminou no fundo (evita fechar ao arrastar p/ selecionar texto).
-    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='agModal' && m.id!=='agAtrModal')closeModal();
+    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='confirmModal' && m.id!=='agModal' && m.id!=='agAtrModal')closeModal();
   });
 });
 
