@@ -21,6 +21,15 @@ async function htmlsParaPdf(htmls) {
     const out = [];
     for (const h of htmls) {
       const page = await browser.newPage();
+      // o PDF só usa o que vem dentro do próprio HTML e imagens/fontes da internet:
+      // nunca arquivos do servidor nem endereços internos
+      await page.route('**/*', (route) => {
+        const u = route.request().url();
+        if (/^(data|blob|about):/i.test(u)) return route.continue();
+        let h = ''; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return route.abort(); h = x.hostname; } catch (e) { return route.abort(); }
+        if (/^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|metadata)/i.test(h)) return route.abort();
+        return route.continue();
+      });
       await page.setContent(h.html, { waitUntil: 'load', timeout: 30000 });
       const buffer = await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
       await page.close();
