@@ -2755,7 +2755,7 @@ function sitBord(c){return {N:'Normal',C:'Cancelado',T:'Transferido'}[c]||c||'�
 function stMap(c){return {A:'Acompanhado',B:'Bloqueado',N:'Normal'}[c]||'';}
 function stBadge(c){var m=stMap(c);if(!m||c==='N')return '';var col=c==='B'?'#e86d6d':'#f0b24b';var bg=c==='B'?'rgba(232,109,109,.14)':'rgba(240,178,75,.14)';return '<span class="stb" style="color:'+col+';background:'+bg+';border:1px solid '+col+'">'+m+'</span>';}
 function rsBadge(t){if(!t)return '';return '<span class="stb" title="restrição" style="color:#e0a0a0;background:rgba(200,80,80,.12);border:1px solid #a44">'+esc(t)+'</span>';}
-function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 // ===== ordenação de tabelas por coluna (setas no cabeçalho) =====
 function sortVal(td,tipo){
   var s=(td?td.textContent:'').trim();

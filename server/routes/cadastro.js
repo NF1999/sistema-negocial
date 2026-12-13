@@ -7,7 +7,7 @@ const { condBusca } = require('../busca');
 const { hashSenha, exigeLogin, exigeDiretoria } = require('../auth');
 const router = express.Router();
 
-const { senhaTemporaria: senhaTemp } = require('../auth');
+const { senhaTemporaria: senhaTemp, esqueceSessao } = require('../auth');
 
 const STATUS = { A: 'Acompanhado', B: 'Bloqueado', N: 'Normal' };
 
@@ -125,6 +125,7 @@ router.post('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (req
     if (existe) {
       await query(`update usuario set login=$1, senha_hash=$2, senha_salt=$3, trocar_senha=true, ativo=true where id=$4`,
         [login, hash, salt, existe.id]);
+      esqueceSessao(existe.id); // a senha antiga e as sessões abertas param de valer na hora
     } else {
       // garante login único (um CNPJ pode já existir por engano)
       const dup = (await query('select id from usuario where lower(login)=lower($1)', [login])).rows[0];
@@ -144,6 +145,7 @@ router.patch('/pessoas/:id/portal-acesso', exigeLogin, exigeDiretoria, async (re
     const ativo = req.body.ativo !== false;
     const r = (await query(`update usuario set ativo=$1 where cedente_id=$2 and nivel='cedente' returning id`, [ativo, id])).rows[0];
     if (!r) return res.status(404).json({ error: 'Esse cedente ainda não tem acesso ao portal' });
+    esqueceSessao(r.id); // suspensão vale na hora, inclusive para quem está com o portal aberto
     res.json({ ok: true, ativo });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

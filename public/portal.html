@@ -211,7 +211,7 @@ function salvarSenha(){var a=document.getElementById('sAtual').value,n=document.
      if(x.d.token)setTok(x.d.token);
      document.getElementById('senhaModal').classList.remove('open');toast('Senha alterada com sucesso');carregar();});}
 
-function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 
 document.getElementById('buscaSac').addEventListener('input',function(){TIT_LIMIT=80;renderTitulos();});
 document.getElementById('entrar').onclick=entrar;

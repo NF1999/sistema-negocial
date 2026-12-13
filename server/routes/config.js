@@ -272,6 +272,7 @@ router.put('/usuarios/:id', exigeLogin, exigeDiretoria, async (req, res) => {
     if (req.body.cedente_id !== undefined) { vals.push(req.body.cedente_id ? Number(req.body.cedente_id) : null); sets.push(`cedente_id=$${vals.length}`); }
     vals.push(id);
     await query(`update usuario set ${sets.join(', ')} where id=$${vals.length}`, vals);
+    auth.esqueceSessao(id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -285,6 +286,7 @@ router.post('/usuarios/:id/reset-senha', exigeLogin, exigeDiretoria, async (req,
     const temp = auth.senhaTemporaria();
     const { hash, salt } = auth.hashSenha(temp);
     await query('update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=true where id=$3', [hash, salt, id]);
+    auth.esqueceSessao(id);
     res.json({ ok: true, senha_temporaria: temp });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });

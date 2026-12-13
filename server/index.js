@@ -22,6 +22,21 @@ const { runMigrations } = require('./migrate');
 const { docsNaResposta } = require('./formato');
 
 const app = express();
+app.disable('x-powered-by');
+// Cabeçalhos de segurança em todas as respostas: só HTTPS, o navegador não "adivinha" tipo de
+// arquivo, o sistema não pode ser aberto dentro de página de terceiros (clickjacking) e o
+// endereço das telas não vaza para outros sites.
+app.use((req, res, next) => {
+  res.set({
+    'Strict-Transport-Security': 'max-age=31536000',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+  });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store'); // dados nunca ficam em cache
+  next();
+});
 // o aviso de cessão por e-mail leva a carta e os boletos (HTML) no corpo: limite maior só nessa rota
 app.use('/api/operacoes/borderos/:id/aviso-email', express.json({ limit: '15mb' }));
 app.use('/api/operacoes/borderos/:id/envio-cedente', express.json({ limit: '15mb' }));
