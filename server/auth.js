@@ -5,6 +5,16 @@ const { query } = require('./db');
 
 // ---- senha (8 dígitos numéricos) ----
 function senhaValida(s) { return /^[0-9]{8}$/.test(String(s || '')); }
+// senha nova não pode ser óbvia: todos os dígitos iguais, sequência (12345678, 87654321),
+// a senha temporária antiga do sistema ou repetições (12121212, 12341234). O login do cedente
+// é o CNPJ (público), então uma senha óbvia seria a primeira a ser tentada.
+function senhaFraca(s) {
+  s = String(s || '');
+  if (/^(\d)\1{7}$/.test(s)) return true;
+  if ('0123456789012'.includes(s) || '9876543210987'.includes(s)) return true;
+  if (s === '10203040' || /^(\d\d)\1{3}$/.test(s) || /^(\d{4})\1$/.test(s)) return true;
+  return false;
+}
 // senha temporária aleatória de 8 dígitos (passada pela Diretoria ao usuário)
 function senhaTemporaria() {
   let s = ''; for (let i = 0; i < 8; i++) s += crypto.randomInt(0, 10);
@@ -38,13 +48,16 @@ async function getSecret() {
 }
 
 // ---- token (payload.b64 . assinatura) ----
+// "versão da senha": muda sempre que a senha é trocada ou resetada (o salt é novo a cada troca).
+// Vai dentro do token; se a senha mudar, os tokens antigos deixam de valer na hora.
+function versaoSenha(u) { return String((u && u.senha_salt) || '').slice(0, 12); }
 function b64(obj) { return Buffer.from(JSON.stringify(obj)).toString('base64url'); }
 function sign(data, secret) { return crypto.createHmac('sha256', secret).update(data).digest('base64url'); }
 
 async function emiteToken(usuario) {
   const secret = await getSecret();
   const payload = { id: usuario.id, nome: usuario.nome, nivel: usuario.nivel,
-    cedente_id: usuario.cedente_id || null, ts: !!usuario.trocar_senha, exp: Date.now() + 12 * 3600 * 1000 };
+    cedente_id: usuario.cedente_id || null, ts: !!usuario.trocar_senha, sv: versaoSenha(usuario), exp: Date.now() + 12 * 3600 * 1000 };
   const data = b64(payload);
   return data + '.' + sign(data, secret);
 }
@@ -76,7 +89,7 @@ async function confereEstadoOAuth(st) {
 // o link do navegador não leva cabeçalho: o token vem em ?t=
 async function diretoriaPelaQuery(req) {
   const u = await leToken(String(req.query.t || '')).catch(() => null);
-  return !!(u && u.nivel === 'diretoria' && !u.ts);
+  return !!(u && u.nivel === 'diretoria' && !u.ts && (await sessaoValida(u).catch(() => false)));
 }
 
 // ---- middlewares ----
@@ -91,8 +104,8 @@ async function comUsuario(req, res, next) {
 }
 // exige login
 async function exigeLogin(req, res, next) {
-  const u = await leToken(tokenDaReq(req));
-  if (!u) return res.status(401).json({ error: 'Faça login para continuar' });
+  const u = await leToken(tokenDaReq(req)).catch(() => null);
+  if (!u || !(await sessaoValida(u).catch(() => false))) return res.status(401).json({ error: 'Faça login para continuar' });
   req.user = u; next();
 }
 // exige diretoria
@@ -100,6 +113,24 @@ function exigeDiretoria(req, res, next) {
   if (!req.user || req.user.nivel !== 'diretoria') return res.status(403).json({ error: 'Acesso restrito à Diretoria' });
   next();
 }
+
+// ---- a sessão ainda vale? ----
+// O token sozinho valeria por 12 h mesmo depois de o acesso ser suspenso ou a senha resetada.
+// Aqui confere no banco (com um cache curto de 20 s): usuário ativo, mesmo nível/cedente e
+// a mesma senha de quando o token foi emitido.
+const _sessao = new Map();
+async function sessaoValida(p) {
+  const agora = Date.now(), c = _sessao.get(p.id);
+  let u = c && agora - c.t < 20000 ? c.u : null;
+  if (!u) {
+    u = (await query('select ativo, nivel, cedente_id, senha_salt from usuario where id=$1', [p.id])).rows[0] || { ativo: false };
+    _sessao.set(p.id, { u, t: agora });
+  }
+  return !!(u.ativo && u.nivel === p.nivel && String(u.cedente_id || '') === String(p.cedente_id || '')
+    && p.sv && p.sv === versaoSenha(u));
+}
+// chamar depois de mudar senha/ativo/nível de um usuário (vale na hora, sem esperar o cache)
+function esqueceSessao(id) { if (id == null) _sessao.clear(); else _sessao.delete(Number(id)); }
 
 // ---- portão geral da API ----
 // Tudo em /api exige login. O cedente só alcança o portal e o próprio login;
@@ -115,7 +146,7 @@ async function portaoApi(req, res, next) {
   const rota = req.path; // relativo a /api
   if (ABERTOS.some((r) => r.test(rota))) return next();
   const u = await leToken(tokenDaReq(req)).catch(() => null);
-  if (!u) return res.status(401).json({ error: 'Faça login para continuar' });
+  if (!u || !(await sessaoValida(u).catch(() => false))) return res.status(401).json({ error: 'Faça login para continuar' });
   req.user = u;
   if (rota.startsWith('/auth/')) return next();
   if (u.ts) return res.status(403).json({ error: 'Troque a senha temporária para continuar', trocar_senha: true });
@@ -134,9 +165,13 @@ function _reg(chave) {
   if (!r || agora - r.ini > JANELA) { r = { n: 0, ini: agora }; _falhas.set(chave, r); }
   return r;
 }
+// O primeiro item do X-Forwarded-For é escrito pelo próprio visitante (dá para falsificar e
+// fugir da trava por endereço). Usa o IP que o Cloudflare/Render informam, ou o último da lista.
 function ipDaReq(req) {
-  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return xf || req.socket.remoteAddress || '?';
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (cf) return cf;
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return xf[xf.length - 1] || req.socket.remoteAddress || '?';
 }
 function bloqueado(login, ip) {
   const agora = Date.now();
@@ -189,5 +224,5 @@ async function recuperaAcesso() {
   } catch (e) { console.error('recuperaAcesso:', e.message); }
 }
 
-module.exports = { estadoOAuth, confereEstadoOAuth, diretoriaPelaQuery, senhaValida, senhaTemporaria, portaoApi, bloqueado, registraFalha, limpaFalhas, ipDaReq, hashSenha, verificaSenha, emiteToken, leToken,
+module.exports = { senhaFraca, esqueceSessao, versaoSenha, estadoOAuth, confereEstadoOAuth, diretoriaPelaQuery, senhaValida, senhaTemporaria, portaoApi, bloqueado, registraFalha, limpaFalhas, ipDaReq, hashSenha, verificaSenha, emiteToken, leToken,
   comUsuario, exigeLogin, exigeDiretoria, semeiaUsuarios, SENHA_TEMP };

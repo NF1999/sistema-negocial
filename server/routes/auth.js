@@ -74,6 +74,7 @@ router.post('/trocar-senha', a.exigeLogin, async (req, res) => {
     const atual = String((req.body && req.body.senha_atual) || '');
     const nova = String((req.body && req.body.nova) || '');
     if (!a.senhaValida(nova)) return res.status(400).json({ error: 'A nova senha deve ter 8 dígitos numéricos' });
+    if (a.senhaFraca(nova)) return res.status(400).json({ error: 'Senha muito fácil de adivinhar (sequência ou números repetidos). Escolha outra.' });
     const u = (await query('select * from usuario where id=$1', [req.user.id])).rows[0];
     if (!u) return res.status(401).json({ error: 'Sessão inválida' });
     if (!a.verificaSenha(atual, u.senha_hash, u.senha_salt)) {
@@ -82,8 +83,9 @@ router.post('/trocar-senha', a.exigeLogin, async (req, res) => {
     if (atual === nova) return res.status(400).json({ error: 'A nova senha deve ser diferente da atual' });
     const { hash, salt } = a.hashSenha(nova);
     await query('update usuario set senha_hash=$1, senha_salt=$2, trocar_senha=false where id=$3', [hash, salt, u.id]);
-    // novo token já sem a marca de senha temporária
-    const token = await a.emiteToken({ ...u, trocar_senha: false });
+    a.esqueceSessao(u.id);
+    // novo token já sem a marca de senha temporária (e com a senha nova: os tokens antigos caem)
+    const token = await a.emiteToken({ ...u, senha_salt: salt, trocar_senha: false });
     res.json({ ok: true, token });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
