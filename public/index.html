@@ -1966,6 +1966,16 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="ecBody"></div>
 </div></div>
 
+<div class="modal" id="cvModeloModal"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2" id="cvmTitle">Texto padrão da mensagem</div><div class="rl">modelo usado na relação de vencidos</div></div><button class="x" data-close>×</button></div>
+  <div class="mbody" id="cvmBody"></div>
+</div></div>
+
+<div class="modal" id="cvSeqModal"><div class="sheet" style="max-width:760px">
+  <div class="mh"><div><div class="nm2" id="csTitle">Envio de cobrança sequencial</div><div class="rl">um e-mail por cedente, um depois do outro</div></div><button class="x" onclick="cvSeqFechar()">×</button></div>
+  <div class="mbody" id="csBody"></div>
+</div></div>
+
 <div class="modal" id="cvMailModal"><div class="sheet" style="max-width:720px">
   <div class="mh"><div><div class="nm2" id="cmTitle">Enviar relação de vencidos</div><div class="rl">e-mail com a relação em PDF anexada</div></div><button class="x" data-close>×</button></div>
   <div class="mbody" id="cmBody"></div>
@@ -5757,7 +5767,7 @@ function cvToggle(tid){COB.sel[tid]=!COB.sel[tid];cvRender();}
 function cvTodos(i,val){(COB.sacados[i].titulos||[]).forEach(function(t){COB.sel[t.id]=val;});cvRender();}
 function cvFone(sac){var f=(sac.celular||sac.telefone||'').replace(/\D/g,'');if(!f)return '';if(f.length<=11&&f.indexOf('55')!==0)f='55'+f;return f;}
 function cvMensagem(sac){
-  var modelo=document.getElementById('cvModelo')?document.getElementById('cvModelo').value:(COB.modelo||'');
+  var modelo=COB.modelo||'';
   var isCed=(COB.alvo==='cedente');
   var sel=cvSelTit(sac).slice().sort(function(a,b){return String(a.dt_vencimento).localeCompare(String(b.dt_vencimento));});
   var total=sel.reduce(function(a,t){return a+(Number(t.valor_titulo)||0);},0);
@@ -5790,9 +5800,11 @@ function cvRender(){
   res.innerHTML='Encontrados <b>'+(COB.resumo.titulos)+'</b> título(s) em aberto de <b>'+COB.resumo.sacados+'</b> '+termo+'(s) · total R$ '+cvMoeda(COB.resumo.total)+(COB.resumo.truncado?' <span class="cvtag">lista grande: só os vencidos mais recentes aparecem — use o período ou a busca</span>':'')+'<br>Marcados: <b>'+totSel+'</b> título(s) · <b>'+nSelSac+'</b> '+termo+'(s) receberá(ão) '+(COB.alvo==='cedente'?'a relação':'cobrança')+' · R$ '+cvMoeda(valSel);
   if(!sacs.length){el.innerHTML='<div class="empty" style="padding:24px;text-align:center;color:var(--muted)">Nenhum título vencido em aberto com esses filtros.</div>';return;}
   var isCed=(COB.alvo==='cedente');
-  var head='<div class="avfield"><label>Mensagem da '+(isCed?'relação ao cedente':'cobrança')+' <span class="muted">(campos automáticos: '+(isCed?'{cedente} {cedente_cnpj}':'{sacado} {cedente} {cedente_cnpj}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
-    '<textarea id="cvModelo" rows="7" oninput="COB.modelo=this.value;cvPrev()">'+esc(COB.modelo||'')+'</textarea>'+
-    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="cvSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>';
+  var nSeq=cvSeqLista().length;
+  var head='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'+
+    '<button class="btnghost" onclick="cvModeloAbrir()" title="Ver ou mudar o texto padrão da mensagem">✎ Texto padrão da mensagem</button>'+
+    (isCed?'<button class="btnmini-ok" onclick="cvSeqAbrir()" '+(nSeq?'':'disabled ')+'title="Manda um e-mail para cada cedente marcado abaixo, um depois do outro">✉ Envio de cobrança sequencial ('+nSeq+')</button>':'')+
+    '</div>';
   var corpo=sacs.map(function(sac,i){
     var c=sac.contato;
     var badge=c?'<span class="avbadge ok">última cobrança '+cvData(c.ultimo)+'</span>':'<span class="avbadge">nunca cobrado</span>';
@@ -5831,8 +5843,117 @@ function cvDesfazer(envioId){
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function cvPrev(){(COB.sacados||[]).forEach(function(sac,i){var p=document.getElementById('cvPrev'+i);if(p)p.innerHTML=esc(cvMensagem(sac)).replace(/\n/g,'<br>');});}
+// ===== Texto padrão da mensagem: pop-up (só fecha no Salvar ou X) =====
+function cvModeloAbrir(){
+  var isCed=(COB.alvo==='cedente');var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  document.getElementById('cvmTitle').textContent='Texto padrão da mensagem '+(isCed?'ao cedente':'ao sacado');
+  document.getElementById('cvmBody').innerHTML=
+    '<div class="avfield"><label>Mensagem <span class="muted">(campos automáticos: '+(isCed?'{cedente} {cedente_cnpj}':'{sacado} {cedente} {cedente_cnpj}')+' {titulos} {total} {empresa} {pix} {data})</span></label>'+
+    '<textarea id="cvModelo" rows="14">'+esc(COB.modelo||'')+'</textarea></div>'+
+    '<div class="muted" style="font-size:12px;margin:-4px 0 12px">Este texto é usado no WhatsApp texto, no Copiar e no e-mail na opção "PDF anexo + relação no texto".'+(ehDir?'':' Só a diretoria grava como padrão; para você, vale até sair desta tela.')+'</div>'+
+    '<div class="avacts" style="display:flex;gap:10px"><button class="btnmini-ok" onclick="cvSalvarModelo()">'+(ehDir?'Salvar':'Usar este texto')+'</button></div>';
+  openModal('cvModeloModal');
+}
 function cvSalvarModelo(){var m=document.getElementById('cvModelo').value;
-  apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
+  var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  if(!ehDir){COB.modelo=m;closeModalId('cvModeloModal');cvPrev();toast('Texto aplicado nesta tela');return;}
+  apiPatch('/api/cobranca/modelo',{modelo:m,alvo:COB.alvo||'sacado'},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}COB.modelo=m;closeModalId('cvModeloModal');cvPrev();toast('Texto padrão salvo');}).catch(function(e){toast('Falha: '+e.message);});}
+
+// ===== Envio de cobrança sequencial: um e-mail por cedente marcado, um depois do outro =====
+// usa o mesmo envio do botão ✉ E-mail (POST /api/cobranca/envio-email, PDF anexo, assinatura, log)
+var CS=null;
+function cvSeqLista(){return (COB&&COB.sacados||[]).map(function(s,i){return i;}).filter(function(i){return cvSelTit(COB.sacados[i]).length>0;});}
+function cvSeqAbrir(){
+  var idx=cvSeqLista();if(!idx.length){toast('Marque ao menos um cedente');return;}
+  if(CS&&CS.rodando){openModal('cvSeqModal');return;}
+  var fmt=(function(){try{return localStorage.getItem('cvMailFormato')==='texto'?'texto':'pdf';}catch(e){return 'pdf';}})();
+  CS={fase:'carregando',formato:fmt,acct:'',contas:[],temSig:false,sig:false,bcc:'',parar:false,rodando:false,
+    itens:idx.map(function(i){var sac=COB.sacados[i];var to=cvEmails(sac);return {i:i,nome:sac.nome||'—',to:to,n:cvSelTit(sac).length,total:cvTotalSel(sac),st:to?'fila':'sem',msg:to?'':'sem e-mail cadastrado'};})};
+  document.getElementById('csBody').innerHTML='<div style="padding:18px 0;text-align:center">'+gearHTML(24)+'</div>';openModal('cvSeqModal');
+  fetch('/api/cobranca/envio-email/info').then(function(r){return r.json();}).then(function(d){
+    if(d.error){toast('Erro: '+d.error);return;}
+    CS.contas=d.contas_email||[];CS.acct=(CS.contas.filter(function(c){return c.id==='locaweb';})[0]||CS.contas[0]||{}).id||'';
+    CS.temSig=CS.sig=!!d.tem_assinatura;CS.fase='pronto';cvSeqRender();
+  }).catch(function(e){toast('Falha: '+e.message);});
+}
+function cvSeqCampo(k,v){if(CS)CS[k]=v;}
+function cvSeqFormato(f){if(!CS||CS.rodando)return;CS.formato=f;try{localStorage.setItem('cvMailFormato',f);}catch(e){}cvSeqRender();}
+function cvSeqRender(){
+  var c=CS;if(!c||c.fase==='carregando')return;
+  var ok=c.itens.filter(function(x){return x.st==='ok';}).length,er=c.itens.filter(function(x){return x.st==='erro';}).length,
+      sem=c.itens.filter(function(x){return x.st==='sem';}).length,fila=c.itens.filter(function(x){return x.st==='fila';}).length;
+  var aEnviar=c.itens.filter(function(x){return x.st!=='sem';}).length;
+  var ico={fila:'<span class="muted">aguardando</span>',env:'<span style="color:#F5C518">'+gearHTML(14)+' enviando…</span>',ok:'<span style="color:#9fe0a0">✓ enviado</span>',
+    erro:'<span style="color:#f0b4b4">✗ falhou</span>',sem:'<span style="color:#e8c07a">— pulado</span>',parado:'<span class="muted">não enviado (parado)</span>'};
+  var linhas=c.itens.map(function(x,k){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:6px 8px;color:var(--muted)">'+(k+1)+'</td><td style="padding:6px 8px"><b>'+esc(x.nome)+'</b><div class="muted" style="font-size:11.5px">'+(x.to?esc(x.to):'')+(x.msg?'<span style="color:'+(x.st==='ok'?'#9fe0a0':'#e8a0a0')+'">'+(x.to?' · ':'')+esc(x.msg)+'</span>':'')+'</div></td>'+
+    '<td style="padding:6px 8px;text-align:right;white-space:nowrap">'+x.n+' tít. · R$ '+cvMoeda(x.total)+'</td><td style="padding:6px 8px;white-space:nowrap">'+(ico[x.st]||'')+'</td></tr>';}).join('');
+  var tabela='<div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0 12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'+linhas+'</table></div>';
+  var opt=function(v,t){var on=(c.formato===v);return '<label class="avck" style="margin-right:16px"><input type="radio" name="csFmt" '+(on?'checked ':'')+(c.fase!=='pronto'?'disabled ':'')+'onchange="cvSeqFormato(\''+v+'\')"> <span>'+t+'</span></label>';};
+  var h='';
+  if(c.fase==='pronto'){
+    h='<div class="avnote">Vou mandar <b>'+aEnviar+'</b> e-mail(s), um para cada cedente marcado, na ordem da lista. Cada um leva a relação em PDF só com os títulos marcados daquele cedente — igual ao botão ✉ E-mail.'+(sem?' <b>'+sem+'</b> cedente(s) sem e-mail ficam de fora.':'')+'</div>'+
+      '<div class="avfield"><label>O que enviar</label><div>'+opt('pdf','Só o PDF anexo (mensagem curta)')+opt('texto','PDF anexo + relação no texto')+'</div></div>'+
+      '<div class="avfield"><label>De</label>'+(c.contas.length?'<select onchange="cvSeqCampo(\'acct\',this.value)">'+c.contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>':'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>')+'</div>'+
+      '<div class="avfield"><label>Cco (cópia oculta em todos)</label><input value="'+esc(c.bcc)+'" oninput="cvSeqCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
+      '<div class="avfield"><label>Assinatura</label>'+(c.temSig?'<label class="avck"><input type="checkbox" '+(c.sig?'checked ':'')+'onchange="cvSeqCampo(\'sig\',this.checked)"> <span>Incluir minha assinatura no fim de cada e-mail</span></label>':'<span class="muted" style="font-size:13px">Você ainda não cadastrou sua assinatura.</span>')+'</div>'+
+      tabela+
+      '<div class="avacts" style="display:flex;gap:10px"><button class="btnmini-ok" onclick="cvSeqIniciar()" '+(aEnviar&&c.contas.length?'':'disabled')+'>✉ Iniciar envio ('+aEnviar+')</button></div>';
+  } else {
+    var feito=ok+er;var pct=aEnviar?Math.round(100*feito/aEnviar):100;
+    h=(c.fase==='fim'?'<div class="avnote" style="border-color:'+(er?'#a44':'#2e5531')+';color:'+(er?'#f0b4b4':'#9fe0a0')+'">'+(c.parar&&fila?'Envio parado. ':'Envio concluído. ')+'<b>'+ok+'</b> enviado(s)'+(er?' · <b>'+er+'</b> com falha':'')+(sem?' · '+sem+' sem e-mail':'')+(fila?' · '+fila+' não enviado(s)':'')+'.</div>'
+        :'<div class="avnote">Enviando '+(feito+1>aEnviar?aEnviar:feito+1)+' de '+aEnviar+'… Pode deixar esta janela aberta; não feche a aba do sistema.</div>')+
+      '<div style="height:8px;background:#222;border-radius:6px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+pct+'%;background:#F5C518;transition:width .3s"></div></div>'+
+      '<div class="muted" style="font-size:12px">'+ok+' enviado(s) · '+er+' falha(s) · '+fila+' na fila</div>'+tabela+
+      '<div class="avacts" style="display:flex;gap:10px;flex-wrap:wrap">'+
+        (c.fase==='rodando'?'<button class="btnghost" onclick="cvSeqParar()" '+(c.parar?'disabled':'')+'>'+(c.parar?'Parando depois deste…':'■ Parar')+'</button>':'')+
+        (c.fase==='fim'&&(er||fila)?'<button class="btnmini-ok" onclick="cvSeqRetentar()">↻ Tentar de novo os que faltaram ('+(er+fila)+')</button>':'')+
+        (c.fase==='fim'?'<button class="btnghost" onclick="cvSeqFechar()">Fechar</button>':'')+
+      '</div>';
+  }
+  document.getElementById('csBody').innerHTML=h;
+}
+function cvSeqParar(){if(CS&&CS.rodando){CS.parar=true;cvSeqRender();}}
+function cvSeqFechar(){
+  if(CS&&CS.rodando){if(!confirm('O envio ainda está em andamento. Parar depois do e-mail atual e fechar?'))return;CS.parar=true;}
+  closeModalId('cvSeqModal');
+}
+function cvSeqRetentar(){if(!CS||CS.rodando)return;CS.itens.forEach(function(x){if(x.st==='erro'||x.st==='parado'){x.st='fila';x.msg='';}});cvSeqIniciar();}
+async function cvSeqIniciar(){
+  var c=CS;if(!c||c.rodando)return;
+  if(c.bcc&&!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(c.bcc.trim())){toast('Cco inválido');return;}
+  c.rodando=true;c.parar=false;c.fase='rodando';cvSeqRender();
+  var hoje=new Date();var dt=('0'+hoje.getDate()).slice(-2)+'-'+('0'+(hoje.getMonth()+1)).slice(-2)+'-'+hoje.getFullYear();
+  var isCed=(COB.alvo==='cedente');var mudou=false;
+  for(var k=0;k<c.itens.length;k++){
+    var x=c.itens[k];if(x.st!=='fila')continue;
+    if(c.parar){x.st='parado';continue;}
+    var sac=COB.sacados[x.i];var sel=cvSelTit(sac);
+    if(!sel.length){x.st='sem';x.msg='nenhum título marcado';continue;}
+    x.st='env';cvSeqRender();
+    var texto=c.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,c.sig);
+    var corpo=JSON.stringify({sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),
+      acct:c.acct,to:x.to,bcc:c.bcc,assunto:(isCed?'Relação de títulos vencidos':'Títulos vencidos em aberto')+' — '+(sac.nome||'')+' — '+cvData(hoje.toISOString().slice(0,10)),
+      texto:texto,arquivo:'Títulos vencidos - '+(sac.nome||'')+' - '+dt+'.pdf',pdf_html:cvPdfHtml(sac),assinatura:!!c.sig});
+    var res=null,erro='';
+    // até 2 tentativas por cedente (o servidor já tenta 3x na Locaweb); espera curta entre elas
+    for(var t=0;t<2;t++){
+      try{res=await fetch('/api/cobranca/envio-email',{method:'POST',headers:{'Content-Type':'application/json'},body:corpo}).then(function(r){return r.json();});
+        if(res&&!res.error){erro='';break;}erro=(res&&res.error)||'falha no envio';res=null;}
+      catch(e){erro=e.message;res=null;}
+      if(t===0)await new Promise(function(ok){setTimeout(ok,4000);});
+    }
+    if(res){x.st='ok';x.msg='';mudou=true;
+      var agora=res.quando||new Date().toISOString();sac.contato={ultimo:agora,canais:'email'};
+      sel.forEach(function(tt){tt.ultima_cobranca={id:res.id,ultimo:agora,canal:'email',por:(window.NEG_USER&&NEG_USER.nome)||null};});}
+    else{x.st='erro';x.msg=erro;}
+    cvSeqRender();
+    // pausa pequena entre um e-mail e outro para não sobrecarregar o servidor de e-mail
+    if(k<c.itens.length-1&&!c.parar)await new Promise(function(ok){setTimeout(ok,1500);});
+  }
+  c.rodando=false;c.fase='fim';cvSeqRender();if(mudou)cvRender();
+  var ok=c.itens.filter(function(x){return x.st==='ok';}).length,er=c.itens.filter(function(x){return x.st==='erro';}).length;
+  toast('Envio sequencial: '+ok+' enviado(s)'+(er?', '+er+' com falha':''));
+}
 function cvEnviar(i,canal){
   var sac=COB.sacados[i];if(!cvSelTit(sac).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(sac);
   if(canal==='whatsapp_pdf'){var f2=cvFone(sac);if(!f2){toast((COB.alvo==='cedente'?'Cedente':'Sacado')+' sem celular');return;}
