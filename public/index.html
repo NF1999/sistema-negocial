@@ -7367,6 +7367,7 @@ function nbNumeraParcelas(parsed){
 // aplica um resultado de parse: casa cedente, garante sacado, adiciona linhas
 async function nbApplyParsed(parsed,ctx){
   if(parsed.cedente_doc&&!ctx.cedDoc)ctx.cedDoc=parsed.cedente_doc;
+  if(!parsed.cedente_doc&&parsed.cedente_nome&&!ctx.cedNome)ctx.cedNome=parsed.cedente_nome; // pedido sem CNPJ do emitente: procura o cedente pelo nome
   var sac=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome,dados:parsed.sacado_dados||null})}).then(function(r){return r.json();});
   if(sac.error)throw new Error(sac.error);
@@ -7439,7 +7440,7 @@ async function nbImportFiles(files){
   if(!files||!files.length)return;
   files=Array.prototype.slice.call(files); // o input é limpo logo depois; a FileList esvaziaria no meio da leitura
   NB_IMP=null;var msg=document.getElementById('nbImpMsg');msg.style.color='';msg.textContent='Lendo arquivo(s)…';
-  var ctx={totDup:0,novosSac:0,receitaSac:0,completados:0,arqOk:0,ocr:0,cedDoc:null};var erros=[];
+  var ctx={totDup:0,novosSac:0,receitaSac:0,completados:0,arqOk:0,ocr:0,cedDoc:null,cedNome:null};var erros=[];
   document.querySelectorAll('#nbRows tr').forEach(function(tr){
     if(!tr.querySelector('.nbVal').value&&!tr.querySelector('.nbVenc').value&&!tr.dataset.sacadoId&&!tr.querySelector('.nbNum').value)tr.remove();
   });
@@ -7466,6 +7467,16 @@ async function nbImportFiles(files){
       if(ced&&ced.id){nbCedId=ced.id;nbDupCheckAll();document.getElementById('nbCedInput').value=ced.nome;
         nbCedData=ced;nbAplicaTaxaTipo();nbCarregaRecompra(ced.id);nbCarregaPendencias(ced.id);nbAvisaDocsCedente(ced);
       }else erros.push({txt:'Cedente do arquivo (CNPJ '+fmtDoc(ctx.cedDoc)+') não está cadastrado — selecione ou cadastre.',ok:function(){return !!nbCedId;}});
+    }catch(e){}
+  }
+  else if(!nbCedId&&ctx.cedNome){
+    // o pedido não traz o CNPJ do emitente: se o nome do topo casar com UM cedente ativo, já seleciona
+    try{var lc=await fetch('/api/operacoes/cedentes?ativos=1&q='+encodeURIComponent(ctx.cedNome)).then(function(r){return r.json();});
+      var arrC=(lc&&lc.cedentes)||[];
+      if(arrC.length===1){var c1=arrC[0];nbCedId=c1.id;nbDupCheckAll();document.getElementById('nbCedInput').value=c1.nome;
+        nbCedData=c1;nbAplicaTaxaTipo();nbCarregaRecompra(c1.id);nbCarregaPendencias(c1.id);nbAvisaDocsCedente(c1);
+        document.querySelectorAll('#nbRows .nbFl').forEach(function(i){if(!i.value||i.value==='0')i.value=nbCedFloat;});}
+      else erros.push({txt:'O arquivo não traz o CNPJ do cedente ('+ctx.cedNome+')'+(arrC.length?': '+arrC.length+' cedentes com esse nome':', não achei pelo nome')+' — selecione o cedente',ok:function(){return !!nbCedId;}});
     }catch(e){}
   }
   nbRecalc();
