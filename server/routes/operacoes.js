@@ -1850,12 +1850,22 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
              coalesce(a.taxa,0) taxa, coalesce(a.prazo,0) prazo
       from meses m left join agg a on a.ym=m.ym order by m.ym`)).then(r => r.rows);
     // vencidos em aberto (lista) - maiores atrasos recentes
+    // + última cobrança registrada do título (Cobrança de vencidos, a sacado ou cedente) p/ a cartinha
     const p_vencidos = (query(`
-      select t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-             (current_date - t.dt_vencimento) as dias_atraso, (${on}) as ontem, s.nome as sacado, b.empresa_id
-      from titulo t ${J}
-      where ${ab} and ${aCond} and ${vc} and coalesce(b.simulacao,false)=false${eCond}
-      order by t.dt_vencimento desc limit 12`)).then(r => r.rows);
+      select v.*, cb.dt_envio as cobrado_em, cb.canal as cobrado_canal, cb.criado_por as cobrado_por,
+             cb.alvo as cobrado_alvo
+      from (
+        select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
+               (current_date - t.dt_vencimento) as dias_atraso, (${on}) as ontem, s.nome as sacado, b.empresa_id
+        from titulo t ${J}
+        where ${ab} and ${aCond} and ${vc} and coalesce(b.simulacao,false)=false${eCond}
+        order by t.dt_vencimento desc limit 12) v
+      left join lateral (
+        select e.dt_envio, e.canal, e.criado_por,
+               case when e.cedente_id is not null then 'cedente' else 'sacado' end as alvo
+          from cobranca_envio e where v.id = any(e.titulo_ids)
+         order by e.dt_envio desc limit 1) cb on true
+      order by v.dt_vencimento desc`)).then(r => r.rows);
     // as consultas rodam ao mesmo tempo (antes rodavam uma depois da outra)
     const [kpi, serie, topSac, topCed, topPort, topTipo, opSerie, vencidos] = await Promise.all([
       p_kpi, p_serie, p_topSac, p_topCed, p_topPort, p_topTipo, p_opSerie, p_vencidos]);
