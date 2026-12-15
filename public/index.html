@@ -419,6 +419,22 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .btnghost:active{border-color:var(--accent);color:var(--accent)}
 
 /* toast */
+/* envios de e-mail em segundo plano: pop-up pequeno no canto inferior direito */
+#bgEnvios{position:fixed;right:18px;bottom:18px;z-index:250;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+#bgEnvios .bgj{pointer-events:auto;width:300px;max-width:calc(100vw - 36px);background:rgba(20,20,26,.96);border:1px solid var(--line);border-left:3px solid #F5C518;border-radius:12px;padding:10px 12px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);cursor:pointer;color:var(--fg);font-size:12.5px;animation:bgIn .25s ease-out;backdrop-filter:blur(8px)}
+#bgEnvios .bgj:hover{border-color:#F5C518}
+#bgEnvios .bgj.ok{border-left-color:#38d39a}#bgEnvios .bgj.erro{border-left-color:#e85a5a}
+#bgEnvios .bgt{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
+#bgEnvios .bgt .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bgEnvios .bgt .x{background:none;border:0;color:var(--muted);font-size:15px;cursor:pointer;padding:0 2px;line-height:1}
+#bgEnvios .bgt .x:hover{color:var(--fg)}
+#bgEnvios .bgs{color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bgEnvios .bgj.erro .bgs{color:#f0b4b4}#bgEnvios .bgj.ok .bgs{color:#9fe0a0}
+#bgEnvios .bgb{height:5px;background:#2a2a30;border-radius:4px;overflow:hidden;margin-top:7px}#bgEnvios .bgb i{display:block;height:100%;background:#F5C518;transition:width .3s}
+#bgEnvios .bgj.ok .bgb i{background:#38d39a}
+#bgEnvios .bgh{font-size:11px;color:var(--muted);margin-top:4px;opacity:.8}
+@keyframes bgVai{from{margin-left:0}to{margin-left:65%}}
+@keyframes bgIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--accent);color:var(--ink);
   padding:11px 18px;border-radius:999px;font-weight:600;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:70;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -2530,6 +2546,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 </div></div>
 
 <div class="toast" id="toast"></div>
+<div id="bgEnvios"></div>
 <div class="gdexp" id="gdExp"><span><b>Google Drive desconectado.</b> A autorização do Google expirou; as pastas e arquivos não abrem até reconectar.</span><a class="rc" id="gdExpBtn" href="#">Reconectar Google Drive</a><button class="fx" onclick="document.getElementById('gdExp').classList.remove('show')" title="Fechar">✕</button></div>
 <div id="agBanner" style="display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;max-width:460px;width:calc(100% - 32px);background:rgba(20,20,26,.98);border:1px solid var(--accent);border-radius:14px;padding:14px 16px;box-shadow:0 12px 40px -12px rgba(0,0,0,.7)">
   <div style="display:flex;gap:12px;align-items:flex-start">
@@ -2712,7 +2729,7 @@ var SRV_OK=false;
   vai();})();
 function iniciaSessao(){if(typeof colabLoad==='function')colabLoad();if(typeof loadDashboard==='function')loadDashboard();if(typeof agTagsLoad==='function')agTagsLoad(function(){calLoad();setTimeout(agAtrasados,900);});setTimeout(agLembrete0512,1500);setTimeout(gdriveChecaInicio,2500);}
 function gdriveChecaInicio(){fetch('/api/google/status').then(function(r){return r.json();}).then(function(d){if(d&&d.expirado)gdriveAviso();}).catch(function(){});}
-function logout(){setToken('');NEG_USER=null;location.reload();}
+function logout(){if(typeof bgRodando==='function'&&bgRodando()&&!confirm('Ainda há e-mail sendo enviado em segundo plano. Sair agora interrompe o envio. Sair mesmo assim?'))return;window._bgSair=true;setToken('');NEG_USER=null;location.reload();}
 function abreTrocaSenha(obrig){document.getElementById('tsObrig').style.display=obrig?'block':'none';
   var bx=document.querySelector('#senhaModal .x');if(bx)bx.style.display=obrig?'none':'';
   document.getElementById('tsAtual').value='';document.getElementById('tsNova').value='';document.getElementById('tsNova2').value='';openModal('senhaModal');}
@@ -4124,7 +4141,7 @@ var MAN_DATA=[
    ['Novo borderô','Lança uma nova operação: escolhe o cedente, adiciona os títulos, e as taxas (deságio e ad valorem) são calculadas ao lançar cada título, como na Cuper.'],
    ['Movimentação de borderô','Abre um borderô já lançado para alterar: baixar taxa para NF, corrigir ou cancelar título.'],
    ['📁 Arquivos (no borderô)','As fotos, PDFs e XMLs lidos ao lançar os títulos ficam guardados no Google Drive, em Negocial — Sistema › Borderôs › Negocial ou NF › nº do borderô — cedente. Na simulação eles esperam e só vão para a pasta quando ela vira borderô. O botão mostra os arquivos, abre a pasta e permite anexar mais.'],
-   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). Ao salvar, o comprovante abre sozinho para imprimir; depois também fica em Comprovante de liquidação.'],
+   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). No Liquidar (um título), o comprovante abre sozinho para imprimir; na baixa em lote não abre. Todos ficam em Comprovante de liquidação.'],
    ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
    ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
    ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
@@ -4937,18 +4954,15 @@ async function bxLoteSalvar(){var ids=Object.keys(BX_LOTE);if(!ids.length)return
   var dt=document.getElementById('bxlData').value,pag=document.getElementById('bxlPagante').value;
   if(!dt){toast('Informe a data da baixa');return;}
   var btn=document.getElementById('bxlBtn'),prog=document.getElementById('bxlProg');btn.disabled=true;
-  var ok=0,erros=[],feitos=[],w=compJanela();
+  var ok=0,erros=[]; // lote: sem comprovante automático (pedido do Leo, 15/12); fica em Comprovante de liquidação
   for(var i=0;i<ids.length;i++){var id=ids[i],x=BX_LOTE[id];prog.textContent='Baixando '+(i+1)+' de '+ids.length+'…';
     try{var r=await apiPatch('/api/operacoes/titulos/'+id+'/baixar',{dt_baixa:dt,valor_baixa:Math.round(x.saldo*100)/100,juros:0,multa:0,pagante:pag},'POST');
-      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;feitos.push([id,r.baixa_id]);delete BX_LOTE[id];}
+      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;delete BX_LOTE[id];}
     }catch(e){erros.push('nº '+x.doc+': '+e.message);}
   }
   btn.disabled=false;
   if(erros.length){prog.style.color='#e8a0a0';prog.textContent=ok+' baixado(s), '+erros.length+' com erro: '+erros.slice(0,3).join(' | ');}
-  else{closeModal();toast(ok+' título(s) liquidado(s).');}
-  if(w){if(!feitos.length)w.close();
-    else Promise.all(feitos.map(function(f){return compDaBaixa(f[0],f[1]);})).then(function(l){comprovanteLoteRender(l,w);})
-      .catch(function(e){w.close();toast('Baixa feita, mas o comprovante falhou: '+e.message);});}
+  else{closeModal();toast(ok+' título(s) liquidado(s). Os comprovantes ficam em Comprovante de liquidação.');}
   var a=document.getElementById('bxLoteAll');if(a)a.checked=false;
   bxLoteUpd();baixaBuscar();}
 function baixaEstornar(id){
@@ -5275,6 +5289,38 @@ function borderoPdfHtml(d){
   }
 }
 
+// ===== ENVIOS EM SEGUNDO PLANO (pedido do Leo 15/12) =====
+// Ao clicar em Enviar, a janela fecha e o envio continua por trás; um pop-up pequeno no canto
+// inferior direito mostra o andamento. Clicar nele reabre a janela do envio (resultado/erros).
+// Dá para navegar pelo sistema à vontade; só não pode recarregar/fechar a aba (o navegador avisa).
+var BGJ=[],BGSEQ=0;
+function bgNovo(o){var j={id:++BGSEQ,titulo:o.titulo||'Envio de e-mail',sub:o.sub||'Enviando…',total:o.total||0,feito:0,estado:'rodando',abrir:o.abrir||null};
+  BGJ.push(j);bgRender();return j;}
+function bgAtu(j,patch){if(!j)return;Object.assign(j,patch||{});
+  if(j.estado==='ok'){clearTimeout(j._t);j._t=setTimeout(function(){bgTira(j.id);},20000);} // sucesso some sozinho em 20 s; falha fica até fechar
+  bgRender();if(!bgRodando()&&window._bgRecarregar){var b=document.getElementById('novaVersao');if(b)b.style.display='flex';}}
+function bgRodando(){return BGJ.some(function(j){return j.estado==='rodando';});}
+function bgTira(id){BGJ=BGJ.filter(function(j){return j.id!==id||j.estado==='rodando';});bgRender();}
+function bgClique(id){var j=BGJ.filter(function(x){return x.id===id;})[0];if(!j)return;
+  if(j.abrir){try{j.abrir();}catch(e){toast('Não consegui abrir: '+e.message);}}
+  if(j.estado==='ok'){clearTimeout(j._t);j._t=setTimeout(function(){bgTira(j.id);},20000);}}
+function bgRender(){
+  var el=document.getElementById('bgEnvios');if(!el)return;
+  el.innerHTML=BGJ.slice(-5).map(function(j){
+    var ico=j.estado==='rodando'?gearHTML(15):(j.estado==='ok'?'<span style="color:#38d39a">✓</span>':'<span style="color:#e85a5a">✗</span>');
+    var pct=j.total>1?Math.round(100*j.feito/j.total):(j.estado==='rodando'?0:100);
+    var barra=(j.total>1||j.estado!=='rodando')?'<div class="bgb"><i style="width:'+pct+'%"></i></div>':'<div class="bgb"><i style="width:35%;animation:bgVai 1.4s ease-in-out infinite alternate"></i></div>';
+    return '<div class="bgj '+(j.estado==='rodando'?'':j.estado)+'" onclick="bgClique('+j.id+')" title="Clique para acompanhar">'+
+      '<div class="bgt">'+ico+'<span class="nm">'+esc(j.titulo)+'</span>'+(j.estado==='rodando'?'':'<button class="x" title="Fechar" onclick="event.stopPropagation();bgTira('+j.id+')">✕</button>')+'</div>'+
+      '<div class="bgs">'+esc(j.sub)+'</div>'+barra+
+      '<div class="bgh">'+(j.estado==='rodando'?'Pode continuar usando o sistema · clique para acompanhar':'Clique para ver os detalhes')+'</div></div>';}).join('');
+}
+// recarregar/fechar a aba no meio de um envio interromperia o que falta: o navegador pergunta antes
+window.addEventListener('beforeunload',function(e){
+  // links whatsapp:/mailto:/thunderbird também disparam este evento, mas não saem da página
+  if(window._bgSair||Date.now()-(window._extNav||0)<2000)return;
+  if(bgRodando()){e.preventDefault();e.returnValue='';return '';}});
+
 // ===== ENVIAR BORDERÔ AO CEDENTE (e-mail pelo servidor, PDF do borderô anexado) =====
 var EC=null;
 // cartinha verde na linha do borderô: já foi enviado ao cedente (dica mostra para quem e quando)
@@ -5294,6 +5340,8 @@ function ecTexto(d,semNome){
     'Atenciosamente,'+(semNome?'':'\n'+(quem?quem+'\n':'')+emp);
 }
 function ecAbrir(id){
+  // este borderô ainda está sendo enviado em segundo plano: reabre a mesma tela (mostra o andamento)
+  var emCurso=BGJ.filter(function(j){return j.estado==='rodando'&&j.ec&&j.ec.id===id;})[0];if(emCurso){ecReabrir(emCurso.ec);return;}
   EC={id:id,carregando:true};document.getElementById('ecTitle').textContent='Enviar borderô ao cedente';
   document.getElementById('ecBody').innerHTML='<div class="muted" style="padding:18px 0">Carregando o borderô…</div>';openModal('envCedModal');
   Promise.all([fetch('/api/operacoes/borderos/'+id+'/dados-pdf').then(function(r){return r.json();}),
@@ -5306,7 +5354,8 @@ function ecAbrir(id){
       acct:(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'',
       to:e.para||'',bcc:'',assunto:'Envio de '+(sim?'simulação de borderô nº '+b.id:'borderô nº '+b.numero)+' — '+(b.oficial?'Negocial Factoring':'NF'),
       texto:ecTexto(d,!!e.tem_assinatura),temSig:!!e.tem_assinatura,sig:!!e.tem_assinatura,arquivo:(sim?'Simulação ':'Borderô ')+(sim?b.id:b.numero)+'.pdf',cedente:b.cedente||'',fone:e.celular||''};
-    document.getElementById('ecTitle').textContent='Enviar o '+nome+' ao cedente';
+    EC.tituloTela='Enviar o '+nome+' ao cedente';EC.nome=nome;
+    document.getElementById('ecTitle').textContent=EC.tituloTela;
     ecRender();
   }).catch(function(err){toast('Falha: '+err.message);});
 }
@@ -5337,7 +5386,7 @@ function ecRender(){
       '<button class="avlink" onclick="sigAbrir()">'+(c.temSig?'ver / trocar':'cadastrar minha assinatura')+'</button></div></div>'+
     '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="borderoPDF('+c.id+')">ver o PDF</button></div></div>'+
     '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="ecEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
-    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
+    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — pode fechar esta janela e continuar usando o sistema; o andamento fica no canto inferior direito.</span>':'')+
     '<button class="btnghost" onclick="closeModalId(\'envCedModal\')">Fechar</button></div>'+
     '<div class="avfield" style="margin-top:18px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px"><label>Ou pelo WhatsApp</label>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input style="max-width:220px" value="'+esc(c.fone)+'" oninput="ecCampo(\'fone\',this.value)" placeholder="celular do cedente (DDD)">'+
@@ -5348,10 +5397,15 @@ function ecWhats(){var c=EC;if(!c||!c.d)return;var f=String(c.fone||'').replace(
   if(f.length<10){toast('Informe o celular do cedente com DDD');return;}
   var t=String(c.texto||'').replace(/\n+Atenciosamente,[\s\S]*$/,'')+'\n\nAtenciosamente,\n'+(c.d.bordero.oficial?'Negocial Factoring':'NF');
   waSend(f,t);waBaixarPdf(c.arquivo,borderoPdfHtml(c.d));}
+function ecReabrir(c){EC=c;document.getElementById('ecTitle').textContent=c.tituloTela||'Enviar borderô ao cedente';openModal('envCedModal');ecRender();ecMostraResultado();}
+function ecVisivel(c){var m=document.getElementById('envCedModal');return EC===c&&m&&m.classList.contains('open');}
 async function ecEnviar(){
   var c=EC;if(!c||c.enviando)return;
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(String(c.to||'').trim())){toast('Informe o e-mail do cedente');return;}
-  c.enviando=true;ecRender();
+  // segue em segundo plano: fecha a janela e mostra o andamento no pop-up do canto
+  c.enviando=true;c.falha=null;c.ultimo=null;c.teste=null;
+  var job=bgNovo({titulo:'Enviando '+(c.nome||'borderô')+' ao cedente',sub:(c.cedente||'')+' · '+c.to,abrir:function(){ecReabrir(c);}});job.ec=c;
+  closeModalId('envCedModal');
   try{
     var html=borderoPdfHtml(c.d);
     var res=await fetch('/api/operacoes/borderos/'+c.id+'/envio-cedente',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -5359,12 +5413,13 @@ async function ecEnviar(){
     if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
     c.enviando=false;c.ultimo=res;c.falha=null;
     c.envios.unshift({ok:true,dt_envio:res.quando,email_para:res.para,email_cco:res.cco,aceitos:res.aceitos,recusados:res.recusados,criado_por:(NEG_USER&&NEG_USER.nome)||'',enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
-    ecRender();ecMostraResultado();
+    if(ecVisivel(c)){ecRender();ecMostraResultado();}
     var ic=document.querySelector('[data-ecico="'+c.id+'"]');if(ic)ic.innerHTML=ecIcone(res.quando,res.para);
-    toast('Borderô enviado para '+res.para+(res.copia_enviados?' · cópia em Enviados':''));
+    bgAtu(job,{estado:'ok',titulo:(c.nome?c.nome.charAt(0).toUpperCase()+c.nome.slice(1):'Borderô')+' enviado',sub:'Para '+res.para+(res.copia_enviados?' · cópia em Enviados':'')});
   }catch(e){c.enviando=false;c.ultimo=null;c.falha=e.message;
     c.envios.unshift({ok:false,dt_envio:new Date().toISOString(),email_para:c.to,erro:e.message});
-    ecRender();ecMostraResultado();toast('E-mail não enviado: '+e.message);}
+    if(ecVisivel(c)){ecRender();ecMostraResultado();}
+    bgAtu(job,{estado:'erro',titulo:(c.nome?c.nome.charAt(0).toUpperCase()+c.nome.slice(1):'Borderô')+' NÃO enviado',sub:e.message});}
 }
 // teste mínimo: separa problema da conta/servidor (falha também) de problema do conteúdo (teste passa)
 async function ecTeste(){
@@ -5374,7 +5429,7 @@ async function ecTeste(){
   try{var r=await fetch('/api/mail/teste',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acct:c.acct,to:para})}).then(function(x){return x.json();});
     c.teste=r.ok?('✓ Teste ENVIADO para '+para+' (sem anexo). Confira a caixa de entrada.'):('✗ O teste também falhou: '+(r.error||''));}
   catch(e){c.teste='✗ O teste também falhou: '+e.message;}
-  ecRender();ecMostraResultado();
+  if(EC===c){ecRender();ecMostraResultado();}
 }
 // ===== Assinatura de e-mail (por usuário) =====
 var SIG={html:'',novo:null,salvando:false};
@@ -5413,7 +5468,8 @@ function abrirAviso(id){
   fetch('/api/operacoes/borderos/'+id+'/aviso-dados').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     AVISO=Object.assign(AVISO,d);avSelInit();
-    document.getElementById('avTitle').textContent='Aviso de cessão — '+(d.bordero.simulacao?'Simulação #'+d.bordero.id:'Borderô '+d.bordero.numero);
+    AVISO.tituloTela='Aviso de cessão — '+(d.bordero.simulacao?'Simulação #'+d.bordero.id:'Borderô '+d.bordero.numero);
+    document.getElementById('avTitle').textContent=AVISO.tituloTela;
     avRender();openModal('avisoModal');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
@@ -5460,7 +5516,7 @@ function avRender(){
   var corpo=sacs.map(function(sac,i){
     var av=sac.avisado;
     var nSel=avSelTit(sac).length,nTot=(sac.titulos||[]).length;
-    var badge=av?'<span class="avbadge ok">✓ avisado '+avFmtData(av.ultimo)+'</span>':'<span class="avbadge">não avisado</span>';
+    var badge=(sac._enviando?'<span class="avbadge" style="color:#F5C518;border-color:#F5C518">✉ enviando e-mail…</span> ':'')+(av?'<span class="avbadge ok">✓ avisado '+avFmtData(av.ultimo)+'</span>':'<span class="avbadge">não avisado</span>');
     var contato=[(sac.email?'✉ '+esc(sac.email):''),(sac.celular||sac.telefone?'📱 '+esc(sac.celular||sac.telefone):'')].filter(Boolean).join(' · ')||'<span class="muted">sem contato cadastrado</span>';
     var tl=(sac.titulos||[]).map(function(t){var ck=AVISO.sel[t.id]?'checked':'';return '<li><label class="avck"><input type="checkbox" '+ck+' onchange="avToggle('+t.id+')"> <span>nº '+esc(t.numero_doc||'—')+' · '+avFmtData(t.dt_vencimento)+' · R$ '+avMoeda(t.valor_titulo)+'</span></label></li>';}).join('');
     var selCtl='<div class="avsel"><span class="avcount'+(nSel?'':' zero')+'">'+nSel+' de '+nTot+' marcado(s)</span> <button class="avlink" onclick="avSacTodos('+i+',true)">marcar todos</button> · <button class="avlink" onclick="avSacTodos('+i+',false)">nenhum</button></div>';
@@ -5555,10 +5611,10 @@ function avCompor(i){
   // boletos já emitidos destes títulos (2ª via) entram sozinhos como anexo
   if(!(AVISO.boletos[i]||[]).length){
     var comBol=sel.filter(function(t){return t.nosso_numero;});
-    if(comBol.length){AVISO.compor.carregandoBol=true;avComporRender();
+    if(comBol.length){AVISO.compor.carregandoBol=true;avComporRender();var A=AVISO;
       Promise.all(comBol.map(function(t){return fetch('/api/cobranca/boletos/'+t.id+'/dados').then(function(r){return r.json();}).catch(function(){return {};});}))
-      .then(function(rs){var bols=[];rs.forEach(function(d){if(d&&d.boleto){bols.push(d.boleto);AVISO.conta=AVISO.conta||d.conta;}});
-        AVISO.boletos[i]=bols;if(AVISO.compor&&AVISO.compor.i===i){AVISO.compor.carregandoBol=false;avComporRender();}});
+      .then(function(rs){var bols=[];rs.forEach(function(d){if(d&&d.boleto){bols.push(d.boleto);A.conta=A.conta||d.conta;}});
+        A.boletos[i]=bols;if(AVISO===A&&A.compor&&A.compor.i===i){A.compor.carregandoBol=false;avComporRender();}});
     }
   }
 }
@@ -5587,6 +5643,7 @@ function avComporRender(){
   var selConta=contas.length?('<select id="avcAcct" onchange="avComporCampo(\'acct\',this.value)">'+contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>')
     :'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>';
   el.innerHTML='<div style="margin-bottom:10px"><button class="avlink" onclick="avComporVoltar()">← voltar aos sacados</button></div>'+
+    (c.falha?'<div class="avnote" style="border-color:#a44;color:#f0b4b4">✗ O e-mail NÃO foi enviado: '+esc(c.falha)+'<div class="muted" style="margin-top:4px">Confira os dados abaixo e clique em Enviar de novo.</div></div>':'')+
     '<div class="avnote">E-mail do aviso para <b>'+esc(sac.nome||'')+'</b>. Sai direto do sistema pela conta escolhida, com os anexos marcados, e fica uma cópia em <b>Enviados</b> (aparece no Thunderbird).</div>'+
     '<div class="avfield"><label>De</label>'+selConta+'</div>'+
     '<div class="avfield"><label>Para</label><input id="avcTo" value="'+esc(c.to)+'" oninput="avComporCampo(\'to\',this.value)"></div>'+
@@ -5595,40 +5652,51 @@ function avComporRender(){
     '<div class="avfield"><label>Mensagem</label><textarea id="avcTexto" rows="10" oninput="avComporCampo(\'texto\',this.value)">'+esc(c.texto)+'</textarea></div>'+
     '<div class="avfield"><label>Anexos</label><div style="display:flex;flex-direction:column;gap:6px">'+linhas.join('')+'</div>'+
     '<div style="margin-top:8px"><label class="btnghost" style="cursor:pointer;display:inline-flex;width:auto">+ Anexar outro arquivo<input type="file" accept="application/pdf,image/*,.xml" multiple style="display:none" onchange="avAnexarNF('+i+',this.files);this.value=\'\'"></label></div></div>'+
-    '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+(c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando os PDFs e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
+    '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+(c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — o andamento fica no canto inferior direito.</span>':'')+
     '<button class="btnghost" onclick="avComporVoltar()">Cancelar</button></div>';
 }
 function avComporVoltar(){AVISO.compor=null;avRender();}
+function avReabrir(A,compor){AVISO=A;A.compor=compor||null;document.getElementById('avTitle').textContent=A.tituloTela||'Aviso de cessão';
+  openModal('avisoModal');if(A.compor)avComporRender();else avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;}
+function avVisivel(A){var m=document.getElementById('avisoModal');return AVISO===A&&m&&m.classList.contains('open');}
 async function avComporEnviar(){
-  var c=AVISO.compor;if(!c||c.enviando)return;var i=c.i,sac=AVISO.sacados[i];
+  var A=AVISO,c=A&&A.compor;if(!c||c.enviando)return;var i=c.i,sac=A.sacados[i];
   if(!String(c.to||'').trim()){toast('Informe o e-mail do sacado');return;}
-  c.enviando=true;avComporRender();
+  // tudo que depende da tela é montado AGORA; o envio segue em segundo plano e a tela volta à lista de sacados
+  var nfs=(A.nf[i]||[]).filter(function(f,k){return c.nfSel[k];});
+  var arqIds=Object.keys(c.arq).filter(function(id){return c.arq[id];}).map(Number);
+  var selT=avSelTit(sac);var bols=A.boletos[i]||[];
+  var body={sacado_id:sac.sacado_id,titulo_ids:selT.map(function(t){return t.id;}),acct:c.acct,to:c.to,bcc:c.bcc,
+    assunto:c.assunto,texto:c.texto,arquivo_ids:arqIds,
+    carta_html:c.carta?avCartaHtml(i,true,c.texto):null,
+    boletos_html:(c.boletos&&bols.length&&A.conta)?boletoHtml(bols,A.conta):null};
+  c.enviando=true;c.falha=null;sac._enviando=true;var subidos=[];
+  var job=bgNovo({titulo:'Aviso de cessão → '+(sac.nome||'sacado'),sub:'Gerando os PDFs e enviando para '+c.to,abrir:function(){avReabrir(A,c.enviando||c.falha?c:null);}});
+  if(AVISO===A){A.compor=null;avRender();}
   try{
     // arquivos anexados agora: guarda no borderô (vai para a pasta dele no Drive) e anexa pelo id
-    var nfs=AVISO.nf[i]||[];var novos=[];
-    for(var k=0;k<nfs.length;k++){if(!c.nfSel[k])continue;var f=nfs[k];
-      var r=await fetch('/api/operacoes/borderos/'+AVISO.id+'/arquivos',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream',
+    for(var k=0;k<nfs.length;k++){var f=nfs[k];
+      var r=await fetch('/api/operacoes/borderos/'+A.id+'/arquivos',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream',
         'X-Nome-Arquivo':encodeURIComponent(f.name),'X-Sacados':encodeURIComponent(JSON.stringify([sac.sacado_id])),
-        'X-Docs':encodeURIComponent(JSON.stringify(avSelTit(sac).map(function(t){return t.numero_doc;})))},body:f}).then(function(x){return x.json();});
+        'X-Docs':encodeURIComponent(JSON.stringify(selT.map(function(t){return t.numero_doc;})))},body:f}).then(function(x){return x.json();});
       if(!r||!r.ok)throw new Error('não consegui guardar o anexo "'+f.name+'"'+(r&&r.error?' ('+r.error+')':''));
-      novos.push(r.id);(sac.arquivos=sac.arquivos||[]).push({id:r.id,nome:f.name,disponivel:true});}
-    var arqIds=Object.keys(c.arq).filter(function(id){return c.arq[id];}).map(Number).concat(novos);
-    var bols=AVISO.boletos[i]||[];
-    var body={sacado_id:sac.sacado_id,titulo_ids:avSelTit(sac).map(function(t){return t.id;}),acct:c.acct,to:c.to,bcc:c.bcc,
-      assunto:c.assunto,texto:c.texto,arquivo_ids:arqIds,
-      carta_html:c.carta?avCartaHtml(i,true,c.texto):null,
-      boletos_html:(c.boletos&&bols.length&&AVISO.conta)?boletoHtml(bols,AVISO.conta):null};
-    var res=await fetch('/api/operacoes/borderos/'+AVISO.id+'/aviso-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(x){return x.json();});
+      body.arquivo_ids.push(r.id);subidos.push(f);c.arq[r.id]=true;(sac.arquivos=sac.arquivos||[]).push({id:r.id,nome:f.name,disponivel:true});}
+    var res=await fetch('/api/operacoes/borderos/'+A.id+'/aviso-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(x){return x.json();});
     if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
-    // os anexados agora já foram enviados e guardados
-    AVISO.nf[i]=[];
+    // os anexados agora já foram enviados e guardados (tira só esses; os que entraram depois ficam)
+    A.nf[i]=(A.nf[i]||[]).filter(function(f){return nfs.indexOf(f)<0;});
+    c.enviando=false;sac._enviando=false;
     sac.avisado={ultimo:new Date().toISOString(),canais:'email'};
     (sac.envios=sac.envios||[]).unshift({canal:'email',dt_envio:res.quando||new Date().toISOString(),email_de:res.conta,email_para:res.para,email_cco:res.cco,anexos:res.anexos,
       enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
-    AVISO.ultimoEnvio=res;AVISO.compor=null;avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;
-    toast('E-mail enviado para '+body.to+' com '+(res.anexos||[]).length+' anexo(s)'+(res.copia_enviados?' · cópia em Enviados':''));
-    // a lista de arquivos do sacado muda (os novos entram) — recarrega na próxima abertura
-  }catch(e){c.enviando=false;avComporRender();toast('E-mail não enviado: '+e.message);}
+    A.ultimoEnvio=res;if(avVisivel(A)&&!A.compor){avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;}
+    bgAtu(job,{estado:'ok',titulo:'Aviso de cessão enviado',sub:(sac.nome||'')+' · '+res.para+' · '+(res.anexos||[]).length+' anexo(s)'});
+  }catch(e){c.enviando=false;c.falha=e.message;sac._enviando=false;
+    // arquivos que já subiram para o borderô entram pelo id na nova tentativa (não sobem de novo)
+    A.nf[i]=(A.nf[i]||[]).filter(function(f){return subidos.indexOf(f)<0;});
+    c.nfSel={};A.nf[i].forEach(function(f,k){c.nfSel[k]=true;});
+    if(avVisivel(A)&&!A.compor)avRender();
+    bgAtu(job,{estado:'erro',titulo:'Aviso de cessão NÃO enviado',sub:(sac.nome||'')+' · '+e.message});}
 }
 function avCopiar(i){if(!avSelTit(AVISO.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=avMensagem(AVISO.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
@@ -5867,8 +5935,8 @@ function cvSeqAbrir(){
   var idx=cvSeqLista();if(!idx.length){toast('Marque ao menos um cedente');return;}
   if(CS&&CS.rodando){openModal('cvSeqModal');return;}
   var fmt=(function(){try{return localStorage.getItem('cvMailFormato')==='texto'?'texto':'pdf';}catch(e){return 'pdf';}})();
-  CS={fase:'carregando',formato:fmt,acct:'',contas:[],temSig:false,sig:false,bcc:'',parar:false,rodando:false,
-    itens:idx.map(function(i){var sac=COB.sacados[i];var to=cvEmails(sac);return {i:i,nome:sac.nome||'—',to:to,n:cvSelTit(sac).length,total:cvTotalSel(sac),st:to?'fila':'sem',msg:to?'':'sem e-mail cadastrado'};})};
+  CS={fase:'carregando',formato:fmt,acct:'',contas:[],temSig:false,sig:false,bcc:'',parar:false,rodando:false,cob:COB,
+    itens:idx.map(function(i){var sac=COB.sacados[i];var to=cvEmails(sac);return {i:i,sac:sac,nome:sac.nome||'—',to:to,n:cvSelTit(sac).length,total:cvTotalSel(sac),st:to?'fila':'sem',msg:to?'':'sem e-mail cadastrado'};})};
   document.getElementById('csBody').innerHTML='<div style="padding:18px 0;text-align:center">'+gearHTML(24)+'</div>';openModal('cvSeqModal');
   fetch('/api/cobranca/envio-email/info').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -5888,11 +5956,14 @@ function cvSeqRender(){
   var linhas=c.itens.map(function(x,k){return '<tr style="border-bottom:1px solid var(--line)"><td style="padding:6px 8px;color:var(--muted)">'+(k+1)+'</td><td style="padding:6px 8px"><b>'+esc(x.nome)+'</b><div class="muted" style="font-size:11.5px">'+(x.to?esc(x.to):'')+(x.msg?'<span style="color:'+(x.st==='ok'?'#9fe0a0':'#e8a0a0')+'">'+(x.to?' · ':'')+esc(x.msg)+'</span>':'')+'</div></td>'+
     '<td style="padding:6px 8px;text-align:right;white-space:nowrap">'+x.n+' tít. · R$ '+cvMoeda(x.total)+'</td><td style="padding:6px 8px;white-space:nowrap">'+(ico[x.st]||'')+'</td></tr>';}).join('');
   var tabela='<div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0 12px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">'+linhas+'</table></div>';
-  var opt=function(v,t){var on=(c.formato===v);return '<label class="avck" style="margin-right:16px"><input type="radio" name="csFmt" '+(on?'checked ':'')+(c.fase!=='pronto'?'disabled ':'')+'onchange="cvSeqFormato(\''+v+'\')"> <span>'+t+'</span></label>';};
+  // mesmo estilo de cartão do botão ✉ E-mail (rádio solto ficava com width:100% do .avfield)
+  var opt=function(v,t,d){var on=(c.formato===v);return '<button type="button" onclick="cvSeqFormato(\''+v+'\')" style="flex:1;min-width:220px;text-align:left;cursor:pointer;padding:10px 12px;border-radius:12px;font:inherit;color:var(--fg);background:'+(on?'rgba(245,197,24,.10)':'#0f0f0f')+';border:1.5px solid '+(on?'#F5C518':'var(--line)')+'">'+
+    '<div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px"><span style="width:14px;height:14px;border-radius:50%;flex:none;border:2px solid '+(on?'#F5C518':'#666')+';background:'+(on?'radial-gradient(#F5C518 45%,transparent 50%)':'transparent')+'"></span>'+t+'</div>'+
+    '<div class="muted" style="font-size:12px;margin:4px 0 0 22px;line-height:1.4">'+d+'</div></button>';};
   var h='';
   if(c.fase==='pronto'){
     h='<div class="avnote">Vou mandar <b>'+aEnviar+'</b> e-mail(s), um para cada cedente marcado, na ordem da lista. Cada um leva a relação em PDF só com os títulos marcados daquele cedente — igual ao botão ✉ E-mail.'+(sem?' <b>'+sem+'</b> cedente(s) sem e-mail ficam de fora.':'')+'</div>'+
-      '<div class="avfield"><label>O que enviar</label><div>'+opt('pdf','Só o PDF anexo (mensagem curta)')+opt('texto','PDF anexo + relação no texto')+'</div></div>'+
+      '<div class="avfield"><label>O que enviar</label><div style="display:flex;gap:10px;flex-wrap:wrap">'+opt('pdf','Só o PDF anexo','Mensagem curta no e-mail; a relação de cada cedente vai só no PDF.')+opt('texto','PDF anexo + relação no texto','O PDF vai anexo e a relação também aparece escrita no corpo do e-mail.')+'</div></div>'+
       '<div class="avfield"><label>De</label>'+(c.contas.length?'<select onchange="cvSeqCampo(\'acct\',this.value)">'+c.contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>':'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>')+'</div>'+
       '<div class="avfield"><label>Cco (cópia oculta em todos)</label><input value="'+esc(c.bcc)+'" oninput="cvSeqCampo(\'bcc\',this.value)" placeholder="opcional"></div>'+
       '<div class="avfield"><label>Assinatura</label>'+(c.temSig?'<label class="avck"><input type="checkbox" '+(c.sig?'checked ':'')+'onchange="cvSeqCampo(\'sig\',this.checked)"> <span>Incluir minha assinatura no fim de cada e-mail</span></label>':'<span class="muted" style="font-size:13px">Você ainda não cadastrou sua assinatura.</span>')+'</div>'+
@@ -5901,7 +5972,7 @@ function cvSeqRender(){
   } else {
     var feito=ok+er;var pct=aEnviar?Math.round(100*feito/aEnviar):100;
     h=(c.fase==='fim'?'<div class="avnote" style="border-color:'+(er?'#a44':'#2e5531')+';color:'+(er?'#f0b4b4':'#9fe0a0')+'">'+(c.parar&&fila?'Envio parado. ':'Envio concluído. ')+'<b>'+ok+'</b> enviado(s)'+(er?' · <b>'+er+'</b> com falha':'')+(sem?' · '+sem+' sem e-mail':'')+(fila?' · '+fila+' não enviado(s)':'')+'.</div>'
-        :'<div class="avnote">Enviando '+(feito+1>aEnviar?aEnviar:feito+1)+' de '+aEnviar+'… Pode deixar esta janela aberta; não feche a aba do sistema.</div>')+
+        :'<div class="avnote">Enviando '+(feito+1>aEnviar?aEnviar:feito+1)+' de '+aEnviar+'… Os envios seguem em segundo plano: pode fechar esta janela e continuar usando o sistema (o andamento fica no canto inferior direito). Só não feche nem recarregue a aba do sistema.</div>')+
       '<div style="height:8px;background:#222;border-radius:6px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+pct+'%;background:#F5C518;transition:width .3s"></div></div>'+
       '<div class="muted" style="font-size:12px">'+ok+' enviado(s) · '+er+' falha(s) · '+fila+' na fila</div>'+tabela+
       '<div class="avacts" style="display:flex;gap:10px;flex-wrap:wrap">'+
@@ -5913,27 +5984,34 @@ function cvSeqRender(){
   document.getElementById('csBody').innerHTML=h;
 }
 function cvSeqParar(){if(CS&&CS.rodando){CS.parar=true;cvSeqRender();}}
-function cvSeqFechar(){
-  if(CS&&CS.rodando){if(!confirm('O envio ainda está em andamento. Parar depois do e-mail atual e fechar?'))return;CS.parar=true;}
-  closeModalId('cvSeqModal');
-}
+// fechar NÃO para o envio: ele continua em segundo plano (pop-up no canto); para parar, use ■ Parar
+function cvSeqFechar(){closeModalId('cvSeqModal');}
+function cvSeqReabrir(c){CS=c;openModal('cvSeqModal');cvSeqRender();}
+function cvSeqJob(c){if(!c.job)return;var ok=0,er=0,fila=0,tot=0,atual=null;
+  c.itens.forEach(function(x){if(x.st==='sem')return;tot++;if(x.st==='ok')ok++;else if(x.st==='erro')er++;else if(x.st==='fila')fila++;if(x.st==='env')atual=x;});
+  if(c.rodando)bgAtu(c.job,{total:tot,feito:ok+er,sub:(atual?'Enviando '+(ok+er+1)+' de '+tot+' — '+atual.nome:(ok+er)+' de '+tot)+(er?' · '+er+' falha(s)':'')});
+  else bgAtu(c.job,{total:tot,feito:tot,estado:er?'erro':'ok',titulo:er?'Cobrança sequencial: '+er+' falha(s)':'Cobrança sequencial concluída',
+    sub:ok+' enviado(s)'+(er?' · '+er+' com falha':'')+(fila?' · '+fila+' não enviado(s)':'')});}
 function cvSeqRetentar(){if(!CS||CS.rodando)return;CS.itens.forEach(function(x){if(x.st==='erro'||x.st==='parado'){x.st='fila';x.msg='';}});cvSeqIniciar();}
 async function cvSeqIniciar(){
   var c=CS;if(!c||c.rodando)return;
   if(c.bcc&&!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(c.bcc.trim())){toast('Cco inválido');return;}
   c.rodando=true;c.parar=false;c.fase='rodando';cvSeqRender();
+  // segue em segundo plano: fecha a janela; o pop-up do canto mostra o andamento e reabre a lista ao clicar
+  if(c.job&&c.job.estado!=='rodando')bgTira(c.job.id);
+  c.job=bgNovo({titulo:'Cobrança sequencial por e-mail',sub:'Começando…',total:1,abrir:function(){cvSeqReabrir(c);}});
+  closeModalId('cvSeqModal');cvSeqJob(c);
   var hoje=new Date();var dt=('0'+hoje.getDate()).slice(-2)+'-'+('0'+(hoje.getMonth()+1)).slice(-2)+'-'+hoje.getFullYear();
-  var isCed=(COB.alvo==='cedente');var mudou=false;
+  var isCed=(c.cob.alvo==='cedente');var mudou=false;
   for(var k=0;k<c.itens.length;k++){
     var x=c.itens[k];if(x.st!=='fila')continue;
     if(c.parar){x.st='parado';continue;}
-    var sac=COB.sacados[x.i];var sel=cvSelTit(sac);
+    var sac=x.sac;var sel=cvComCob(c.cob,function(){return cvSelTit(sac);});
     if(!sel.length){x.st='sem';x.msg='nenhum título marcado';continue;}
-    x.st='env';cvSeqRender();
-    var texto=c.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,c.sig);
-    var corpo=JSON.stringify({sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),
+    x.st='env';cvSeqRender();cvSeqJob(c);
+    var corpo=cvComCob(c.cob,function(){var texto=c.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,c.sig);return JSON.stringify({sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),
       acct:c.acct,to:x.to,bcc:c.bcc,assunto:(isCed?'Relação de títulos vencidos':'Títulos vencidos em aberto')+' — '+(sac.nome||'')+' — '+cvData(hoje.toISOString().slice(0,10)),
-      texto:texto,arquivo:'Títulos vencidos - '+(sac.nome||'')+' - '+dt+'.pdf',pdf_html:cvPdfHtml(sac),assinatura:!!c.sig});
+      texto:texto,arquivo:'Títulos vencidos - '+(sac.nome||'')+' - '+dt+'.pdf',pdf_html:cvPdfHtml(sac),assinatura:!!c.sig});});
     var res=null,erro='';
     // até 2 tentativas por cedente (o servidor já tenta 3x na Locaweb); espera curta entre elas
     for(var t=0;t<2;t++){
@@ -5946,11 +6024,11 @@ async function cvSeqIniciar(){
       var agora=res.quando||new Date().toISOString();sac.contato={ultimo:agora,canais:'email'};
       sel.forEach(function(tt){tt.ultima_cobranca={id:res.id,ultimo:agora,canal:'email',por:(window.NEG_USER&&NEG_USER.nome)||null};});}
     else{x.st='erro';x.msg=erro;}
-    cvSeqRender();
+    cvSeqRender();cvSeqJob(c);
     // pausa pequena entre um e-mail e outro para não sobrecarregar o servidor de e-mail
     if(k<c.itens.length-1&&!c.parar)await new Promise(function(ok){setTimeout(ok,1500);});
   }
-  c.rodando=false;c.fase='fim';cvSeqRender();if(mudou)cvRender();
+  c.rodando=false;c.fase='fim';if(CS===c)cvSeqRender();if(mudou&&COB===c.cob)cvRender();cvSeqJob(c);
   var ok=c.itens.filter(function(x){return x.st==='ok';}).length,er=c.itens.filter(function(x){return x.st==='erro';}).length;
   toast('Envio sequencial: '+ok+' enviado(s)'+(er?', '+er+' com falha':''));
 }
@@ -6015,10 +6093,11 @@ function cvEmailAbrir(i){
   var isCed=(COB.alvo==='cedente');
   var hoje=new Date();var dt=('0'+hoje.getDate()).slice(-2)+'-'+('0'+(hoje.getMonth()+1)).slice(-2)+'-'+hoje.getFullYear();
   var fmt=(function(){try{return localStorage.getItem('cvMailFormato')==='texto'?'texto':'pdf';}catch(e){return 'pdf';}})();
-  CM={i:i,carregando:true,formato:fmt,to:cvEmails(sac),bcc:'',acct:'',contas:[],temSig:false,sig:false,enviando:false,
+  CM={i:i,sac:sac,cob:COB,carregando:true,formato:fmt,to:cvEmails(sac),bcc:'',acct:'',contas:[],temSig:false,sig:false,enviando:false,
     assunto:(isCed?'Relação de títulos vencidos':'Títulos vencidos em aberto')+' — '+(sac.nome||'')+' — '+cvData(hoje.toISOString().slice(0,10)),
     arquivo:'Títulos vencidos - '+(sac.nome||'')+' - '+dt+'.pdf'};
-  document.getElementById('cmTitle').textContent='Enviar relação de vencidos ao '+(isCed?'cedente':'sacado');
+  CM.tituloTela='Enviar relação de vencidos ao '+(isCed?'cedente':'sacado');
+  document.getElementById('cmTitle').textContent=CM.tituloTela;
   document.getElementById('cmBody').innerHTML='<div style="padding:18px 0;text-align:center">'+gearHTML(24)+'</div>';openModal('cvMailModal');
   fetch('/api/cobranca/envio-email/info').then(function(r){return r.json();}).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -6026,13 +6105,16 @@ function cvEmailAbrir(i){
     CM.temSig=CM.sig=!!d.tem_assinatura;CM.carregando=false;CM.texto=cvCmTextoPadrao();cvEmailRender();
   }).catch(function(e){toast('Falha: '+e.message);});
 }
-function cvCmTextoPadrao(){var sac=COB.sacados[CM.i];return CM.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,CM.temSig);}
+// roda fn com a Cobrança da época do envio (o Leo pode ter feito outra busca enquanto o e-mail sai em segundo plano)
+function cvComCob(cob,fn){var o=COB;if(cob)COB=cob;try{return fn();}finally{COB=o;}}
+function cvCmTextoPadrao(){var c=CM;return cvComCob(c.cob,function(){var sac=c.sac||COB.sacados[c.i];return c.formato==='texto'?cvMensagem(sac):cvTextoCurto(sac,c.temSig);});}
 function cvCmCampo(k,v){if(CM)CM[k]=v;}
 function cvCmFormato(f){if(!CM||CM.formato===f)return;var padrao=(CM.texto===cvCmTextoPadrao());CM.formato=f;try{localStorage.setItem('cvMailFormato',f);}catch(e){}
   if(padrao||confirm('Trocar o texto da mensagem pelo modelo desta opção? (o que você editou será perdido)'))CM.texto=cvCmTextoPadrao();cvEmailRender();}
-function cvCmVerPdf(){var w=window.open('','_blank');if(!w){toast('O navegador bloqueou a janela');return;}w.document.open();w.document.write(cvPdfHtml(COB.sacados[CM.i]));w.document.close();}
-function cvEmailRender(){
-  var c=CM;if(!c||c.carregando)return;var sac=COB.sacados[c.i];var isCed=(COB.alvo==='cedente');
+function cvCmVerPdf(){var c=CM;var w=window.open('','_blank');if(!w){toast('O navegador bloqueou a janela');return;}w.document.open();w.document.write(cvComCob(c.cob,function(){return cvPdfHtml(c.sac||COB.sacados[c.i]);}));w.document.close();}
+function cvEmailRender(){var c=CM;if(!c||c.carregando)return;cvComCob(c.cob,cvEmailRender1);}
+function cvEmailRender1(){
+  var c=CM;var sac=c.sac||COB.sacados[c.i];var isCed=(COB.alvo==='cedente');
   var selConta=c.contas.length?('<select onchange="cvCmCampo(\'acct\',this.value)">'+c.contas.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===c.acct?' selected':'')+'>'+esc(x.nome)+'</option>';}).join('')+'</select>')
     :'<div style="color:#e8a0a0">Nenhuma conta de e-mail configurada no servidor.</div>';
   var opt=function(v,t,d){var on=(c.formato===v);return '<button type="button" class="cmfmt" onclick="cvCmFormato(\''+v+'\')" style="flex:1;min-width:220px;text-align:left;cursor:pointer;padding:10px 12px;border-radius:12px;font:inherit;color:var(--fg);background:'+(on?'rgba(245,197,24,.10)':'#0f0f0f')+';border:1.5px solid '+(on?'#F5C518':'var(--line)')+'">'+
@@ -6056,25 +6138,34 @@ function cvEmailRender(){
       (c.temSig?'<label class="avck"><input type="checkbox" '+(c.sig?'checked ':'')+'onchange="cvCmCampo(\'sig\',this.checked)"> <span>Incluir minha assinatura no fim do e-mail</span></label>':'<span class="muted">Você ainda não cadastrou sua assinatura.</span>')+'</div></div>'+
     '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="cvCmVerPdf()">ver o PDF</button></div></div>'+
     '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="cvEmailEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
-    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Gerando o PDF e enviando — pode levar até 1 minuto. Não feche esta janela.</span>':'')+
+    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — o andamento fica no canto inferior direito.</span>':'')+
     '<button class="btnghost" onclick="closeModalId(\'cvMailModal\')">Fechar</button></div>';
 }
+function cvEmailReabrir(c){CM=c;document.getElementById('cmTitle').textContent=c.tituloTela||'Enviar relação de vencidos';openModal('cvMailModal');cvEmailRender();
+  var r=document.getElementById('cmResultado');if(r)r.scrollIntoView({block:'center'});}
+function cvEmailVisivel(c){var m=document.getElementById('cvMailModal');return CM===c&&m&&m.classList.contains('open');}
 async function cvEmailEnviar(){
-  var c=CM;if(!c||c.enviando)return;var sac=COB.sacados[c.i];var sel=cvSelTit(sac);
+  var c=CM;if(!c||c.enviando)return;var sac=c.sac;var cob=c.cob;var sel=cvComCob(cob,function(){return cvSelTit(sac);});
   if(!sel.length){toast('Marque ao menos um título');return;}
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+/.test(String(c.to||'').trim())){toast('Informe o e-mail do destinatário');return;}
-  c.enviando=true;c.falha=null;cvEmailRender();
-  try{
-    var res=await fetch('/api/cobranca/envio-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  // monta tudo agora; o envio segue em segundo plano com a janela fechada
+  var corpo=cvComCob(cob,function(){return JSON.stringify({
       sacado_id:sac.sacado_id||null,cedente_id:sac.cedente_id||null,titulo_ids:sel.map(function(t){return t.id;}),
-      acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:cvPdfHtml(sac),assinatura:!!c.sig})}).then(function(x){return x.json();});
+      acct:c.acct,to:c.to,bcc:c.bcc,assunto:c.assunto,texto:c.texto,arquivo:c.arquivo,pdf_html:cvPdfHtml(sac),assinatura:!!c.sig});});
+  c.enviando=true;c.falha=null;c.ultimo=null;
+  var job=bgNovo({titulo:'Cobrança → '+(sac.nome||''),sub:'Enviando para '+c.to,abrir:function(){cvEmailReabrir(c);}});
+  closeModalId('cvMailModal');
+  try{
+    var res=await fetch('/api/cobranca/envio-email',{method:'POST',headers:{'Content-Type':'application/json'},body:corpo}).then(function(x){return x.json();});
     if(!res||res.error)throw new Error(res&&res.error||'falha no envio');
     c.enviando=false;c.ultimo=res;
     var agora=res.quando||new Date().toISOString();sac.contato={ultimo:agora,canais:'email'};
     sel.forEach(function(t){t.ultima_cobranca={id:res.id,ultimo:agora,canal:'email',por:(window.NEG_USER&&NEG_USER.nome)||null};});
-    cvRender();cvEmailRender();toast('E-mail enviado para '+res.para);
-  }catch(e){c.enviando=false;c.ultimo=null;c.falha=e.message;cvEmailRender();toast('E-mail não enviado: '+e.message);}
-  var r=document.getElementById('cmResultado');if(r)r.scrollIntoView({behavior:'smooth',block:'center'});
+    if(COB===cob)cvRender();if(cvEmailVisivel(c))cvEmailRender();
+    bgAtu(job,{estado:'ok',titulo:'Cobrança enviada',sub:(sac.nome||'')+' · '+res.para});
+  }catch(e){c.enviando=false;c.ultimo=null;c.falha=e.message;if(cvEmailVisivel(c))cvEmailRender();
+    bgAtu(job,{estado:'erro',titulo:'Cobrança NÃO enviada',sub:(sac.nome||'')+' · '+e.message});}
+  if(cvEmailVisivel(c)){var r=document.getElementById('cmResultado');if(r)r.scrollIntoView({behavior:'smooth',block:'center'});}
 }
 function cvCopiar(i){if(!cvSelTit(COB.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=cvMensagem(COB.sacados[i]);
   if(navigator.clipboard){navigator.clipboard.writeText(msg).then(function(){toast('Texto copiado');},function(){toast('Não consegui copiar');});}else toast('Cópia não suportada');}
@@ -7968,7 +8059,7 @@ function waEscolher(depois){
   Array.prototype.forEach.call(ov.querySelectorAll('button[data-m]'),function(b){b.onclick=function(){
     waSetModo(b.getAttribute('data-m'));ov.remove();toast(b.getAttribute('data-m')==='app'?'WhatsApp: aplicativo do Windows':'WhatsApp: WhatsApp Web');if(depois)depois();};});
 }
-function waProtocolo(u){var a=document.createElement('a');a.href=u;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},500);}
+function waProtocolo(u){window._extNav=Date.now();var a=document.createElement('a');a.href=u;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},500);}
 function waAbrirWeb(u){
   if(waJanela&&!waJanela.closed){try{waJanela.location.href=u;waJanela.focus();return;}catch(e){}}
   waJanela=window.open(u,'negocialWhatsapp');
@@ -8015,17 +8106,17 @@ function mlData(iso){if(!iso)return '';var d=new Date(iso),h=new Date();var hoje
 function tbMail(ev){
   var abriu=false,marcou=function(){abriu=true;};window.addEventListener('blur',marcou);
   function ok(){return abriu||document.hidden;}
-  try{window.location.href='negocial-thunderbird:open';}catch(e){}
+  try{window._extNav=Date.now();window.location.href='negocial-thunderbird:open';}catch(e){}
   setTimeout(function(){
     if(ok()){window.removeEventListener('blur',marcou);return;}
-    try{window.location.href='mailto:';}catch(e){}
+    try{window._extNav=Date.now();window.location.href='mailto:';}catch(e){}
     setTimeout(function(){window.removeEventListener('blur',marcou);
       if(!ok())openModal('tbAvisoModal');
     },1500);
   },1500);
 }
 // Abre uma nova mensagem no programa de e-mail padrão (Thunderbird), já preenchida.
-function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window.location.href=u;}
+function abrirEmail(to,subject,body){var u='mailto:'+encodeURIComponent(to||'')+'?subject='+encodeURIComponent(subject||'')+'&body='+encodeURIComponent(body||'');window._extNav=Date.now();window.location.href=u;}
 // ===== UTILITÁRIOS: Parâmetros da empresa =====
 var PARAM={emp:[],cur:0};
 function openParametros(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('parametros').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
@@ -9389,7 +9480,10 @@ if('serviceWorker' in navigator){try{
     if(!NEG_USER&&lg&&!lg.classList.contains('hide')&&!document.getElementById('lpass').value){location.reload();return;} // ainda no login: atualiza já
     var b=document.getElementById('novaVersao');if(b)b.style.display='flex';});
   var _swReloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swReloaded)return;_swReloaded=true;location.reload();});
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(_swReloaded)return;
+    // envio em segundo plano rodando: não recarrega no meio; mostra o aviso de versão nova quando terminar
+    if(typeof bgRodando==='function'&&bgRodando()){window._bgRecarregar=true;return;}
+    _swReloaded=true;location.reload();});
 }catch(e){}}
 </script>
 <script>
