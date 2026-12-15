@@ -8966,10 +8966,10 @@ function buildLineSets(serie){
   function slice(n){var a=ab.slice(-n),p=pg.slice(-n),l=lb.slice(-n);var mx=Math.max(1,Math.max.apply(null,a.concat(p)));mx=Math.ceil(mx*1.1/100)*100||100;return {sub:'últimos '+n+' meses · R$ mil',labels:l,aberto:a,pagos:p,max:mx};}
   LINESETS.m3=slice(3);LINESETS.m6=slice(6);LINESETS.y1=slice(12);LINESETS.m1=slice(3);
 }
-// cartinha verde (a mesma do borderô enviado ao cedente): título já cobrado na Cobrança de vencidos
+// cartinha verde (a mesma do borderô enviado ao cedente): cobrança já enviada AO SACADO (a relação ao cedente não conta)
 function vencCobIcone(t){if(!t||!t.cobrado_em)return '';
   var c={email:'e-mail',whatsapp:'WhatsApp',ambos:'e-mail e WhatsApp'}[t.cobrado_canal]||t.cobrado_canal||'';
-  var tit='Cobrado'+(t.cobrado_alvo==='cedente'?' (relação ao cedente)':' (ao sacado)')+(c?' por '+c:'')+' em '+ecDH(t.cobrado_em)+(t.cobrado_por?' — '+t.cobrado_por:'');
+  var tit='Cobrança enviada ao sacado'+(c?' por '+c:'')+' em '+ecDH(t.cobrado_em)+(t.cobrado_por?' — '+t.cobrado_por:'');
   return ecIcone(t.cobrado_em,'').replace(/title="[^"]*"/,'title="'+esc(tit)+'" style="margin-right:8px"');}
 // Tabela de títulos vencidos (dados reais), filtrada pelo período da setinha
 var vencTabDias=15;
