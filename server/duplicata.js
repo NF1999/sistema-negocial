@@ -72,6 +72,30 @@ function dadosDestinatario(linhas) {
   ['logradouro', 'bairro', 'cidade'].forEach(k => { if (d[k]) d[k] = d[k].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
   return d;
 }
+// DANFE em que cada rótulo vem numa linha e o valor na linha de baixo (ex.: ACBr/FortesReport):
+// "ENDEREÇO\nAV X, 1741\nMUNICÍPIO\nSALVADOR\n..." -> lê valor pelo rótulo
+const ROTULO_RE = /^(NOME\s*\/\s*RAZ[ÃA]O SOCIAL|ENDERE[ÇC]O|BAIRRO\s*\/\s*DISTRITO|BAIRRO|MUNIC[ÍI]PIO|FONE\s*\/\s*FAX|FONE|UF|CEP|CNPJ\s*\/\s*CPF|INSCRI[ÇC][ÃA]O ESTADUAL|DATA D[AE] .*|HORA D[AE] .*)$/i;
+function valorRotulo(linhas, re) {
+  const i = linhas.findIndex(l => re.test(l));
+  if (i < 0 || i + 1 >= linhas.length) return '';
+  const v = linhas[i + 1].trim();
+  return ROTULO_RE.test(v) ? '' : v;
+}
+function dadosRotulados(linhas) {
+  const end = valorRotulo(linhas, /^ENDERE[ÇC]O$/i);
+  if (!end) return null;
+  const d = { logradouro: end };
+  const b = valorRotulo(linhas, /^BAIRRO(\s*\/\s*DISTRITO)?$/i); if (b) d.bairro = b;
+  const c = valorRotulo(linhas, /^MUNIC[ÍI]PIO$/i); if (c) d.cidade = c;
+  const uf = valorRotulo(linhas, /^UF$/i); if (new RegExp('^(' + UFS + ')$', 'i').test(uf)) d.uf = uf.toUpperCase();
+  const cep = onlyDigits(valorRotulo(linhas, /^CEP$/i)); if (cep.length === 8) d.cep = cep;
+  const f = onlyDigits(valorRotulo(linhas, /^FONE(\s*\/\s*FAX)?$/i)); if (f.length >= 10) d.telefone = f;
+  const ie = valorRotulo(linhas, /^INSCRI[ÇC][ÃA]O ESTADUAL$/i);
+  if (/ISENTO/i.test(ie)) d.ie = 'ISENTO'; else if (onlyDigits(ie).length >= 5) d.ie = onlyDigits(ie);
+  const em = linhas.join(' ').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (em) d.email = em[0].toLowerCase();
+  ['logradouro', 'bairro', 'cidade'].forEach(k => { if (d[k]) d[k] = d[k].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
+  return d;
+}
 // CNPJ/CPF com um dígito a mais (o OCR às vezes lê "21." como "271."): tenta tirar um dígito e fica
 // com o único resultado de dígito verificador válido
 const DOC_OCR_LARGO_RE = /(\d{2,3}\s?[.,]\s?\d{3}\s?[.,]\s?\d{3,4}\s?\/\s?\d{4,5}\s?-\s?\d{2})/;
@@ -128,7 +152,11 @@ function parseDanfe(t) {
       out.sacado_nome = nome;
       break;
     }
-    out.sacado_dados = dadosDestinatario(linhas);
+    out.sacado_dados = dadosRotulados(linhas) || dadosDestinatario(linhas);
+    if (!out.sacado_nome) { const nr = valorRotulo(linhas, /^NOME\s*\/\s*RAZ[ÃA]O SOCIAL$/i); if (nr && !DOC_OCR_RE.test(nr)) out.sacado_nome = nr.replace(/\s+/g, ' ').trim(); }
+  }
+  if (!out.sacado_nome) { // canhoto: "DEST. / REM.: NOME  -  VALOR TOTAL: ..."
+    const dm = t.match(/DEST\.?\s*\/\s*REM\.?\s*:\s*([^\n]+?)\s+-\s+VALOR TOTAL/i); if (dm) out.sacado_nome = dm[1].trim();
   }
   if (!out.sacado_nome) { // canhoto: "Destinatário: NOME ENDEREÇO..."
     const cm = t.match(/Destinat[áa]rio:\s*\n?\s*([^\n]+)/i);
@@ -140,10 +168,11 @@ function parseDanfe(t) {
   }
 
   // duplicatas: "<nº><dd/mm/aaaa>[R$] <valor>" repetido (o pdf-parse cola os campos)
-  const fi = t.search(/FATURA/i);
+  let fi = t.search(/FATURA/i);
+  if (fi < 0) fi = t.search(/(?:^|\n)\s*DUPLICATAS?\s*\n/i); // quadro só "DUPLICATAS" (sem a palavra FATURA)
   if (fi >= 0) {
     let fim = t.slice(fi).search(/C[ÁA]LCULO DO IMPOSTO/i);
-    const bloco = t.slice(fi, fim > 0 ? fi + fim : fi + 1500).replace(/FATURA\s*\/?\s*DUPLICATAS?/ig, ' ')
+    const bloco = t.slice(fi, fim > 0 ? fi + fim : fi + 1500).replace(/FATURA\s*\/?\s*DUPLICATAS?/ig, ' ').replace(/DUPLICATAS?/ig, ' ')
       .replace(/N[ÚU]MERO|VENCIMENTO|VALOR|VENC\.?|N[ºo°]\.?/ig, ' ').replace(/[|\[\]]/g, ' ');
     const re = /([0-9A-Za-z\-\/]*?)\s*(\d{2}\/\d{2}\/\d{4})\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/g; let m;
     while ((m = re.exec(bloco))) {
@@ -191,6 +220,11 @@ function parseDuplicataText(raw) {
   // pagamento", tabela "Item Código Descrição do produto ... Vl. total" e o total embaixo ----
   const ped = parsePedidoItens(t);
   if (ped) return ped;
+
+  // ---- Pedido com quadro "Parcelamento" (ex.: Embalimp): "Cliente: NOME", "CNPJ: ..." e linhas
+  // "Parcela Vencimento Nº do documento Valor" -> "01/01 30/12/2026 5803 R$ 315,21" ----
+  const parc = parsePedidoParcelamento(t);
+  if (parc) return parc;
 
   // ---- Fallback genérico ----
   out.sacado_doc = cnpjs[1] || null;
@@ -314,6 +348,66 @@ function parsePedidoItens(t) {
   if (!vencs.length) { out.titulos.push({ numero, valor: total, venc: '' }); out.sem_vencimento = true; return out; }
   const cent = Math.round(total * 100), n = vencs.length, base = Math.floor(cent / n);
   vencs.forEach((v, i) => out.titulos.push({ numero, valor: (i === n - 1 ? cent - base * (n - 1) : base) / 100, venc: v }));
+  return out;
+}
+// Pedido/nota de venda simples com quadro "Parcelamento" (ex.: Embalimp, impresso pelo "Microsoft Print to PDF").
+// O emitente (cedente) muitas vezes não tem CNPJ no papel: vai o nome do topo em cedente_nome para o sistema
+// procurar no cadastro. Cliente = sacado. Cada linha do parcelamento vira um título (nº do documento da linha).
+function parsePedidoParcelamento(t) {
+  const ip = t.search(/Parcelamento/i);
+  const ic = t.search(/Cliente\s*:/i);
+  if (ip < 0 || ic < 0) return null;
+  const out = { formato: 'pedido_parcelamento', cedente_doc: null, cedente_nome: '', sacado_doc: null, sacado_nome: '', titulos: [] };
+  const lines = t.split('\n').map(l => l.trim());
+
+  // parcelas: "01/01 30/12/2026 5803 R$ 315,21" (OCR) ou "01/0130/12/20265803R$ 315,21" (pdf-parse cola os campos)
+  const bloco = t.slice(ip);
+  const re = /(\d{1,3})\s*\/\s*(\d{1,3})\s*(\d{2}\/\d{2}\/\d{4})\s*([0-9A-Za-z][0-9A-Za-z.\-\/]*?)?\s*R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/g; let m;
+  while ((m = re.exec(bloco))) out.titulos.push({ numero: (m[4] || '').trim(), valor: parseNum(m[5]), venc: dmy2iso(m[3]) });
+  if (!out.titulos.length) { // sem quadro legível: um título pelo total, vencimento a preencher
+    const tm = t.match(/Total a pagar\s*:?\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+    if (!tm) return null;
+    out.titulos.push({ numero: '', valor: parseNum(tm[1]), venc: '' }); out.sem_vencimento = true;
+  }
+
+  // cliente (sacado): nome na linha "Cliente:", documento válido logo depois
+  const nm = t.slice(ic).match(/Cliente\s*:\s*([^\n]+)/i);
+  if (nm) out.sacado_nome = nm[1].replace(/\s+/g, ' ').trim();
+  const re2 = new RegExp(DOC_OCR_LARGO_RE.source + '|' + DOC_OCR_RE.source, 'g'); let d;
+  const docs = [];
+  while ((d = re2.exec(t))) { const dd = consertaDoc(d[1] || d[2]); if (dd && !docs.some(x => x.d === dd)) docs.push({ d: dd, pos: d.index }); }
+  const sac = docs.find(x => x.pos > ic) || null;
+  if (sac) out.sacado_doc = sac.d;
+  const ced = docs.find(x => x.pos < ic);
+  if (ced) out.cedente_doc = ced.d;
+  // nome do emitente: primeira linha de texto do topo (antes do cliente), sem endereço/telefone
+  const topo = lines.slice(0, lines.findIndex(l => /Cliente\s*:/i.test(l)));
+  const emi = topo.find(l => /[A-Za-zÀ-ú]{3}/.test(l) && !/^(AV|AV\.|AVENIDA|RUA|R\.|ROD|ESTRADA|TRAVESSA|PRA[ÇC]A|ALAMEDA|CNPJ|CPF|TEL|FONE)\b/i.test(l));
+  if (emi) out.cedente_nome = emi.replace(/\s+/g, ' ').trim();
+
+  // contato do cliente: "Endereço: LOGRADOURO, Nº - [COMPL] - BAIRRO - CIDADE - UF - CEP 00000-000", IE e e-mail
+  const dd = {};
+  const ie = t.match(/Inscri[çc][ãa]o estadual\s*:?\s*([\d.\/-]{5,}|ISENTO)/i);
+  if (ie) dd.ie = /ISENTO/i.test(ie[1]) ? 'ISENTO' : onlyDigits(ie[1]);
+  const em = t.slice(ic, ip).match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (em) dd.email = em[0].toLowerCase();
+  const tel = t.slice(ic, ip).match(/Telefones?\s*:?\s*([^\n]+)/i);
+  if (tel) { const tm = tel[1].match(/\(?\d{2}\)?\s?\d{4,5}-?\d{4}/); if (tm && onlyDigits(tm[0]).length >= 10) dd.telefone = onlyDigits(tm[0]); }
+  const en = t.slice(ic, ip).match(/Endere[çc]o\s*:\s*([^\n]+)/i);
+  if (en) {
+    let s = en[1];
+    const cep = s.match(/(?:CEP\s*:?\s*)?(\d{2})\.?(\d{3})-?(\d{3})\s*$/i);
+    if (cep) { dd.cep = cep[1] + cep[2] + cep[3]; s = s.slice(0, cep.index); }
+    const partes = s.split(/\s+-(?:\s+-)*\s+|\s+-\s*$/).map(x => x.trim()).filter(Boolean);
+    const iuf = partes.findIndex((x, i) => i > 0 && new RegExp('^(' + UFS + ')$', 'i').test(x));
+    if (iuf > 0) {
+      dd.uf = partes[iuf].toUpperCase();
+      dd.cidade = partes[iuf - 1];
+      if (iuf - 2 >= 1) dd.bairro = partes[iuf - 2];
+      dd.logradouro = partes.slice(0, Math.max(1, iuf - 2)).join(' - ');
+    } else if (partes.length) dd.logradouro = partes.join(' - ');
+    ['logradouro', 'bairro', 'cidade'].forEach(k => { if (dd[k]) dd[k] = dd[k].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
+  }
+  if (Object.keys(dd).length) out.sacado_dados = dd;
   return out;
 }
 // "02/01" sem ano: usa o ano da emissão e, se cair antes da emissão, o ano seguinte
