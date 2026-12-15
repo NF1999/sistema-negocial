@@ -183,6 +183,10 @@ td.r,th.r{text-align:right}
 th[data-sort]{cursor:pointer;user-select:none;white-space:nowrap}
 th[data-sort]:hover{color:var(--accent)}
 th[data-sort] .arr{opacity:.35;font-size:10px;margin-left:3px}
+th[data-fsort]{cursor:pointer;user-select:none;white-space:nowrap}
+th[data-fsort]:hover{color:var(--accent)}
+th[data-fsort] .arr{opacity:.35;font-size:10px;margin-left:3px}
+th[data-fsort].asc .arr,th[data-fsort].desc .arr{opacity:1;color:var(--accent)}
 th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 .ced-wrap{position:relative}
 .ced-list{position:absolute;z-index:80;left:0;right:0;top:100%;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:4px;max-height:240px;overflow:auto;display:none}
@@ -1202,7 +1206,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini on" id="fsPdfBtn" onclick="relPdfMenu(this,fsPDF)" disabled>Gerar PDF ▾</button>
         </div>
         <div class="tot"><div>Títulos: <b id="fsQtd">—</b></div><div>Valor original: <b id="fsTO">—</b></div><div>Juros: <b id="fsTJ">—</b></div><div>Total atualizado: <b id="fsTT">—</b></div></div>
-        <div class="wrapsc" style="overflow:auto"><table style="min-width:1000px"><thead><tr><th>Sacado</th><th>Cedente</th><th>Nº doc</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th class="num">Atraso</th><th class="num">Juros</th><th class="num">Atualizado</th><th>Cobrança</th></tr></thead><tbody id="fsRows"><tr><td colspan="10" class="muted" style="padding:16px">Escolha os filtros e clique em Buscar.</td></tr></tbody></table></div>
+        <div class="wrapsc" style="overflow:auto"><table style="min-width:1000px"><thead><tr id="fsHead"><th data-fsort="sacado" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Sacado<span class="arr">↕</span></th><th data-fsort="cedente" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Cedente<span class="arr">↕</span></th><th data-fsort="doc" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Nº doc<span class="arr">↕</span></th><th data-fsort="tipo" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Tipo<span class="arr">↕</span></th><th class="num" data-fsort="valor" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Valor<span class="arr">↕</span></th><th data-fsort="venc" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Vencimento<span class="arr">↕</span></th><th class="num" data-fsort="atraso" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Atraso<span class="arr">↕</span></th><th class="num" data-fsort="juros" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Juros<span class="arr">↕</span></th><th class="num" data-fsort="atual" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Atualizado<span class="arr">↕</span></th><th data-fsort="cob" title="Clique para ordenar (a ordem escolhida fica salva e vale para o PDF)">Cobrança<span class="arr">↕</span></th></tr></thead><tbody id="fsRows"><tr><td colspan="10" class="muted" style="padding:16px">Escolha os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
     <div class="screen relrep" id="relagentes">
@@ -3995,7 +3999,33 @@ function rfPDF(){if(!RF.rows.length&&!(RF.pend||[]).length&&!(RF.desag||[]).leng
 }
 
 // ----- Financeiro / Sacado (relação por título, juros atualizados) -----
-var FS={rows:[],sugerida:0};
+var FS={rows:[],sugerida:0,ord:null};
+// ordenação do Financeiro/Sacado: clique no cabeçalho alterna crescente/decrescente; fica salva neste computador e vale para o PDF
+try{FS.ord=JSON.parse(localStorage.getItem('fsOrdem')||'null');}catch(e){FS.ord=null;}
+function fsChave(t,col,taxa){var b;switch(col){
+  case 'sacado':return String(t.sacado||'').toLowerCase();
+  case 'cedente':return String(t.cedente||'').toLowerCase();
+  case 'doc':return String(t.numero_doc||'').toLowerCase();
+  case 'tipo':return String(t.tipo_doc||'').toLowerCase();
+  case 'valor':return fsBase(t).base;
+  case 'venc':return String(t.dt_vencimento||'').slice(0,10);
+  case 'atraso':return fsBase(t).dias;
+  case 'juros':return fsJurosAtual(t,taxa);
+  case 'atual':b=fsBase(t);return b.base+fsJurosAtual(t,taxa);
+  case 'cob':return String(t.situacao_cobranca||'').toLowerCase();}
+  return '';}
+function fsOrdenar(){if(!FS.ord||!FS.ord.col)return;var col=FS.ord.col,asc=FS.ord.dir!=='desc',taxa=Number(document.getElementById('fsJuros').value)||0;
+  FS.rows.forEach(function(t,i){t._i=i;});
+  FS.rows.sort(function(a,b){var va=fsChave(a,col,taxa),vb=fsChave(b,col,taxa);
+    if(typeof va==='string'){var c=va.localeCompare(vb,'pt-BR',{numeric:true});if(c)return asc?c:-c;}
+    else{if(va<vb)return asc?-1:1;if(va>vb)return asc?1:-1;}
+    return a._i-b._i;});}
+function fsMarcaHead(){document.querySelectorAll('#fsHead th[data-fsort]').forEach(function(h){var on=FS.ord&&FS.ord.col===h.getAttribute('data-fsort');h.classList.remove('asc','desc');if(on)h.classList.add(FS.ord.dir==='desc'?'desc':'asc');var a=h.querySelector('.arr');if(a)a.textContent=on?(FS.ord.dir==='desc'?'↓':'↑'):'↕';});}
+function fsClicaOrdem(col){var dir=(FS.ord&&FS.ord.col===col&&FS.ord.dir!=='desc')?'desc':'asc';FS.ord={col:col,dir:dir};
+  try{localStorage.setItem('fsOrdem',JSON.stringify(FS.ord));}catch(e){}
+  fsMarcaHead();if(FS.rows.length)fsRecalc();}
+function fsOrdemTexto(){if(!FS.ord||!FS.ord.col)return '';var th=document.querySelector('#fsHead th[data-fsort="'+FS.ord.col+'"]');var n=th?th.childNodes[0].textContent:FS.ord.col;return n+' ('+(FS.ord.dir==='desc'?'decrescente':'crescente')+')';}
+document.addEventListener('click',function(e){var th=e.target.closest('th[data-fsort]');if(th)fsClicaOrdem(th.getAttribute('data-fsort'));});
 function openRelFinSac(){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});document.getElementById('relfinsac').classList.add('on');window.scrollTo({top:0,behavior:'smooth'});
   if(SIT_COB)fsFillCob();else loadSitCob(fsFillCob);
   fsBuscar();}
@@ -4023,7 +4053,7 @@ function fsBuscar(){
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function fsRecalc(){
-  if(!FS.rows.length)return;var taxa=Number(document.getElementById('fsJuros').value)||0;
+  fsMarcaHead();if(!FS.rows.length)return;fsOrdenar();var taxa=Number(document.getElementById('fsJuros').value)||0;
   var to=0,tj=0;var tb=document.getElementById('fsRows');
   tb.innerHTML=FS.rows.map(function(t){var b=fsBase(t);var j=fsJurosAtual(t,taxa);var atual=b.base+j;to+=b.base;tj+=j;
     var valCel=b.parcial?(fmtM(b.base)+' <span class="tag" style="font-size:9px;color:#e8c07a;border:1px solid #6a5a3a;border-radius:999px;padding:0 5px" title="saldo após baixa parcial · face R$ '+fmtM(t.valor_titulo)+'">parcial</span>'):fmtM(t.valor_titulo);
@@ -4031,12 +4061,12 @@ function fsRecalc(){
   document.getElementById('fsQtd').textContent=FS.rows.length.toLocaleString('pt-BR')+(FS.rows.length>=3000?' (3000)':'');
   document.getElementById('fsTO').textContent='R$ '+fmtM(to);document.getElementById('fsTJ').textContent='R$ '+fmtM(tj);document.getElementById('fsTT').textContent='R$ '+fmtM(to+tj);
 }
-function fsPDF(){if(!FS.rows.length)return;var taxa=Number(document.getElementById('fsJuros').value)||0;
+function fsPDF(){if(!FS.rows.length)return;fsOrdenar();var taxa=Number(document.getElementById('fsJuros').value)||0;
   var to=0,tj=0;
   var rows=FS.rows.map(function(t){var b=fsBase(t);var j=fsJurosAtual(t,taxa);var atual=b.base+j;to+=b.base;tj+=j;
     return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(REL_ORI!=='h'?(t.cedente||'—'):relTrunc(t.cedente||'—',26))+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+relMoedaP(b.base)+(b.parcial?' *':'')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td style="text-align:right">'+b.dias+'</td><td style="text-align:right">'+relMoedaP(j)+'</td><td style="text-align:right">'+relMoedaP(atual)+'</td><td>'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');
   relPDF({titulo:'Financeiro / Sacado',landscape:true,vert:{titulo:0,sub:[1,2],dest:8},
-    metaHtml:'<b>Sacado:</b> '+esc(document.getElementById('fsQ').value.trim()||'todos')+' · <b>Cedente:</b> '+esc(document.getElementById('fsCed').value.trim()||'todos')+' · <b>Juros:</b> '+fmtM(taxa)+'% a.m. · <b>'+FS.rows.length+'</b> título(s) · emitido em '+new Date().toLocaleString('pt-BR')+(FS.rows.some(function(t){return !!t.parcial;})?' · <span style="font-size:10px">* saldo após baixa parcial (juros contados a partir da última baixa)</span>':''),
+    metaHtml:'<b>Sacado:</b> '+esc(document.getElementById('fsQ').value.trim()||'todos')+' · <b>Cedente:</b> '+esc(document.getElementById('fsCed').value.trim()||'todos')+' · <b>Juros:</b> '+fmtM(taxa)+'% a.m.'+(fsOrdemTexto()?' · <b>Ordem:</b> '+esc(fsOrdemTexto()):'')+' · <b>'+FS.rows.length+'</b> título(s) · emitido em '+new Date().toLocaleString('pt-BR')+(FS.rows.some(function(t){return !!t.parcial;})?' · <span style="font-size:10px">* saldo após baixa parcial (juros contados a partir da última baixa)</span>':''),
     headHtml:'<tr><th>Sacado</th><th>Cedente</th><th>Nº doc</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th style="text-align:right">Atraso</th><th style="text-align:right">Juros</th><th style="text-align:right">Atualizado</th><th>Cobrança</th></tr>',
     rowsHtml:rows,
     footHtml:'<tfoot><tr><td colspan="4">Totais</td><td style="text-align:right">'+relMoedaP(to)+'</td><td></td><td></td><td style="text-align:right">'+relMoedaP(tj)+'</td><td style="text-align:right">'+relMoedaP(to+tj)+'</td><td></td></tr></tfoot>'});
