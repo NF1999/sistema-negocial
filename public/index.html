@@ -7571,14 +7571,23 @@ async function nbOcrLer(file,ehPdf){
       var c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
       await page.render({canvasContext:g,viewport:vp}).promise;bases.push(c);}
   }else{bases.push(await createImageBitmap(file));}
-  var w=await nbOcrWorker(),melhor=null,ultErro=null,lims=[190,0,160];
-  for(var v=0;v<lims.length;v++){
-    var txt='';
-    for(var i=0;i<bases.length;i++){var r=await w.recognize(nbCanvasDe(bases[i],bases[i].width,bases[i].height,lims[v]));txt+=r.data.text+'\n';}
-    try{var d=await nbParseTextoOCR(txt);if(d.titulos&&d.titulos.length&&(d.sacado_doc||d.sacado_nome)){if(d.sacado_doc)return d;if(!melhor)melhor=d;}}
+  // tentativas: preto e branco / tons de cinza e dois modos de leitura do Tesseract: "bloco único" (6, o padrão)
+  // e "por colunas" (4, 3), que não pula as linhas embaixo dos rótulos pequenos (ex.: pedido Universo 8721).
+  // Leitura no formato genérico (nenhum modelo reconhecido) só vale se nenhuma outra der certo.
+  var w=await nbOcrWorker(),melhor=null,generico=null,ultErro=null;
+  var tent=[{psm:'6',lim:190},{psm:'6',lim:0},{psm:'4',lim:190},{psm:'3',lim:0},{psm:'6',lim:160}];
+  try{
+  for(var v=0;v<tent.length;v++){
+    var txt='';await w.setParameters({tessedit_pageseg_mode:tent[v].psm});
+    for(var i=0;i<bases.length;i++){var r=await w.recognize(nbCanvasDe(bases[i],bases[i].width,bases[i].height,tent[v].lim));txt+=r.data.text+'\n';}
+    try{var d=await nbParseTextoOCR(txt);if(d.titulos&&d.titulos.length&&(d.sacado_doc||d.sacado_nome)){
+      if(d.formato==='generico'){if(!generico)generico=d;continue;}
+      if(d.sacado_doc)return d;if(!melhor)melhor=d;}}
     catch(e){ultErro=e;}
   }
+  }finally{try{await w.setParameters({tessedit_pageseg_mode:'6'});}catch(e){}}
   if(melhor)return melhor;
+  if(generico)return generico;
   throw ultErro||new Error('não consegui ler este arquivo pela imagem');
 }
 // Numeração das parcelas importadas (NF-e XML/DANFE e PDFs de duplicata): parcela única fica só com o

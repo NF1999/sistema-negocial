@@ -260,6 +260,14 @@ function parseOrcamento(t, out) {
   if (!out.sacado_nome) {
     const nm = t.match(/Nome \/ Raz[ãa]o Social\s*\n?\s*(.+)/i);
     if (nm && !/fantasia|cnpj|cpf/i.test(nm[1])) out.sacado_nome = nm[1].trim();
+    else { // OCR: "Nome / Razão Social Nome Fantasia" e, na linha de baixo, "RAZÃO RAZÃO" (nome repetido no fantasia)
+      const n2 = t.match(/Nome \/ Raz[ãa]o Social[^\n]*Fantasia[^\n]*\n\s*([^\n]+)/i);
+      if (n2 && !DOC_OCR_RE.test(n2[1]) && /[A-Za-zÀ-ú]{3}/.test(n2[1])) {
+        let nome = n2[1].replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim();
+        const w = nome.split(' '); const k = w.indexOf(w[0], 1); if (w.length > 2 && k > 1) nome = w.slice(0, k).join(' ');
+        out.sacado_nome = nome;
+      }
+    }
   }
   const ced = docs.find(x => x !== sac && x.d.length === 14);
   out.cedente_doc = ced ? ced.d : ((t.match(/CNPJ[^\d\n]{0,6}(\d{14})/i) || [])[1] || null);
