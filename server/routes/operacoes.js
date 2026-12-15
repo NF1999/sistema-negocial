@@ -1850,7 +1850,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
              coalesce(a.taxa,0) taxa, coalesce(a.prazo,0) prazo
       from meses m left join agg a on a.ym=m.ym order by m.ym`)).then(r => r.rows);
     // vencidos em aberto (lista) - maiores atrasos recentes
-    // + última cobrança registrada do título (Cobrança de vencidos, a sacado ou cedente) p/ a cartinha
+    // + última cobrança enviada AO SACADO deste título p/ a cartinha (relação ao cedente não conta — Leo, 15/12)
     const p_vencidos = (query(`
       select v.*, cb.dt_envio as cobrado_em, cb.canal as cobrado_canal, cb.criado_por as cobrado_por,
              cb.alvo as cobrado_alvo
@@ -1863,7 +1863,7 @@ router.get('/dashboard', exigeLogin, async (req, res) => {
       left join lateral (
         select e.dt_envio, e.canal, e.criado_por,
                case when e.cedente_id is not null then 'cedente' else 'sacado' end as alvo
-          from cobranca_envio e where v.id = any(e.titulo_ids)
+          from cobranca_envio e where v.id = any(e.titulo_ids) and e.cedente_id is null
          order by e.dt_envio desc limit 1) cb on true
       order by v.dt_vencimento desc`)).then(r => r.rows);
     // as consultas rodam ao mesmo tempo (antes rodavam uma depois da outra)
