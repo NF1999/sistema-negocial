@@ -4141,7 +4141,7 @@ var MAN_DATA=[
    ['Novo borderô','Lança uma nova operação: escolhe o cedente, adiciona os títulos, e as taxas (deságio e ad valorem) são calculadas ao lançar cada título, como na Cuper.'],
    ['Movimentação de borderô','Abre um borderô já lançado para alterar: baixar taxa para NF, corrigir ou cancelar título.'],
    ['📁 Arquivos (no borderô)','As fotos, PDFs e XMLs lidos ao lançar os títulos ficam guardados no Google Drive, em Negocial — Sistema › Borderôs › Negocial ou NF › nº do borderô — cedente. Na simulação eles esperam e só vão para a pasta quando ela vira borderô. O botão mostra os arquivos, abre a pasta e permite anexar mais.'],
-   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). Ao salvar, o comprovante abre sozinho para imprimir; depois também fica em Comprovante de liquidação.'],
+   ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). No Liquidar (um título), o comprovante abre sozinho para imprimir; na baixa em lote não abre. Todos ficam em Comprovante de liquidação.'],
    ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
    ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
    ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
@@ -4954,18 +4954,15 @@ async function bxLoteSalvar(){var ids=Object.keys(BX_LOTE);if(!ids.length)return
   var dt=document.getElementById('bxlData').value,pag=document.getElementById('bxlPagante').value;
   if(!dt){toast('Informe a data da baixa');return;}
   var btn=document.getElementById('bxlBtn'),prog=document.getElementById('bxlProg');btn.disabled=true;
-  var ok=0,erros=[],feitos=[],w=compJanela();
+  var ok=0,erros=[]; // lote: sem comprovante automático (pedido do Leo, 15/12); fica em Comprovante de liquidação
   for(var i=0;i<ids.length;i++){var id=ids[i],x=BX_LOTE[id];prog.textContent='Baixando '+(i+1)+' de '+ids.length+'…';
     try{var r=await apiPatch('/api/operacoes/titulos/'+id+'/baixar',{dt_baixa:dt,valor_baixa:Math.round(x.saldo*100)/100,juros:0,multa:0,pagante:pag},'POST');
-      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;feitos.push([id,r.baixa_id]);delete BX_LOTE[id];}
+      if(r.error)erros.push('nº '+x.doc+': '+r.error);else{ok++;delete BX_LOTE[id];}
     }catch(e){erros.push('nº '+x.doc+': '+e.message);}
   }
   btn.disabled=false;
   if(erros.length){prog.style.color='#e8a0a0';prog.textContent=ok+' baixado(s), '+erros.length+' com erro: '+erros.slice(0,3).join(' | ');}
-  else{closeModal();toast(ok+' título(s) liquidado(s).');}
-  if(w){if(!feitos.length)w.close();
-    else Promise.all(feitos.map(function(f){return compDaBaixa(f[0],f[1]);})).then(function(l){comprovanteLoteRender(l,w);})
-      .catch(function(e){w.close();toast('Baixa feita, mas o comprovante falhou: '+e.message);});}
+  else{closeModal();toast(ok+' título(s) liquidado(s). Os comprovantes ficam em Comprovante de liquidação.');}
   var a=document.getElementById('bxLoteAll');if(a)a.checked=false;
   bxLoteUpd();baixaBuscar();}
 function baixaEstornar(id){
