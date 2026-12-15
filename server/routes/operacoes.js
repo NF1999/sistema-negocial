@@ -2459,7 +2459,9 @@ router.get('/titulos/consulta', async (req, res) => {
               (case when t.situacao in ('N','P') then ${JPEND_SQL('t')} else 0 end) as juros_pendentes,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, t.tipo_doc_id,
               t.alinea_devolucao, t.dt_devolucao::text as dt_devolucao,
-              (select a.status from alinea_cheque a where a.codigo = t.alinea_devolucao) as alinea_status
+              (select a.status from alinea_cheque a where a.codigo = t.alinea_devolucao) as alinea_status,
+              coalesce(t.dt_venc_original, t.dt_vencimento)::text as venc_original,
+              t.dt_prorrogacao::text as dt_prorrogacao, t.recompra_bordero_id, t.cobranca_retorno, t.baixa_pagante
 ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc nulls last, b.numero desc, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 300`, p
     )).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
@@ -2492,9 +2494,93 @@ ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc n
           order by (${NUM_TIT_SQL} = $3) desc, t.dt_vencimento desc nulls last, t.id desc
           limit 30`, ['%' + num + '%', ids, num])).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
     }
+    if (req.query.hist === '1' && rows.length) await anexarHistorico(rows);
     res.json({ titulos: rows, soma, fora });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
+
+// Histórico do título (Consulta de títulos, pedido do Leo 15/12/2026): cada acontecimento vira uma
+// sigla num círculo colorido (cores/nomes da legenda ficam no front, HIST_LEG). Lê tudo em poucas
+// consultas para os títulos da página (até 300), não uma por linha.
+// Siglas da situação de cobrança (o nome é editável em UTILITÁRIOS; nome novo vira as iniciais).
+function siglaCobranca(nome) {
+  const n = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!n || /em carteira/.test(n)) return null;
+  if (/retirad.*serasa/.test(n)) return 'RS';
+  if (/serasa|negativ/.test(n)) return 'S';
+  if (/cheque.*devolv/.test(n)) return 'CD';
+  if (/reapresent/.test(n)) return 'CR';
+  if (/cartorio|protest/.test(n)) return 'CT';
+  if (/acordo.*financ/.test(n)) return 'AF';
+  if (/acordo.*jurid/.test(n)) return 'AJ';
+  if (/irrecuper/.test(n)) return 'IR';
+  return 'X:' + String(nome).trim();
+}
+async function anexarHistorico(rows) {
+  const ids = rows.map(r => Number(r.id));
+  const [bx, cob, chq, pend, env] = await Promise.all([
+    query(`select titulo_id, dt_baixa::text as dt, tipo, origem, pagante from baixa_titulo
+            where titulo_id = any($1::bigint[]) and estornado = false order by dt_baixa, id`, [ids]),
+    query(`select h.titulo_id, h.dt::date::text as dt, h.origem, sc.nome from titulo_cobranca_hist h
+             join situacao_cobranca sc on sc.id = h.situacao_cobranca_id
+            where h.titulo_id = any($1::bigint[]) order by h.dt, h.id`, [ids]).catch(() => ({ rows: [] })),
+    query(`select titulo_id, dt_devolucao::text as dt, alinea, status from cheque_devolucao
+            where titulo_id = any($1::bigint[]) order by dt_devolucao, id`, [ids]).catch(() => ({ rows: [] })),
+    query(`select titulo_id, dt_criacao::date::text as dt, motivo, baixa_titulo_id from pendencia
+            where titulo_id = any($1::bigint[]) and (motivo like 'Prorrogação do título%' or baixa_titulo_id is not null)
+            order by id`, [ids]).catch(() => ({ rows: [] })),
+    query(`select x.tid as titulo_id, ce.dt_envio::date::text as dt from cobranca_envio ce, unnest(ce.titulo_ids) x(tid)
+            where x.tid = any($1::bigint[]) order by ce.dt_envio`, [ids]).catch(() => ({ rows: [] })),
+  ]);
+  const H = {};
+  // add: guarda a 1ª vez de cada sigla e conta as repetições (ex.: prorrogado 2 vezes)
+  const add = (tid, sigla, dt, det) => {
+    const h = H[tid] || (H[tid] = []);
+    const x = h.find(e => e.s === sigla);
+    if (x) { x.q++; if (dt) { if (!x.d || dt < x.d) x.d = dt; if (!x.u || dt > x.u) x.u = dt; } if (det && !x.t) x.t = det; return; }
+    h.push({ s: sigla, d: dt || null, u: dt || null, q: 1, t: det || null });
+  };
+  for (const b of bx.rows) {
+    if (b.origem === 'recompra') add(b.titulo_id, 'RC', b.dt);
+    else if (b.origem === 'juros') add(b.titulo_id, 'BJ', b.dt);
+    else if (b.tipo === 'parcial') add(b.titulo_id, 'BP', b.dt);
+    if (b.origem === 'baixa' && b.pagante === 'cedente') add(b.titulo_id, 'PC', b.dt);
+  }
+  for (const p of pend.rows) {
+    if (/^Prorrogação do título/.test(p.motivo || '')) add(p.titulo_id, 'P', p.dt);
+    else if (p.baixa_titulo_id) add(p.titulo_id, 'PD', p.dt);
+  }
+  for (const c of chq.rows) add(c.titulo_id, 'CD', c.dt, c.alinea ? 'alínea ' + c.alinea + (c.status ? ' – ' + c.status : '') : null);
+  const comDev = new Set(chq.rows.map(c => String(c.titulo_id)));
+  for (const c of cob.rows) {
+    const sg = siglaCobranca(c.nome); if (!sg) continue;
+    if (sg === 'CD' && comDev.has(String(c.titulo_id))) continue; // a devolução já entrou pela tabela de devoluções
+    const dt = c.origem === 'migração' ? null : c.dt;
+    if (sg === 'RS') add(c.titulo_id, 'S', null);
+    if (sg.startsWith('X:')) add(c.titulo_id, 'X', dt, sg.slice(2)); else add(c.titulo_id, sg, dt);
+  }
+  for (const e of env.rows) add(e.titulo_id, 'CB', e.dt);
+  for (const r of rows) {
+    const tid = r.id;
+    const dBaixa = r.dt_baixa instanceof Date ? r.dt_baixa.toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' })
+      : (r.dt_baixa ? String(r.dt_baixa).slice(0, 10) : null);
+    const dVenc = r.dt_vencimento instanceof Date ? r.dt_vencimento.toLocaleDateString('sv-SE', { timeZone: 'America/Bahia' })
+      : String(r.dt_vencimento || '').slice(0, 10);
+    // sinais que estão no próprio título (dados vindos da Cuper ou anteriores ao histórico)
+    if ((r.situacao === 'P' || (r.dt_prorrogacao && r.venc_original && r.venc_original < dVenc)) &&
+        !(H[tid] || []).some(e => e.s === 'P')) add(tid, 'P', null);
+    if (r.recompra_bordero_id && !(H[tid] || []).some(e => e.s === 'RC')) add(tid, 'RC', dBaixa);
+    if (r.alinea_devolucao && !(H[tid] || []).some(e => e.s === 'CD')) add(tid, 'CD', r.dt_devolucao || null);
+    if (r.parcial && !(H[tid] || []).some(e => e.s === 'BP')) add(tid, 'BP', r.ult_baixa_dt || null);
+    if (r.situacao === 'B' && r.cobranca_retorno) add(tid, 'BB', dBaixa);
+    const sgAtual = siglaCobranca(r.situacao_cobranca);
+    if (sgAtual && !(H[tid] || []).some(e => e.s === (sgAtual.startsWith('X:') ? 'X' : sgAtual))) {
+      if (sgAtual === 'RS' && !(H[tid] || []).some(e => e.s === 'S')) add(tid, 'S', null);
+      if (sgAtual.startsWith('X:')) add(tid, 'X', null, sgAtual.slice(2)); else add(tid, sgAtual, null);
+    }
+    r.historico = H[tid] || [];
+  }
+}
 
 // POST /titulos/:id/prorrogar {dt_vencimento} -> novo vencimento, recalcula (dentro da empresa do título)
 router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
@@ -2593,6 +2679,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     }
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
+         dt_venc_original=coalesce(dt_venc_original, $2::date),
          valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
       [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
     await recalcBordero(t.bordero_id);
