@@ -8966,6 +8966,11 @@ function buildLineSets(serie){
   function slice(n){var a=ab.slice(-n),p=pg.slice(-n),l=lb.slice(-n);var mx=Math.max(1,Math.max.apply(null,a.concat(p)));mx=Math.ceil(mx*1.1/100)*100||100;return {sub:'últimos '+n+' meses · R$ mil',labels:l,aberto:a,pagos:p,max:mx};}
   LINESETS.m3=slice(3);LINESETS.m6=slice(6);LINESETS.y1=slice(12);LINESETS.m1=slice(3);
 }
+// cartinha verde (a mesma do borderô enviado ao cedente): título já cobrado na Cobrança de vencidos
+function vencCobIcone(t){if(!t||!t.cobrado_em)return '';
+  var c={email:'e-mail',whatsapp:'WhatsApp',ambos:'e-mail e WhatsApp'}[t.cobrado_canal]||t.cobrado_canal||'';
+  var tit='Cobrado'+(t.cobrado_alvo==='cedente'?' (relação ao cedente)':' (ao sacado)')+(c?' por '+c:'')+' em '+ecDH(t.cobrado_em)+(t.cobrado_por?' — '+t.cobrado_por:'');
+  return ecIcone(t.cobrado_em,'').replace(/title="[^"]*"/,'title="'+esc(tit)+'" style="margin-right:8px"');}
 // Tabela de títulos vencidos (dados reais), filtrada pelo período da setinha
 var vencTabDias=15;
 function renderVencidos(){
@@ -8975,7 +8980,7 @@ function renderVencidos(){
   var lista=DASH.vencidos.filter(function(t){if(vencTabDias===1&&t.ontem!==undefined)return !!t.ontem;return (+t.dias_atraso||0)<=vencTabDias;});
   if(!lista.length){tb.innerHTML='<tr><td colspan="6" class="muted" style="padding:14px">Nenhum título vencido em aberto neste período.</td></tr>';return;}
   tb.innerHTML=lista.map(function(t){var at=+t.dias_atraso||0;
-    return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td class="r tnum">R$ '+fmtM(t.valor_titulo)+'</td><td class="r"><span class="tag late">'+at+' d</span></td><td class="r"><button class="mini" data-avisar="'+esc(t.sacado||'')+'">Avisar</button></td></tr>';}).join('');
+    return '<tr><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td class="r tnum">R$ '+fmtM(t.valor_titulo)+'</td><td class="r"><span class="tag late">'+at+' d</span></td><td class="r" style="white-space:nowrap">'+vencCobIcone(t)+'<button class="mini" data-avisar="'+esc(t.sacado||'')+'">Avisar</button></td></tr>';}).join('');
 }
 
 // ===== setinhas (opções) nos cards do dashboard =====
