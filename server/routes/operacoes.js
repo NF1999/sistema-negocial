@@ -1692,6 +1692,55 @@ router.patch('/borderos/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// GET /sacados/:id/historico[?todos=1] -> títulos do sacado nas DUAS empresas (pop-up do Novo borderô/Simulador,
+// pedido do Leo 15/12/2026). Padrão: só em aberto (N/P, inclusive irrecuperável/cartório); todos=1 traz também baixados.
+// Conta o mesmo CPF/CNPJ em cadastros repetidos. Sem simulação, título cancelado ou borderô cancelado.
+// "vencido" segue a regra do sistema: vencimento até o último dia útil antes de hoje.
+router.get('/sacados/:id/historico', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Sacado inválido' });
+    const todos = req.query.todos === '1';
+    const sac = (await query(`select id, nome, cpf_cnpj from pessoa where id=$1`, [id])).rows[0];
+    if (!sac) return res.status(404).json({ error: 'Sacado não encontrado' });
+    const VENC_ATE = await vencAte();
+    const base = `from titulo t
+         join bordero b on b.id = t.bordero_id
+         join empresa e on e.id = b.empresa_id
+         left join pessoa c on c.id = b.cedente_id
+         left join tipo_documento td on td.id = t.tipo_doc_id
+         left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
+        where t.sacado_id in (select p.id from pessoa p where p.id = $1
+                 or (length(regexp_replace(coalesce($2,''),'\\D','','g')) >= 11
+                     and regexp_replace(coalesce(p.cpf_cnpj,''),'\\D','','g') = regexp_replace(coalesce($2,''),'\\D','','g')))
+          and not coalesce(b.simulacao,false) and coalesce(b.situacao,'') <> 'C' and coalesce(t.situacao,'') <> 'C'`;
+    const p = [id, sac.cpf_cnpj || ''];
+    const cont = (await query(
+      `select count(*) filter (where t.situacao in ('N','P'))::int as abertos,
+              count(*) filter (where t.situacao = 'B')::int as baixados ${base}`, p)).rows[0];
+    const rows = (await query(
+      `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, t.dt_baixa, t.valor_baixa,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
+              (t.situacao in ('N','P') and t.dt_vencimento <= ${VENC_ATE}) as vencido,
+              t.situacao_cobranca_id, sc.nome as situacao_cobranca,
+              b.id as bordero_id, b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
+              (select max(bt.dt_baixa)::text from baixa_titulo bt where bt.titulo_id = t.id and bt.estornado = false) as ult_baixa_dt,
+              (case when t.situacao in ('N','P') then ${JPEND_SQL('t')} else 0 end) as juros_pendentes,
+              c.nome as cedente, td.descricao as tipo_doc,
+              t.alinea_devolucao, t.dt_devolucao::text as dt_devolucao,
+              coalesce(t.dt_venc_original, t.dt_vencimento)::text as venc_original,
+              t.dt_prorrogacao::text as dt_prorrogacao, t.recompra_bordero_id, t.cobranca_retorno, t.baixa_pagante
+         ${base} ${todos ? '' : `and t.situacao in ('N','P')`}
+        order by (t.situacao in ('N','P')) desc,
+                 (case when t.situacao in ('N','P') then t.dt_vencimento end) asc nulls last,
+                 t.dt_baixa desc nulls last, t.dt_vencimento desc nulls last, t.id desc
+        limit 500`, p)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+    if (rows.length) await anexarHistorico(rows);
+    res.json({ sacado: sac, abertos: cont.abertos, baixados: cont.baixados, titulos: rows });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // GET /sacados?q= -> busca sacados (nome/CNPJ) p/ o modo Alterar
 router.get('/sacados', async (req, res) => {
   try {

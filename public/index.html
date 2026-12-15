@@ -1938,6 +1938,62 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="mh"><div><div class="nm2">Arquivos lidos</div><div class="rl">Fotos, PDFs e XMLs dos títulos deste borderô</div></div><button class="x" data-close>×</button></div>
       <div class="mbody" id="bdArqBody" style="overflow:auto"></div>
     </div></div>
+<!-- Histórico do sacado ao lançar no Novo borderô/Simulador (pedido do Leo, 15/12/2026). Não é .modal: não fecha os outros e só sai no X -->
+<div id="shPop" style="display:none">
+  <style>
+  #shPop{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px}
+  #shPop .shSheet{width:100%;max-width:1360px;max-height:86vh;display:flex;flex-direction:column;background:rgba(17,17,22,.97);border:1px solid var(--accent);border-radius:18px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+  #shPop .shHead{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  #shPop .shHead .t1{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent);font-weight:700}
+  #shPop .shHead .t2{font-size:16px;font-weight:700;margin-top:2px}
+  #shPop .shHead .t3{font-size:12px;color:#9a9aa5;margin-top:2px}
+  #shPop .shHead .fila{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 10px;white-space:nowrap;align-self:center}
+  #shPop .shHead .x{background:var(--panel-2);border:1px solid var(--line);color:var(--soft);width:32px;height:32px;border-radius:9px;font-size:18px;cursor:pointer;flex:none}
+  #shPop .shHead>div:first-child{flex:1;min-width:0}
+  #shPop .shHead .x:hover{background:var(--accent);color:var(--ink)}
+  #shPop .shBar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);font-size:13px}
+  #shPop .shRes{display:flex;flex-wrap:wrap;gap:8px 18px}
+  #shPop .shRes .grp{display:flex;gap:10px;align-items:center;white-space:nowrap}
+  #shPop .shSw{margin-left:auto;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;white-space:nowrap}
+  #shPop .shSw input{display:none}
+  #shPop .shSw .trk{width:38px;height:21px;border-radius:999px;background:#33333d;position:relative;transition:.2s;flex:none}
+  #shPop .shSw .trk:after{content:'';position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#bbb;transition:.2s}
+  #shPop .shSw input:checked+.trk{background:var(--accent)}
+  #shPop .shSw input:checked+.trk:after{left:20px;background:#111}
+  #shPop .shBody{overflow:auto;padding:0 8px 8px}
+  #shPop table{width:100%;border-collapse:collapse;font-size:13px}
+  #shPop th,#shPop td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+  #shPop th{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--accent);position:sticky;top:0;background:rgba(17,17,22,.98);z-index:1}
+  #shPop td.num,#shPop th.num{text-align:right;font-variant-numeric:tabular-nums}
+  #shPop td.dtc{font-size:12px}
+  #shPop td.cedCol{max-width:170px;overflow:hidden;text-overflow:ellipsis}
+  #shPop tr.venc td{color:#ff6b6b}
+  #shPop tr.avenc td{color:#5fd38a}
+  #shPop tr.baix td{color:#8a8a95}
+  #shPop .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
+  #shPop .emp.e1{color:var(--accent)!important;border:1px solid var(--accent)}
+  #shPop .emp.e2{color:#8bd0e0!important;border:1px solid #3a6b78}
+  #shPop .tag{display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid currentColor;font-size:11px}
+  #shPop .hc{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:9px;font-weight:800;letter-spacing:-.3px;color:#fff!important;margin-right:3px;cursor:help;vertical-align:middle;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+  #shPop .hc.claro{color:#111!important}
+  #shPop .dvenc{font-weight:700}
+  #shPop .muted{color:#8a8a95}
+  #shPop .shLeg{padding:8px 18px 12px;font-size:12px;color:#9a9aa5;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;border-top:1px solid var(--line)}
+  #shPop .shLeg .hc{cursor:default}
+  #shPop .shLeg .cor{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+  </style>
+  <div class="shSheet">
+    <div class="shHead">
+      <div><div class="t1">Histórico do sacado</div><div class="t2" id="shNome"></div><div class="t3" id="shDoc"></div></div>
+      <span class="fila" id="shFila" style="display:none"></span>
+      <button class="x" onclick="shFechar()" title="Fechar">×</button>
+    </div>
+    <div class="shBar"><div class="shRes" id="shRes"></div>
+      <label class="shSw" title="Liga para ver também os títulos já baixados"><input type="checkbox" id="shTodos" onchange="shTodosMuda(this.checked)"><span class="trk"></span>Mostrar todo o histórico (com baixados)</label></div>
+    <div class="shBody" id="shBody"></div>
+    <div class="shLeg" id="shLeg"></div>
+  </div>
+</div>
 <div class="modal" id="confirmModal"><div class="sheet" style="max-width:460px">
   <div class="mh"><div><div class="nm2" id="cfTitle">Confirmar</div></div><button class="x" id="cfNo">×</button></div>
   <div class="mbody"><div id="cfMsg" style="font-size:14px;line-height:1.55;white-space:pre-line;padding:4px 2px"></div></div>
@@ -7539,6 +7595,7 @@ async function nbApplyParsed(parsed,ctx){
     body:JSON.stringify({cpf_cnpj:parsed.sacado_doc,nome:parsed.sacado_nome,dados:parsed.sacado_dados||null})}).then(function(r){return r.json();});
   if(sac.error)throw new Error(sac.error);
   nbNumeraParcelas(parsed);
+  if(!sac.novo&&(parsed.titulos||[]).length)shPedir(sac.id); // histórico do sacado: um pop-up por vez
   if(sac.novo){ctx.novosSac++;if(sac.receita)ctx.receitaSac++;}
   else if(sac.completou&&sac.completou.length)ctx.completados++;
   var linhas=[];
@@ -7649,7 +7706,7 @@ function nbWireSacado(tr){
     t=setTimeout(function(){fetch('/api/operacoes/sacados?ativos=1&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
       var arr=d.sacados||[];list.innerHTML='';arr.forEach(function(c){var b=document.createElement('button');
         b.innerHTML=esc(c.nome)+' <span class="muted" style="font-size:11px">'+esc(c.cpf_cnpj||'')+'</span>';
-        b.onclick=function(){inp.value=c.nome;tr.dataset.sacadoId=c.id;list.classList.remove('open');nbDupCheckAll();};list.appendChild(b);});
+        b.onclick=function(){inp.value=c.nome;tr.dataset.sacadoId=c.id;list.classList.remove('open');nbDupCheckAll();shPedir(c.id);};list.appendChild(b);});
       if(!arr.length){var nb=document.createElement('button');nb.className='nbSacNovo';
         nb.innerHTML='<span style="color:var(--accent)">+ Cadastrar sacado novo</span> <span class="muted" style="font-size:11px">nenhum sacado ativo encontrado para "'+esc(q)+'"</span>';
         nb.onclick=function(){list.classList.remove('open');nbCadastrarSacado(tr,q);};list.appendChild(nb);}
@@ -7668,6 +7725,78 @@ function nbSacadoCadastrado(rt,id,nome){
   var tr=rt.tr;
   if(tr&&document.body.contains(tr)){tr.dataset.sacadoId=id;tr.querySelector('.nbSac').value=nome;nbDupCheckAll();var n=tr.querySelector('.nbNum');if(n)setTimeout(function(){n.focus();},50);}
   toast('Sacado cadastrado e colocado no '+(nbModo==='simulacao'?'simulador':'borderô'));
+}
+// ===== Histórico do sacado no Novo borderô/Simulador (pedido do Leo, 15/12/2026) =====
+// Ao escolher o sacado (digitado ou lido de arquivo) abre um pop-up com os títulos dele em aberto nas duas
+// empresas: vencido em vermelho, a vencer em verde, colunas como na Consulta. Chave mostra também os baixados.
+// Vários sacados (vários arquivos lidos): um pop-up por vez, o próximo abre ao fechar no X.
+// Sacado sem título em aberto (só baixados ou nenhum): não abre. Cada sacado abre uma vez por lançamento.
+var SH={fila:[],vistos:{},atual:null,n:0,p:Promise.resolve()};
+function shTodos(){try{return localStorage.getItem('shTodos')==='1';}catch(e){return false;}}
+function shUrl(id){return '/api/operacoes/sacados/'+id+'/historico'+(shTodos()?'?todos=1':'');}
+function shPedir(sacId){
+  if(!sacId)return;var k=String(sacId);if(SH.vistos[k])return;SH.vistos[k]=1;
+  var td=shTodos();var pr=fetch(shUrl(k)).then(function(r){return r.json();}).then(function(d){if(d)d._todos=td;return d;}).catch(function(){return null;});
+  // corrente: mantém a ordem em que os sacados foram lidos, mesmo que as respostas cheguem fora de ordem
+  SH.p=SH.p.then(function(){return pr;}).then(function(d){
+    if(!d||d.error||!(+d.abertos>0)||!SH.vistos[k])return;
+    SH.fila.push(d);SH.n++;if(!SH.atual)shProximo();else shFilaRender();});
+}
+function shReset(){SH.fila=[];SH.vistos={};SH.atual=null;SH.n=0;var el=document.getElementById('shPop');if(el)el.style.display='none';}
+function shFechar(){SH.atual=null;shProximo();}
+function shProximo(){
+  var el=document.getElementById('shPop');
+  if(!SH.fila.length){SH.atual=null;SH.n=0;el.style.display='none';return;}
+  SH.atual=SH.fila.shift();el.style.display='flex';
+  document.getElementById('shTodos').checked=shTodos();
+  shRender(SH.atual);document.getElementById('shBody').scrollTop=0;
+  if(!!SH.atual._todos!==shTodos())shTodosMuda(shTodos()); // a chave mudou enquanto este esperava na fila
+}
+function shFilaRender(){var f=document.getElementById('shFila');if(!f)return;
+  var tot=SH.n,pos=SH.n-SH.fila.length;
+  if(SH.fila.length){f.style.display='';f.textContent=pos+' de '+tot+' · fecha no × para ver o próximo';}else if(tot>1){f.style.display='';f.textContent=pos+' de '+tot;}else f.style.display='none';}
+function shTodosMuda(on){try{localStorage.setItem('shTodos',on?'1':'0');}catch(e){}
+  if(!SH.atual)return;var id=SH.atual.sacado.id;
+  document.getElementById('shBody').innerHTML='<div style="padding:24px;text-align:center">'+gearHTML(26)+'</div>';
+  fetch(shUrl(id)).then(function(r){return r.json();}).then(function(d){
+    if(!SH.atual||SH.atual.sacado.id!==id)return;if(d.error){toast('Erro: '+d.error);return;}d._todos=on;SH.atual=d;shRender(d);}).catch(function(e){toast('Falha: '+e.message);});}
+function shRender(d){
+  var s=d.sacado||{};
+  document.getElementById('shNome').textContent=s.nome||'';
+  document.getElementById('shDoc').textContent=(s.cpf_cnpj?fmtDoc(s.cpf_cnpj)+' · ':'')+d.abertos+' título(s) em aberto'+(d.baixados?' · '+d.baixados+' baixado(s)':'');
+  shFilaRender();
+  var arr=d.titulos||[];
+  // resumo por empresa (nunca soma Negocial com NF)
+  var por={};arr.forEach(function(t){if(t.situacao!=='N'&&t.situacao!=='P')return;
+    var g=por[t.empresa_id]||(por[t.empresa_id]={emp:t.empresa,qa:0,va:0,qv:0,vv:0,qf:0,vf:0});
+    var v=+t.saldo_devedor||0;g.qa++;g.va+=v;if(t.vencido){g.qv++;g.vv+=v;}else{g.qf++;g.vf+=v;}});
+  document.getElementById('shRes').innerHTML=Object.keys(por).sort().map(function(k){var g=por[k];
+    return '<div class="grp"><span class="emp e'+k+'">'+esc(g.emp)+'</span> Em aberto: '+g.qa+' · <b>R$ '+fmtM(Math.round(g.va*100)/100)+'</b>'+
+      (g.qv?' <span style="color:#ff6b6b">Vencido: '+g.qv+' · <b>R$ '+fmtM(Math.round(g.vv*100)/100)+'</b></span>':'')+
+      (g.qf?' <span style="color:#5fd38a">A vencer: '+g.qf+' · <b>R$ '+fmtM(Math.round(g.vf*100)/100)+'</b></span>':'')+'</div>';}).join('')||'<span class="muted">Nenhum título em aberto</span>';
+  var siglas={};
+  var lin=arr.map(function(t){var aberto=t.situacao==='N'||t.situacao==='P';
+    (t.historico||[]).forEach(function(h){siglas[h.s==='X'?'X:'+(h.t||''):h.s]=h;});
+    var cls=aberto?(t.vencido?'venc':'avenc'):'baix';
+    var venc=String(t.dt_vencimento||'').slice(0,10);
+    return '<tr class="'+cls+'" title="'+(aberto?(t.vencido?'Vencido':'A vencer'):'Baixado')+'"><td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
+      '<td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td>'+
+      '<td class="num">'+fmtM(t.valor_titulo)+'</td>'+
+      '<td class="num">'+(aberto?fmtM(t.saldo_devedor):'—')+'</td>'+
+      '<td class="dtc"'+(t.venc_original&&String(t.venc_original).slice(0,10)!==venc?' title="Prorrogado: vencimento original"':'')+'>'+fmtD(t.venc_original||t.dt_vencimento)+'</td>'+
+      '<td class="dtc"><b>'+fmtD(t.dt_vencimento)+'</b></td>'+ctBaixaCell(t)+ctDiasCell(t)+
+      '<td>'+histCirculos(t.historico)+'</td>'+
+      '<td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td>'+
+      '<td><span class="tag">'+esc(aberto?(t.vencido?'Vencido':'A vencer'):t.situacao_label)+'</span>'+(t.parcial?' <span class="tag" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+'</td>'+
+      '<td>'+esc(t.situacao_cobranca||'—')+'</td></tr>';}).join('');
+  document.getElementById('shBody').innerHTML='<table><thead><tr><th>Emp.</th><th>Borderô</th><th>Nº</th><th>Tipo</th><th class="num">Valor</th><th class="num">Saldo</th>'+
+    '<th>Venc. orig.</th><th>Vencimento</th><th>Baixa</th><th class="num">Dias venc.</th><th>Histórico</th><th>Cedente</th><th>Situação</th><th>Cobrança</th></tr></thead><tbody>'+lin+'</tbody></table>'+
+    (arr.length>=500?'<div class="muted" style="padding:8px">Mostrando os 500 primeiros.</div>':'');
+  var leg='<span><span class="cor" style="background:#ff6b6b"></span>Vencido</span><span><span class="cor" style="background:#5fd38a"></span>A vencer</span>'+(shTodos()?'<span><span class="cor" style="background:#8a8a95"></span>Baixado</span>':'');
+  HIST_LEG.forEach(function(x){if(siglas[x.s])leg+='<span><span class="hc'+(x.claro?' claro':'')+'" style="background:'+x.c+'">'+x.s+'</span>'+esc(x.n)+'</span>';});
+  Object.keys(siglas).filter(function(k){return k.indexOf('X:')===0;}).forEach(function(k){var h=siglas[k];
+    leg+='<span><span class="hc" style="background:#607d8b">'+esc(histSiglaOutra(h.t))+'</span>'+esc(h.t||'Outra situação')+'</span>';});
+  document.getElementById('shLeg').innerHTML=leg;
 }
 document.addEventListener('click',function(e){if(!e.target.closest('.nbSacWrap'))document.querySelectorAll('.nbSacList.open').forEach(function(l){l.classList.remove('open');});});
 function nbFloatAll(){document.querySelectorAll('#nbRows .nbFl').forEach(function(i){if(!i.value||i.value==='0')i.value=+nbCedFloat||0;});nbRecalc();}
@@ -7869,7 +7998,7 @@ function nbLimparConfirma(){
     msg:'Apagar todos os dados digitados ('+(nbModo==='simulacao'?'simulação':'borderô')+', cedente, títulos, recompra e pendências marcadas)?\n\nNada foi gravado ainda; esta ação não pode ser desfeita.',
     onOk:nbLimpar});
 }
-function nbLimpar(){nbImpMsgLimpa();nbArqs=[];document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
+function nbLimpar(){nbImpMsgLimpa();nbArqs=[];shReset();document.getElementById('nbRows').innerHTML='';document.getElementById('nbCedInput').value='';nbCedId=null;nbCedData=null;
   nbRecTotal=0;nbRecJuros=0;nbRecTaxas=0;nbRecCfg={};nbPendNet=0;nbCedFloat=0;nbRecTaxaJuros=0;
   ['nbRecompra','nbPendencias'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
   document.getElementById('nbRecRows').innerHTML='';document.getElementById('nbPendRows').innerHTML='';
