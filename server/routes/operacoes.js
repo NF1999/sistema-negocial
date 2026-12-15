@@ -82,8 +82,10 @@ router.post('/importar-duplicata', exigeLogin,
     try {
       const buf = req.body;
       if (!buf || !buf.length) return res.status(400).json({ error: 'Arquivo vazio' });
-      const pdf = require('pdf-parse');
-      const data = await pdf(buf);
+      // pdf-parse; se ele recusar (ex.: "bad XRef entry"), pdfjs-dist; se nenhum abrir, o navegador lê pela imagem
+      let data;
+      try { data = await require('../pdf_texto').textoDoPdf(buf); }
+      catch (e) { return res.status(422).json({ error: 'PDF com estrutura danificada (' + String(e.message || e) + ')', sem_texto: true }); }
       // PDF sem texto (letras desenhadas como imagem): o navegador lê pela imagem (OCR) e manda o texto
       if (String(data.text || '').replace(/\s+/g, '').length < 20)
         return res.status(422).json({ error: 'PDF sem texto (é imagem)', sem_texto: true });
