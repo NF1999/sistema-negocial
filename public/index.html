@@ -643,6 +643,23 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #consulta td.ctv:hover{outline:1px dashed var(--accent)}
       #consulta td.ctv.sel{background:var(--accent);color:#000;font-weight:700}
       #consulta td.cedCol,#pror td.cedCol{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #consulta .hc{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:9px;font-weight:800;letter-spacing:-.3px;color:#fff;margin-right:3px;cursor:help;vertical-align:middle;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+      #consulta .hc.claro{color:#111}
+      #consulta .dvenc{color:#e8a0a0;font-weight:700}#consulta .dvenc.ab{color:#f0b070}
+      #consulta .legWrap{position:relative;display:inline-block;margin-left:14px;vertical-align:middle}
+      #consulta .legBtn{font-size:12px;font-weight:600;letter-spacing:.5px;padding:5px 14px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:transparent;cursor:help;font-family:inherit}
+      #consulta .legPop{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:60;background:rgba(16,16,21,.97);border:1px solid var(--accent);border-radius:14px;padding:12px 16px;min-width:300px;box-shadow:0 10px 30px rgba(0,0,0,.6);font-size:13px;font-weight:400;letter-spacing:0;text-transform:none}
+      #consulta .legWrap:hover .legPop,#consulta .legWrap:focus-within .legPop{display:block}
+      #consulta .legPop .grid{display:grid;grid-template-columns:auto auto;column-gap:22px;margin-top:6px}
+      #consulta .legPop .li{display:flex;align-items:center;gap:8px;padding:3px 0;white-space:nowrap}
+      #consulta th,#consulta td{padding:9px 6px}
+      #consulta th{white-space:normal;line-height:1.25;vertical-align:bottom}
+      #consulta td.sacCol{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+      #consulta td.dtc{font-size:12px}
+      #consulta td.cedCol{max-width:120px}
+      #consulta .sitSel{max-width:138px}
+      #consulta .legPop .li .hc{cursor:default}
+      #consulta .legPop .obs{margin-top:8px;color:#9a9aa5;font-size:12px;white-space:normal;max-width:460px}
       .numFora{margin:0 0 10px;border:1px solid var(--accent);border-radius:14px;padding:10px 16px;font-size:13px}
       .numFora .emp{display:inline-block;font-size:10px;font-weight:700;padding:1px 8px;border-radius:999px}
       .numFora .emp.e1{color:var(--accent);border:1px solid var(--accent)}.numFora .emp.e2{color:#8bd0e0;border:1px solid #3a6b78}
@@ -651,7 +668,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       .numFora .muted{color:#9a9aa5}
       </style>
       <div class="panel">
-        <div class="big">Consulta de títulos</div>
+        <div class="big">Consulta de títulos<span class="legWrap"><button type="button" class="legBtn" title="Passe o mouse para ver a legenda do histórico">Legenda</button><div class="legPop" id="ctLegPop"></div></span></div>
         <div class="opbar">
 <input id="ctNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,consultaBuscar)" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <input id="ctCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')consultaBuscar()">
@@ -679,7 +696,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div id="ctNumFora" class="numFora" style="display:none"></div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div id="ctSel" style="display:none;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px"></div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date">Vencimento<span class="arr">↕</span></th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date" title="Vencimento original do título (antes de qualquer prorrogação)">Venc. orig.<span class="arr">↕</span></th><th data-sort="date" title="Vencimento atual">Venci&shy;mento<span class="arr">↕</span></th><th data-sort="date" title="Data da baixa (ou da última baixa parcial)">Baixa<span class="arr">↕</span></th><th class="num" data-sort="num" title="Dias entre o vencimento original e a baixa (em aberto: até hoje). Só aparece acima de 5 dias.">Dias venc.<span class="arr">↕</span></th><th>Histórico</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
       </div>
     </div>
 
@@ -3132,7 +3149,7 @@ function openConsulta(){
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('consulta').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
-  CT_SEL={};ctSelRender();
+  CT_SEL={};ctSelRender();ctLegendaRender();
   var sk=document.getElementById('ctSomaChk');if(sk&&sk.checked){sk.checked=false;document.getElementById('ctSoma').style.display='none';if(document.getElementById('ctRows').children.length)consultaBuscar();}
   if(!SIT_COB){loadSitCob(function(){if(!document.getElementById('ctRows').children.length)consultaBuscar();});}
   else if(!document.getElementById('ctRows').children.length)consultaBuscar();
@@ -3148,7 +3165,7 @@ function ctFiltroQS(){
 function consultaBuscar(){
   pessoaSugX();
   var somar=document.getElementById('ctSomaChk').checked;
-  var url=NUM_SO.ct?numSoUrl('ct',null,''):'/api/operacoes/titulos/consulta?'+ctFiltroQS()+numQS('ct')+(somar?'&soma=1':'');NUM_SO.ct=false;
+  var url=(NUM_SO.ct?numSoUrl('ct',null,''):'/api/operacoes/titulos/consulta?'+ctFiltroQS()+numQS('ct')+(somar?'&soma=1':''))+'&hist=1';NUM_SO.ct=false;
   var sb=document.getElementById('ctSoma');if(!somar){sb.style.display='none';sb.innerHTML='';}
   buscaUltima('ct',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
@@ -3159,13 +3176,70 @@ function consultaBuscar(){
       var pode=t.situacao==='N'||t.situacao==='P';
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
         '<td>'+esc(t.bordero_numero)+'</td><td style="white-space:nowrap">'+esc(t.numero_doc||'—')+(t.aviso_email?' '+ecIcone(t.aviso_email.quando,t.aviso_email.para).replace('Borderô enviado ao cedente','Aviso de cessão enviado ao sacado por e-mail'):(t.avisado?' <span title="Aviso de cessão registrado (WhatsApp ou marcado à mão)" style="opacity:.65;font-size:12px;cursor:help">📣</span>':''))+(t.nosso_numero?' <span title="Boleto emitido — nº '+esc(t.nosso_numero)+'" style="opacity:.55;font-size:11px;cursor:help">🧾</span>':'')+'</td>'+
-        '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
+        '<td class="sacCol" title="'+esc(t.sacado||'')+'">'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td>'+
         '<td>'+esc(t.tipo_doc||'—')+'</td><td class="num ctv'+(CT_SEL[t.id]?' sel':'')+'" title="Clique para somar" onclick="ctSelToggle(this,'+t.id+','+(+t.valor_titulo||0)+','+(+t.empresa_id||0)+',\''+esc(t.empresa||'').replace(/'/g,'')+'\')">'+fmtM(t.valor_titulo)+'</td>'+
-        '<td>'+fmtD(t.dt_vencimento)+'</td><td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+jpTag(t.juros_pendentes)+'</td>'+
+        '<td class="dtc'+(t.venc_original&&String(t.venc_original).slice(0,10)!==venc?'" style="color:#f0b070" title="Prorrogado: vencimento original"':' muted"')+'>'+fmtD(t.venc_original||t.dt_vencimento)+'</td>'+
+        '<td class="dtc">'+fmtD(t.dt_vencimento)+'</td>'+ctBaixaCell(t)+ctDiasCell(t)+
+        '<td style="white-space:nowrap">'+histCirculos(t.historico)+'</td>'+
+        '<td class="cedCol" title="'+esc(t.cedente||'')+'">'+esc(t.cedente||'—')+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" title="saldo R$ '+fmtM(t.saldo_devedor)+'">parcial</span>':'')+jpTag(t.juros_pendentes)+'</td>'+
         '<td style="white-space:nowrap">'+sitCobSelect(t)+alTag(t)+'</td>';
       tb.appendChild(tr);});
     document.getElementById('ctCount').textContent=arr.length+' título(s)'+(arr.length>=300?' (mostrando os 300 primeiros)':'');
   }).catch(function(e){toast('Falha: '+e.message);});
+}
+// ===== Histórico do título na Consulta (pedido do Leo, 15/12/2026) =====
+// Sigla dentro de um círculo colorido por acontecimento. Mesma lista na legenda (botão "Legenda").
+var HIST_LEG=[
+  {s:'P', n:'Prorrogado', c:'#ff9800'},
+  {s:'BP',n:'Baixa parcial', c:'#1e66d0'},
+  {s:'BJ',n:'Baixa só dos juros', c:'#4dd0e1',claro:1},
+  {s:'RC',n:'Recomprado pelo cedente', c:'#8e44ad'},
+  {s:'PC',n:'Pago pelo cedente (baixa)', c:'#d81b60'},
+  {s:'BB',n:'Pago pelo boleto (retorno do banco)', c:'#2e9d4f'},
+  {s:'PD',n:'Diferença da baixa virou pendência', c:'#9e9d24'},
+  {s:'CD',n:'Cheque devolvido', c:'#e53935'},
+  {s:'CR',n:'Cheque reapresentado', c:'#ff8a65',claro:1},
+  {s:'S', n:'Enviado à Serasa (negativado)', c:'#b71c1c'},
+  {s:'RS',n:'Retirado da Serasa', c:'#81c784',claro:1},
+  {s:'CT',n:'Cartório / protesto', c:'#795548'},
+  {s:'AF',n:'Acordo financeiro', c:'#00897b'},
+  {s:'AJ',n:'Acordo jurídico', c:'#3949ab'},
+  {s:'IR',n:'Irrecuperável', c:'#424242'},
+  {s:'CB',n:'Cobrança de vencido enviada', c:'#f06292',claro:1}
+];
+var HIST_MAP={};HIST_LEG.forEach(function(x){HIST_MAP[x.s]=x;});
+function histSiglaOutra(nome){var p=String(nome||'').replace(/[^A-Za-zÀ-ú ]/g,' ').trim().split(/\s+/).filter(function(w){return w.length>2;});return ((p[0]||'?').charAt(0)+(p[1]?p[1].charAt(0):'')).toUpperCase();}
+function histCirculos(h){
+  if(!h||!h.length)return '<span class="muted">—</span>';
+  var ord={};HIST_LEG.forEach(function(x,i){ord[x.s]=i;});
+  return h.slice().sort(function(a,b){return (ord[a.s]!=null?ord[a.s]:99)-(ord[b.s]!=null?ord[b.s]:99);}).map(function(e){
+    var L=HIST_MAP[e.s]||{s:histSiglaOutra(e.t),n:e.t||'Outra situação',c:'#607d8b'};
+    var tip=L.n+(e.s==='X'?'':(e.t?' ('+e.t+')':''))+(e.q>1?' — '+e.q+' vezes':'')+(e.d?' — '+fmtD(e.d)+(e.u&&e.u!==e.d?' a '+fmtD(e.u):''):'');
+    return '<span class="hc'+(L.claro?' claro':'')+'" style="background:'+L.c+'" title="'+esc(tip)+'">'+esc(L.s)+'</span>';
+  }).join('');
+}
+function ctLegendaRender(){
+  var box=document.getElementById('ctLegPop');if(!box||box.dataset.ok)return;
+  box.innerHTML='<b style="color:var(--accent)">Histórico do título</b><div class="grid">'+HIST_LEG.map(function(x){
+    return '<div class="li"><span class="hc'+(x.claro?' claro':'')+'" style="background:'+x.c+'">'+x.s+'</span>'+esc(x.n)+'</div>';}).join('')+
+    '<div class="li"><span class="hc" style="background:#607d8b">?</span>Outra situação de cobrança</div></div>'+
+    '<div class="obs">Passe o mouse num círculo para ver a data. <b>Dias venc.</b> = dias entre o vencimento original e a baixa (em aberto: até hoje, em laranja); só aparece acima de 5 dias.</div>';
+  box.dataset.ok='1';
+}
+function ctBaixaCell(t){
+  if(t.situacao==='B'&&t.dt_baixa)return '<td class="dtc">'+fmtD(t.dt_baixa)+'</td>';
+  if(t.parcial&&t.ult_baixa_dt)return '<td class="dtc" title="Última baixa parcial (título ainda em aberto)">'+fmtD(t.ult_baixa_dt)+'<sup style="color:#8bd0e0;font-size:9px;font-weight:700"> P</sup></td>';
+  return '<td class="dtc muted">—</td>';
+}
+function ctDiasCell(t){
+  var o=String(t.venc_original||t.dt_vencimento||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(o))return '<td></td>';
+  var ref,aberto=false;
+  if(t.situacao==='B'&&t.dt_baixa)ref=String(t.dt_baixa).slice(0,10);
+  else if(t.situacao==='N'||t.situacao==='P'){var h=new Date();ref=h.getFullYear()+'-'+('0'+(h.getMonth()+1)).slice(-2)+'-'+('0'+h.getDate()).slice(-2);aberto=true;}
+  else return '<td></td>';
+  var d=Math.round((Date.parse(ref+'T00:00:00Z')-Date.parse(o+'T00:00:00Z'))/86400000);
+  if(!(d>5))return '<td></td>';
+  return '<td class="num"><span class="dvenc'+(aberto?' ab':'')+'" title="'+(aberto?'Em aberto: '+d+' dias desde o vencimento original até hoje':d+' dias entre o vencimento original e a baixa')+'">'+d+'</span></td>';
 }
 // Clique no valor do título: soma os selecionados (vale entre buscas; limpa ao reabrir a tela)
 var CT_SEL={};
