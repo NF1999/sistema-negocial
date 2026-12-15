@@ -4684,11 +4684,12 @@ function prorCalc(origem){
   if(origem==='tarifa'){prorTotalUpd();return;}
   if(origem==='juros')prorJvManual=true;else if(origem!=='abrir')prorJvManual=false;
   // Regra do Leo: zero nos juros (valor ou taxa) = não cobrar nada -> zera a tarifa também (pode digitar de novo)
-  if((origem==='juros'&&jv.value!==''&&+jv.value===0)||(origem==='taxa'&&tj.value!==''&&+tj.value===0)){tf.value=0;if(origem==='taxa'){jv.value=0;}prorTotalUpd();}
+  // Campo de juros R$ apagado (vazio) também conta como zero
+  if((origem==='juros'&&(jv.value===''||+jv.value===0))||(origem==='taxa'&&tj.value!==''&&+tj.value===0)){tf.value=0;if(origem==='taxa'){jv.value=0;}prorTotalUpd();}
   if(origem==='juros')prorTotalUpd();
   var nv=document.getElementById('prorVenc').value;if(!nv)return;
   var body={dt_vencimento:nv,simular:1};
-  if(origem==='juros'){if(jv.value==='')return;body.juros_valor=jv.value;}
+  if(origem==='juros'){body.juros_valor=jv.value===''?0:jv.value;}
   else if(tj.value!=='')body.perc_desagio=tj.value;
   if(origem!=='abrir'&&tf.value!=='')body.tarifa=tf.value;
   clearTimeout(prorTimer);var seq=++prorSeq,tid=prorTitId;
@@ -4703,13 +4704,19 @@ function prorCalc(origem){
       prorTotalUpd();
     }).catch(function(){});
   },origem==='abrir'?0:300);}
-function prorTotalUpd(){var j=+document.getElementById('prorJurosVal').value||0,t=+document.getElementById('prorTarifa').value||0;
-  document.getElementById('prorTotal').textContent='R$ '+fmtM(j+t+(prorJpend||0));}
+// Juros zerados (valor R$ 0/vazio digitado ou taxa 0) = não cobrar nada do cedente nesta prorrogação
+function prorSemJuros(){var jv=document.getElementById('prorJurosVal'),tj=document.getElementById('prorJuros');
+  return (prorJvManual&&(jv.value===''||+jv.value===0))||(tj.value!==''&&+tj.value===0);}
+function prorTotalUpd(){var j=+document.getElementById('prorJurosVal').value||0,t=+document.getElementById('prorTarifa').value||0,sem=prorSemJuros();
+  var l=document.getElementById('prorJpendLinha');if(l)l.style.opacity=sem?'.45':'';
+  var e=document.getElementById('prorJpendVal');if(e)e.textContent=sem?'não cobrar agora':'R$ '+fmtM(prorJpend);
+  document.getElementById('prorTotal').textContent='R$ '+fmtM(sem?t:(j+t+(prorJpend||0)));}
 function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){toast('Informe o novo vencimento');return;}
   var pj=document.getElementById('prorJuros'),jv=document.getElementById('prorJurosVal'),tf=document.getElementById('prorTarifa'),body={dt_vencimento:nv};
   if(pj&&pj.value!=='')body.perc_desagio=pj.value;
   if(prorJvManual&&jv.value!=='')body.juros_valor=jv.value;
   body.tarifa=tf.value!==''?tf.value:0;
+  if(prorSemJuros()){body.sem_juros=1;body.juros_valor=0;body.perc_desagio=0;}
   apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();
     toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado e recalculado');

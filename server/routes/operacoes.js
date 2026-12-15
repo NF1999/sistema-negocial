@@ -2662,7 +2662,13 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
       const pt = (await query(`select taxa_despesa from pessoa_taxa_tipo where pessoa_id=$1 and tipo_doc_id=$2`, [t.cedente_id, t.tipo_doc_id])).rows[0];
       if (pt && pt.taxa_despesa != null) tarifaSug = Number(pt.taxa_despesa) || 0;
     } catch (e) { /* tabela por tipo pode não existir */ }
-    let tarifa = tarifaSug;
+    // Regra do Leo (15/12): juros zerados (valor R$ 0 ou taxa 0) = não cobrar NADA do cedente nesta
+    // prorrogação. Sem juros, sem tarifa (a não ser que ele digite uma), e os juros pendentes de baixa de
+    // juros anterior não são levados para a pendência (continuam no título como estavam).
+    const semJuros = req.body.sem_juros === true || req.body.sem_juros === 1 || req.body.sem_juros === '1'
+      || jurosValor === 0 || (req.body.perc_desagio !== undefined && req.body.perc_desagio !== null && req.body.perc_desagio !== '' && juros === 0);
+    if (semJuros) { juros = 0; jurosValor = 0; }
+    let tarifa = semJuros ? 0 : tarifaSug;
     if (req.body.tarifa !== undefined && req.body.tarifa !== null && req.body.tarifa !== '') {
       tarifa = r2(Number(req.body.tarifa));
       if (!isFinite(tarifa) || tarifa < 0) return res.status(400).json({ error: 'Tarifa inválida' });
@@ -2671,11 +2677,11 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     const diffCalc = Math.max(0, custo(juros));
     const jurosPend = jurosValor != null ? jurosValor : diffCalc;
     // juros pendentes de baixa de juros anterior: vão junto para a pendência da prorrogação
-    const jpendTit = r2(t.juros_pendentes);
+    const jpendTit = semJuros ? 0 : r2(t.juros_pendentes);
     // só simulação: mostra na tela os juros em R$ antes de gravar
     if (req.body.simular) {
       return res.json({ ok: true, simulacao: true, taxa: juros, dias, dias_juros: diasJuros, base: baseValor, parcial, juros_valor: jurosPend,
-        tarifa_sugerida: tarifaSug, tarifa, juros_pendentes: jpendTit, desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
+        tarifa_sugerida: tarifaSug, tarifa, sem_juros: semJuros, juros_pendentes: r2(t.juros_pendentes), desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
       `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
