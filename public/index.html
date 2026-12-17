@@ -1126,7 +1126,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <button class="mini" onclick="document.getElementById('rtDe').value='';document.getElementById('rtAte').value='';document.getElementById('rtQ').value='';document.getElementById('rtDoc').value='';rtBuscar()">Limpar</button>
           <button class="mini on" id="rtPdfBtn" onclick="relPdfMenu(this,rtPDF)" disabled>Gerar PDF ▾</button>
         </div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th>Baixa</th><th></th></tr></thead><tbody id="rtRows"><tr><td colspan="11" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th><th title="Data da última baixa (inclusive parcial ou só de juros)">Últ. baixa</th><th></th></tr></thead><tbody id="rtRows"><tr><td colspan="11" class="muted" style="padding:16px">Use os filtros e clique em Buscar.</td></tr></tbody></table></div>
       </div>
     </div>
 
@@ -3733,7 +3733,7 @@ function rtPDF(){
   var temParcial=RT.rows.some(function(t){return !!t.parcial;});
   relPDF({titulo:'Relatório de títulos',landscape:true,vert:{titulo:4,sub:[0,1,2],dest:6},
     metaHtml:(empSel.value?'<b>Empresa:</b> '+esc(empTxt.replace("Empresa: ",""))+' &nbsp;·&nbsp; ':'')+'<b>Situação:</b> '+esc(sitTxt.replace("Situação: ",""))+' &nbsp;·&nbsp; <b>Período:</b> '+esc(periodo)+' &nbsp;·&nbsp; <b>'+RT.rows.length+'</b> título(s) &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR')+(temParcial?' &nbsp;·&nbsp; <span style="font-size:10px">* baixa parcial: valor e total pelo saldo após a baixa; o valor original aparece na situação só como lembrete</span>':''),
-    headHtml:'<tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th><th>Baixa</th></tr>',
+    headHtml:'<tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th><th>Últ. baixa</th></tr>',
     rowsHtml:linhas,
     footHtml:'<tfoot><tr><td colspan="6">Totais · '+RT.rows.length.toLocaleString('pt-BR')+' título(s)'+(RT.resumo.truncado?' (3000 primeiros)':'')+'</td><td style="text-align:right">'+m(RT.resumo.valor)+'</td><td colspan="3">Líquido '+m(RT.resumo.liquido)+'</td></tr></tfoot>'});
 }
