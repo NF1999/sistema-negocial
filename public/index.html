@@ -5485,7 +5485,7 @@ function bgRender(){
     return '<div class="bgj '+(j.estado==='rodando'?'':j.estado)+'" onclick="bgClique('+j.id+')" title="Clique para acompanhar">'+
       '<div class="bgt">'+ico+'<span class="nm">'+esc(j.titulo)+'</span>'+(j.estado==='rodando'?'':'<button class="x" title="Fechar" onclick="event.stopPropagation();bgTira('+j.id+')">✕</button>')+'</div>'+
       '<div class="bgs">'+esc(j.sub)+'</div>'+barra+
-      '<div class="bgh">'+(j.estado==='rodando'?'Pode continuar usando o sistema · clique para acompanhar':'Clique para ver os detalhes')+'</div></div>';}).join('');
+      '<div class="bgh">'+(j.estado==='rodando'?'Clique para acompanhar':'Clique para ver os detalhes')+'</div></div>';}).join('');
 }
 // recarregar/fechar a aba no meio de um envio interromperia o que falta: o navegador pergunta antes
 window.addEventListener('beforeunload',function(e){
@@ -5558,7 +5558,7 @@ function ecRender(){
       '<button class="avlink" onclick="sigAbrir()">'+(c.temSig?'ver / trocar':'cadastrar minha assinatura')+'</button></div></div>'+
     '<div class="avfield"><label>Anexo</label><div style="display:flex;align-items:center;gap:10px;font-size:13px">📄 '+esc(c.arquivo)+' <button class="avlink" onclick="borderoPDF('+c.id+')">ver o PDF</button></div></div>'+
     '<div class="avacts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btnmini-ok" onclick="ecEnviar()" '+(c.enviando||!c.contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+
-    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — pode fechar esta janela e continuar usando o sistema; o andamento fica no canto inferior direito.</span>':'')+
+    (c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — o andamento fica no canto inferior direito.</span>':'')+
     '<button class="btnghost" onclick="closeModalId(\'envCedModal\')">Fechar</button></div>'+
     '<div class="avfield" style="margin-top:18px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px"><label>Ou pelo WhatsApp</label>'+
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input style="max-width:220px" value="'+esc(c.fone)+'" oninput="ecCampo(\'fone\',this.value)" placeholder="celular do cedente (DDD)">'+
@@ -6156,7 +6156,7 @@ function cvSeqRender(){
   } else {
     var feito=ok+er;var pct=aEnviar?Math.round(100*feito/aEnviar):100;
     h=(c.fase==='fim'?'<div class="avnote" style="border-color:'+(er?'#a44':'#2e5531')+';color:'+(er?'#f0b4b4':'#9fe0a0')+'">'+(c.parar&&fila?'Envio parado. ':'Envio concluído. ')+'<b>'+ok+'</b> enviado(s)'+(er?' · <b>'+er+'</b> com falha':'')+(sem?' · '+sem+' sem e-mail':'')+(fila?' · '+fila+' não enviado(s)':'')+'.</div>'
-        :'<div class="avnote">Enviando '+(feito+1>aEnviar?aEnviar:feito+1)+' de '+aEnviar+'… Os envios seguem em segundo plano: pode fechar esta janela e continuar usando o sistema (o andamento fica no canto inferior direito). Só não feche nem recarregue a aba do sistema.</div>')+
+        :'<div class="avnote">Enviando '+(feito+1>aEnviar?aEnviar:feito+1)+' de '+aEnviar+'… O andamento fica no canto inferior direito. Não feche nem recarregue a aba do sistema.</div>')+
       '<div style="height:8px;background:#222;border-radius:6px;overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:'+pct+'%;background:#F5C518;transition:width .3s"></div></div>'+
       '<div class="muted" style="font-size:12px">'+ok+' enviado(s) · '+er+' falha(s) · '+fila+' na fila</div>'+tabela+
       '<div class="avacts" style="display:flex;gap:10px;flex-wrap:wrap">'+
