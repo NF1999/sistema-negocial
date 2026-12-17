@@ -674,7 +674,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big">Consulta de títulos<span class="legWrap"><button type="button" class="legBtn" title="Passe o mouse para ver a legenda do histórico">Legenda</button><div class="legPop" id="ctLegPop"></div></span></div>
         <div class="opbar">
-<input id="ctNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,consultaBuscar)" onkeydown="if(event.key==='Enter')consultaBuscar()">
+<input id="ctNum" class="numTit" placeholder="Nº do título" title="Número do título exato (3540 traz também as parcelas 3540-A, 3540-B; 3540-A ou 3540a traz só a parcela)" style="width:140px" autocomplete="off" oninput="numDigita(this,consultaBuscar)" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <input id="ctCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <input id="ctSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')consultaBuscar()">
           <button class="mini" onclick="consultaBuscar()">Buscar</button>
@@ -700,7 +700,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div id="ctNumFora" class="numFora" style="display:none"></div>
         <div id="ctSoma" style="display:none;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px"></div>
         <div id="ctSel" style="display:none;margin:0 0 10px;border:1px solid var(--accent);border-radius:10px;padding:9px 14px;font-size:13px"></div>
-        <div class="wrapsc"><table><thead><tr><th>Empresa</th><th data-sort="num">Borderô<span class="arr">↕</span></th><th>Nº doc</th><th data-sort="text">Sacado<span class="arr">↕</span></th><th>Tipo</th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date" title="Vencimento original do título (antes de qualquer prorrogação)">Venc. orig.<span class="arr">↕</span></th><th data-sort="date" title="Vencimento atual">Venci&shy;mento<span class="arr">↕</span></th><th data-sort="date" title="Data da baixa (ou da última baixa parcial)">Baixa<span class="arr">↕</span></th><th class="num" data-sort="num" title="Dias entre o vencimento original e a baixa (em aberto: até hoje). Só aparece acima de 5 dias.">Dias venc.<span class="arr">↕</span></th><th>Histórico</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+        <div class="wrapsc"><table><thead><tr><th data-sort="text">Empresa<span class="arr">↕</span></th><th data-sort="num">Borderô<span class="arr">↕</span></th><th data-sort="doc">Nº doc<span class="arr">↕</span></th><th data-sort="text">Sacado<span class="arr">↕</span></th><th data-sort="text">Tipo<span class="arr">↕</span></th><th class="num" data-sort="num">Valor<span class="arr">↕</span></th><th data-sort="date" title="Vencimento original do título (antes de qualquer prorrogação)">Venc. orig.<span class="arr">↕</span></th><th data-sort="date" title="Vencimento atual">Venci&shy;mento<span class="arr">↕</span></th><th data-sort="date" title="Data da baixa (ou da última baixa parcial)">Baixa<span class="arr">↕</span></th><th class="num" data-sort="num" title="Dias entre o vencimento original e a baixa (em aberto: até hoje). Só aparece acima de 5 dias.">Dias venc.<span class="arr">↕</span></th><th>Histórico</th><th data-sort="text">Cedente<span class="arr">↕</span></th><th>Situação</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
       </div>
     </div>
 
@@ -725,7 +725,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big">Baixa / liquidação <span id="bxEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
-<input id="bxNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,baixaBuscar)" onkeydown="if(event.key==='Enter')baixaBuscar()">
+<input id="bxNum" class="numTit" placeholder="Nº do título" title="Número do título exato (3540 traz também as parcelas 3540-A, 3540-B; 3540-A ou 3540a traz só a parcela)" style="width:140px" autocomplete="off" oninput="numDigita(this,baixaBuscar)" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <input id="bxCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <input id="bxSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')baixaBuscar()">
           <button class="mini" onclick="baixaBuscar()">Buscar</button>
@@ -879,7 +879,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="panel">
         <div class="big">Prorrogação de título <span id="prEmpLabel" class="emp e1" style="font-size:13px;vertical-align:middle"></span></div>
         <div class="opbar">
-<input id="prNum" class="numTit" placeholder="Nº do título" title="Número do título: aceita parte do número e a parcela (3540, 3540-A, 3540a)" style="width:140px" autocomplete="off" oninput="numDigita(this,prorScreenBuscar)" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
+<input id="prNum" class="numTit" placeholder="Nº do título" title="Número do título exato (3540 traz também as parcelas 3540-A, 3540-B; 3540-A ou 3540a traz só a parcela)" style="width:140px" autocomplete="off" oninput="numDigita(this,prorScreenBuscar)" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <input id="prCed" placeholder="Cedente — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <input id="prSac" placeholder="Sacado — nome ou CNPJ/CPF…" style="flex:1 1 200px;max-width:330px;min-width:180px" onkeydown="if(event.key==='Enter')prorScreenBuscar()">
           <button class="mini" onclick="prorScreenBuscar()">Buscar</button>
@@ -2868,6 +2868,9 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function sortVal(td,tipo){
   var s=(td?td.textContent:'').trim();
   if(tipo==='num')return parseFloat(s.replace(/[^\d,-]/g,'').replace(/\./g,'').replace(',','.'))||0;
+  // nº do documento: ordem natural ("2" antes de "10", "3540" antes de "3540-A"), ignora zeros à esquerda
+  if(tipo==='doc'){var d=s.replace(/[^\x20-\x7E]/g,'').toUpperCase().replace(/[^0-9A-Z]/g,'');if(!d||d==='—')return '~';
+    return d.replace(/^0+(?=.)/,'').replace(/\d+/g,function(n){return ('000000000000000'+n).slice(-15);});}
   if(tipo==='date'){var m=s.match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?(m[3]+m[2]+m[1]):'';}
   return s.toLowerCase();
 }
@@ -3235,7 +3238,7 @@ function consultaBuscar(){
     if(d.error){toast('Erro: '+d.error);return;}
     numForaRender('ct',d.fora,null,'',consultaBuscar);
     if(somar&&document.getElementById('ctSomaChk').checked)ctSomaRender(d.soma||[]);
-    var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];
+    var tb=document.getElementById('ctRows');tb.innerHTML='';var arr=d.titulos||[];if(!arr.length)tb.innerHTML='<tr><td colspan="20" class="muted" style="padding:16px">Não há dados.</td></tr>';
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var pode=t.situacao==='N'||t.situacao==='P';
       tr.innerHTML='<td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td>'+
@@ -4738,7 +4741,7 @@ function prorScreenBuscar(){
   buscaUltima('pr',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     numForaRender('pr',d.fora,currentEmp,'aberto',prorScreenBuscar);
-    var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
+    var tb=document.getElementById('prRows');tb.innerHTML='';var arr=d.titulos||[];if(!arr.length)tb.innerHTML='<tr><td colspan="20" class="muted" style="padding:16px">Não há dados.</td></tr>';var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var atraso=venc&&venc<hj;bxInfoSet(t);
       var aberto=t.situacao==='N'||t.situacao==='P',saldoP=(t.saldo_devedor!=null?+t.saldo_devedor:+t.valor_titulo),sacP=esc(String(t.sacado||'')).replace(/'/g,'');
@@ -4970,7 +4973,7 @@ function baixaBuscar(){
   buscaUltima('bx',url).then(function(d){
     if(d.error){toast('Erro: '+d.error);return;}
     numForaRender('bx',d.fora,currentEmp,'',baixaBuscar);
-    var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];var hj=hojeISO();
+    var tb=document.getElementById('bxRows');tb.innerHTML='';var arr=d.titulos||[];if(!arr.length)tb.innerHTML='<tr><td colspan="20" class="muted" style="padding:16px">Não há dados.</td></tr>';var hj=hojeISO();
     arr.forEach(function(t){var tr=document.createElement('tr');var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):'';
       var atraso=(t.situacao==='N'||t.situacao==='P')&&venc&&venc<hj;
       var aberto=t.situacao==='N'||t.situacao==='P';
