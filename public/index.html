@@ -5945,13 +5945,22 @@ function avMarcar(i,canal,silencioso){
 
 // ===== COBRANÇA DE VENCIDOS =====
 var COB=null;
-function openCobVenc(){
+// opts (opcional): {alvo:'sacado'|'cedente', q:'texto da busca'} — usado pelo "Avisar" da tela inicial,
+// que abre direto no SACADO já filtrado (uma busca só; antes abria em Cedente e uma 2ª busca
+// atrasada trocava a tela para a relação dos cedentes no meio da conferência).
+function openCobVenc(opts){
+  opts=opts||{};
   document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('on');});
   document.getElementById('cobvenc').classList.add('on');
   window.scrollTo({top:0,behavior:'smooth'});
-  // COBRAR abre sempre com "Cedente" marcado (pedido do Leo 07/12)
+  // COBRAR abre sempre com "Cedente" marcado (pedido do Leo 07/12), salvo quando vem do "Avisar"
+  var alvoQuer=(opts.alvo==='sacado')?'sacado':'cedente';
   var alvo=document.getElementById('cvAlvo');
-  if(alvo&&alvo.value!=='cedente'){alvo.value='cedente';document.getElementById('cvBody').innerHTML='';}
+  if(alvo&&alvo.value!==alvoQuer){
+    // voltando do "Avisar" (sacado) para o COBRAR normal: limpa o nome do sacado que ficou na busca
+    if(typeof opts.q!=='string'){var q0=document.getElementById('cvQ');if(q0)q0.value='';}
+    alvo.value=alvoQuer;document.getElementById('cvBody').innerHTML='';}
+  if(typeof opts.q==='string'){var qi=document.getElementById('cvQ');if(qi&&qi.value!==opts.q){qi.value=opts.q;document.getElementById('cvBody').innerHTML='';}var ql=document.getElementById('cvQList');if(ql)ql.classList.remove('open');}
   var sel=document.getElementById('cvSit');
   if(sel&&sel.options.length<=1){
     fetch('/api/operacoes/situacoes-cobranca?todas=1').then(function(r){return r.json();}).then(function(d){
@@ -5982,7 +5991,9 @@ function cvPreCarteira(){
 function cvMoeda(v){return fmtM(v);}
 function cvData(s){if(!s)return '—';var p=String(s).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0];}
 function cvDataExtenso(){var d=new Date();return d.getDate()+' de '+MESES[d.getMonth()].toLowerCase()+' de '+d.getFullYear();}
+var cvBuscaSeq=0;
 function cvBuscar(manterSel){
+  var meuSeq=++cvBuscaSeq; // só a busca mais recente pode desenhar a tela
   var selAnt=(manterSel&&COB&&COB.sel)?COB.sel:null;
   var p=new URLSearchParams();
   p.set('alvo',document.getElementById('cvAlvo').value||'sacado');
@@ -5995,11 +6006,12 @@ function cvBuscar(manterSel){
   var q=document.getElementById('cvQ').value.trim();if(q)p.set('q',q);
   var body=document.getElementById('cvBody');body.innerHTML='<div style="padding:22px;text-align:center">'+gearHTML(26)+'</div>';
   fetch('/api/cobranca/vencidos?'+p.toString()).then(function(r){return r.json();}).then(function(d){
+    if(meuSeq!==cvBuscaSeq)return; // resposta atrasada de uma busca anterior: ignora
     if(d.error){toast('Erro: '+d.error);body.innerHTML='';return;}
     COB=d;cvSelInit();
     if(selAnt)Object.keys(COB.sel).forEach(function(k){if(k in selAnt)COB.sel[k]=selAnt[k];});
     cvRender();
-  }).catch(function(e){toast('Falha: '+e.message);body.innerHTML='';});
+  }).catch(function(e){if(meuSeq!==cvBuscaSeq)return;toast('Falha: '+e.message);body.innerHTML='';});
 }
 function cvSelInit(){COB.sel={};(COB.sacados||[]).forEach(function(s){(s.titulos||[]).forEach(function(t){COB.sel[t.id]=true;});});}
 function cvSelTit(sac){return (sac.titulos||[]).filter(function(t){return COB.sel[t.id];});}
@@ -9068,8 +9080,7 @@ function refreshEmpContext(){
 document.addEventListener('click',function(e){var b=e.target.closest('[data-avisar]');if(b){
   // "Avisar" na tela inicial NÃO envia automático ao sacado: abre a Cobrança de vencidos
   // (já filtrada pelo sacado) para você conferir e disparar e-mail/WhatsApp de lá.
-  if(typeof openCobVenc==='function'){openCobVenc();
-    setTimeout(function(){var q=document.getElementById('cvQ');if(q){q.value=b.dataset.avisar||'';if(typeof cvBuscar==='function')cvBuscar();}},200);
+  if(typeof openCobVenc==='function'){openCobVenc({alvo:'sacado',q:b.dataset.avisar||''});
   }else{toast('Abrindo Cobrança para '+(b.dataset.avisar||''));}
 }});
 
