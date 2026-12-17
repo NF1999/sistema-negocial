@@ -3714,8 +3714,8 @@ function rtBuscar(){
       return '<tr><td><span class="emp e'+t.empresa_id+'">'+esc(t.empresa)+'</span></td><td>'+esc(t.bordero_numero)+'</td>'+
         '<td style="white-space:nowrap">'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td>'+
         '<td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+'</td><td>'+esc(t.tipo_doc||'—')+'</td>'+
-        '<td class="num">'+fmtM(t.valor_titulo)+'</td><td>'+fmtD(t.dt_vencimento)+'</td>'+
-        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+
+        '<td class="num">'+(t.parcial?fmtM(t.saldo_devedor)+'<div class="muted" style="font-size:11px" title="Valor original do título, antes da baixa parcial">orig. '+fmtM(t.valor_titulo)+'</div>':fmtM(t.valor_titulo))+'</td><td>'+fmtD(t.dt_vencimento)+'</td>'+
+        '<td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span>'+(t.parcial?' <span class="tag P" style="color:#e8c07a" title="Baixa parcial · saldo R$ '+fmtM(t.saldo_devedor)+' de R$ '+fmtM(t.valor_titulo)+'">parcial</span>':'')+'</td>'+
         '<td>'+(t.dt_baixa?fmtD(t.dt_baixa):'<span class="muted">—</span>')+'</td>'+
         '<td>'+((t.situacao==='B'||Number(t.valor_baixa)>0)?'<button class="mini on" onclick="comprovante('+t.id+')" title="PDF de baixa/liquidação deste título">Comprovante</button>':'')+'</td></tr>';
     }).join('');
@@ -3729,9 +3729,10 @@ function rtPDF(){
   var de=document.getElementById('rtDe').value,ate=document.getElementById('rtAte').value;
   var dbase=document.getElementById('rtDataBase').value;var dlbl=dbase==='emissao'?'emissão':(dbase==='baixa'?'baixa':'venc.');
   var periodo=(de||ate)?(dlbl+' '+(de?fmtD(de):'…')+' a '+(ate?fmtD(ate):'…')):'sem filtro de período';
-  var linhas=RT.rows.map(function(t){return '<tr><td>'+esc(t.empresa)+'</td><td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+m(t.valor_titulo)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+esc(t.situacao_label)+'</td><td>'+(t.dt_baixa?fmtD(t.dt_baixa):'—')+'</td></tr>';}).join('');
+  var linhas=RT.rows.map(function(t){return '<tr><td>'+esc(t.empresa)+'</td><td>'+esc(t.bordero_numero)+'</td><td>'+esc(t.numero_doc||'—')+'</td><td>'+esc(t.cedente||'—')+'</td><td>'+esc(t.sacado||'—')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td style="text-align:right">'+(t.parcial?m(t.saldo_devedor)+' *':m(t.valor_titulo))+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+esc(t.situacao_label)+(t.parcial?' · parcial (orig. '+m(t.valor_titulo)+')':'')+'</td><td>'+(t.dt_baixa?fmtD(t.dt_baixa):'—')+'</td></tr>';}).join('');
+  var temParcial=RT.rows.some(function(t){return !!t.parcial;});
   relPDF({titulo:'Relatório de títulos',landscape:true,vert:{titulo:4,sub:[0,1,2],dest:6},
-    metaHtml:'<b>Empresa:</b> '+esc(empTxt.replace("Empresa: ",""))+' &nbsp;·&nbsp; <b>Situação:</b> '+esc(sitTxt.replace("Situação: ",""))+' &nbsp;·&nbsp; <b>Período:</b> '+esc(periodo)+' &nbsp;·&nbsp; <b>'+RT.rows.length+'</b> título(s) &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR'),
+    metaHtml:(empSel.value?'<b>Empresa:</b> '+esc(empTxt.replace("Empresa: ",""))+' &nbsp;·&nbsp; ':'')+'<b>Situação:</b> '+esc(sitTxt.replace("Situação: ",""))+' &nbsp;·&nbsp; <b>Período:</b> '+esc(periodo)+' &nbsp;·&nbsp; <b>'+RT.rows.length+'</b> título(s) &nbsp;·&nbsp; emitido em '+new Date().toLocaleString('pt-BR')+(temParcial?' &nbsp;·&nbsp; <span style="font-size:10px">* baixa parcial: valor e total pelo saldo após a baixa; o valor original aparece na situação só como lembrete</span>':''),
     headHtml:'<tr><th>Empresa</th><th>Borderô</th><th>Nº doc</th><th>Cedente</th><th>Sacado</th><th>Tipo</th><th style="text-align:right">Valor</th><th>Vencimento</th><th>Situação</th><th>Baixa</th></tr>',
     rowsHtml:linhas,
     footHtml:'<tfoot><tr><td colspan="6">Totais · '+RT.rows.length.toLocaleString('pt-BR')+' título(s)'+(RT.resumo.truncado?' (3000 primeiros)':'')+'</td><td style="text-align:right">'+m(RT.resumo.valor)+'</td><td colspan="3">Líquido '+m(RT.resumo.liquido)+'</td></tr></tfoot>'});

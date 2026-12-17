@@ -2015,6 +2015,8 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
       `select t.id, t.numero_doc, t.valor_titulo, coalesce(nullif(t.valor_liquido,0),t.valor_titulo) as valor_liquido,
               t.dt_vencimento::text as dt_vencimento, t.dt_digitacao::text as dt_emissao, t.situacao, t.nosso_numero,
               t.dt_baixa::text as dt_baixa, coalesce(t.valor_baixa,0) as valor_baixa,
+              coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
+              (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
               b.numero as bordero_numero, b.empresa_id, e.nome_fantasia as empresa,
               c.nome as cedente, s.nome as sacado, td.descricao as tipo_doc, sc.nome as situacao_cobranca
          from titulo t
@@ -2027,7 +2029,8 @@ router.get('/relatorios/titulos', exigeLogin, async (req, res) => {
          ${wsql}
          ${(sit === 'B' || req.query.data === 'baixa') ? 'order by t.dt_baixa desc nulls last, t.id desc' : 'order by t.dt_vencimento nulls last, t.id'}
          limit 3000`, p)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
-    const tot = rows.reduce((a, r) => { a.valor += Number(r.valor_titulo) || 0; a.liquido += Number(r.valor_liquido) || 0; return a; }, { valor: 0, liquido: 0 });
+    // baixa parcial: o valor que entra no total é o saldo depois da baixa (o original fica só como lembrete)
+    const tot = rows.reduce((a, r) => { a.valor += Number(r.parcial ? r.saldo_devedor : r.valor_titulo) || 0; a.liquido += Number(r.valor_liquido) || 0; return a; }, { valor: 0, liquido: 0 });
     res.json({ titulos: rows, resumo: { qtd: rows.length, valor: tot.valor, liquido: tot.liquido, truncado: rows.length >= 3000 } });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
