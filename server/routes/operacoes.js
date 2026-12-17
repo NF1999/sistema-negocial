@@ -2417,10 +2417,21 @@ router.get('/relatorios/carta-dados/:id', exigeLogin, async (req, res) => {
 });
 
 // Filtros da Consulta de títulos (usados na busca e na mudança de cobrança em lote)
-// número do título normalizado: só letras e dígitos, maiúsculo
-const NUM_TIT_SQL = `regexp_replace(upper(coalesce(t.numero_doc,'')), '[^0-9A-Z]', '', 'g')`;
+// Busca pelo número do título (pedido do Leo 17/12/2026): SÓ o número exato, nada de números
+// "parecidos". Normalizado como na trava de duplicidade (maiúsculo, só letras/dígitos, sem zeros à
+// esquerda): "003540", "3.540" e "3540" são o mesmo. Sem letra no fim, traz também as parcelas
+// (3540 -> 3540, 3540-A, 3540-B); com letra (3540-A / 3540a) traz só aquela parcela.
+// Usa o índice titulo_num_doc_norm_idx (migração 082); antes era um "contém" que lia a tabela inteira.
+const NUM_TIT_SQL = NUM_DOC_NORM_SQL;
 function numTitNorm(v) {
-  return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 30);
+  return numDocNorm(v).slice(0, 30);
+}
+// condição SQL do número exato (+ parcelas quando o número digitado termina em dígito)
+function numTitCond(num, p) {
+  if (/[A-Z]$/.test(num)) { p.push(num); return `${NUM_TIT_SQL} = $${p.length}`; }
+  p.push(num + '%'); const i = p.length;
+  p.push('^' + num + '[A-Z]*$');
+  return `(${NUM_TIT_SQL} like $${i} and ${NUM_TIT_SQL} ~ $${p.length})`;
 }
 function filtroConsulta(qs) {
   const req = { query: qs || {} };
@@ -2468,9 +2479,9 @@ function filtroConsulta(qs) {
   const vmax = req.query.vmax != null && req.query.vmax !== '' && isFinite(Number(req.query.vmax)) ? Number(req.query.vmax) : null;
   if (vmin != null) { p.push(vmin); where.push(`t.valor_titulo >= $${p.length}`); }
   if (vmax != null) { p.push(vmax); where.push(`t.valor_titulo <= $${p.length}`); }
-  // número do título (nº documento): parcial, sem ligar para traço/espaço/maiúscula ("3540a" acha "3540-A")
+  // número do título (nº documento): exato, sem ligar para traço/ponto/zeros à esquerda/maiúscula
   const num = numTitNorm(req.query.num);
-  if (num) { p.push('%' + num + '%'); where.push(`${NUM_TIT_SQL} like $${p.length}`); }
+  if (num) where.push(numTitCond(num, p));
   // filtro por número de borderô
   if (req.query.bordero) {
     const bnum = parseInt(String(req.query.bordero).replace(/\D/g, ''), 10);
@@ -2533,6 +2544,8 @@ ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc n
     const num = numTitNorm(req.query.num);
     if (num) {
       const ids = rows.map(r => r.id);
+      const pf = [ids];
+      const condNum = numTitCond(num, pf);
       fora = (await query(
         `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento, t.situacao, b.numero as bordero_numero,
                 b.empresa_id, e.nome_fantasia as empresa, sc.nome as situacao_cobranca, coalesce(sc.esconde,false) as esconde,
@@ -2543,10 +2556,10 @@ ${fromSql}         ${req.query.ordem === 'recente' ? 'order by t.dt_baixa desc n
            left join pessoa c on c.id = b.cedente_id
            left join pessoa s on s.id = t.sacado_id
            left join situacao_cobranca sc on sc.id = t.situacao_cobranca_id
-          where ${NUM_TIT_SQL} like $1 and not (t.id = any($2::int[]))
+          where ${condNum} and not (t.id = any($1::int[]))
             and coalesce(b.simulacao,false) = false
-          order by (${NUM_TIT_SQL} = $3) desc, t.dt_vencimento desc nulls last, t.id desc
-          limit 30`, ['%' + num + '%', ids, num])).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
+          order by t.dt_vencimento desc nulls last, t.id desc
+          limit 30`, pf)).rows.map(r => ({ ...r, situacao_label: labelTitulo(r.situacao) }));
     }
     if (req.query.hist === '1' && rows.length) await anexarHistorico(rows);
     res.json({ titulos: rows, soma, fora });
