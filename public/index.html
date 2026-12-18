@@ -7462,7 +7462,13 @@ function nbAplicaTaxaTipo(){
   document.getElementById('nbDes').value=pick('taxa_fator',+c.taxa_desagio||0);
   document.getElementById('nbAdv').value=pick('taxa_comissao',+c.taxa_advalorem||0);
   var desp=pick('taxa_despesa',+c.taxa_despesa||0);if(desp)document.getElementById('nbDesp').value=desp;
+  var antes=+nbCedFloat||0;
   nbCedFloat=pick('float_padrao',+c.float_padrao||0);nbRecTaxaJuros=pick('taxa_juros',+c.taxa_juros||0);
+  // títulos já na tela (ex.: importados do arquivo antes de o cedente ser achado pelo CNPJ) seguem o float do
+  // cedente: preenche os vazios/zerados e os que estavam com o float padrão anterior (troca de tipo de documento)
+  // (títulos já gravados, no Alterar, ficam como estão)
+  document.querySelectorAll('#nbRows tr').forEach(function(tr){var i=tr.querySelector('.nbFl');if(!i||tr.dataset.tituloId)return;
+    var v=i.value.trim();if(v===''||+v===0||+v===antes)i.value=+nbCedFloat||0;});
 }
 var nbRecDisp={count:0,total:0}, nbPendDisp={count:0,total:0};
 var nbDocsPend=null;
