@@ -1784,6 +1784,19 @@ async function gravarCacheGrafico(chave, dados) {
   } catch (e) { console.error('cache gráfico:', e.message); }
 }
 
+// GET /dashboard/abertos?ids=1,2,3 -> quais desses títulos ainda estão em aberto (N/P).
+// O INÍCIO mostra primeiro os últimos números guardados e o cálculo novo leva alguns
+// segundos; com esta checagem rápida, título já baixado (ex.: arquivo retorno) sai na hora
+// da lista "Títulos vencidos" (Leo, 18/12/2026).
+router.get('/dashboard/abertos', exigeLogin, async (req, res) => {
+  try {
+    const ids = String(req.query.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).slice(0, 100);
+    if (!ids.length) return res.json({ abertos: [] });
+    const rows = (await query(`select id from titulo where id = any($1::bigint[]) and situacao in ('N','P')`, [ids])).rows;
+    res.json({ abertos: rows.map(r => Number(r.id)) });
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 router.get('/dashboard', exigeLogin, async (req, res) => {
   try {
     const emp = (req.query.empresa === '1' || req.query.empresa === '2') ? Number(req.query.empresa) : null;
