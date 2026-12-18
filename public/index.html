@@ -9194,14 +9194,26 @@ function dashAplica(d){
   buildLineSets(d.serie||[]);lineChart();barChart();opmRefresh();renderHomeKpis();renderVencidos();
 }
 var _dashSeq=0;
+// Enquanto o cálculo novo não chega, tira da lista "Títulos vencidos" os que já foram baixados
+// (ex.: arquivo retorno aplicado depois dos números guardados). Checagem rápida só pelos ids.
+function dashChecaVencidos(seq){
+  if(!DASH||!DASH.vencidos||!DASH.vencidos.length)return;
+  var ref=DASH,ids=ref.vencidos.map(function(t){return t.id;}).filter(Boolean);if(!ids.length)return;
+  fetch('/api/operacoes/dashboard/abertos?ids='+ids.join(',')).then(function(r){return r.json();}).then(function(j){
+    if(seq!==_dashSeq||DASH!==ref||!j||!j.abertos)return;
+    var ok={};j.abertos.forEach(function(i){ok[String(i)]=1;});
+    var antes=ref.vencidos.length;ref.vencidos=ref.vencidos.filter(function(t){return ok[String(t.id)];});
+    if(ref.vencidos.length!==antes)renderVencidos();
+  }).catch(function(){});
+}
 function loadDashboard(){
   var emp=currentEmp,seq=++_dashSeq,k=dashKey(emp),temNumeros=false;
   var local=dashLeLocal(k);
-  if(local&&local.kpi){local._emp=emp;dashAplica(local);temNumeros=true;dashStatus('Números de '+dashHora(local.atualizado_em)+' · atualizando…');}
+  if(local&&local.kpi){local._emp=emp;dashAplica(local);temNumeros=true;dashStatus('Números de '+dashHora(local.atualizado_em)+' · atualizando…');dashChecaVencidos(seq);}
   else{DASH=null;lineChart();barChart();renderHomeKpis();dashStatus('Carregando…');
     // neste computador ainda não há números guardados: pega os últimos gravados no servidor
     fetch('/api/operacoes/dashboard?rapido=1&empresa='+emp).then(function(r){return r.json();}).then(function(d){
-      if(seq!==_dashSeq||temNumeros||!d||!d.kpi)return;d._emp=emp;dashAplica(d);temNumeros=true;dashStatus('Números de '+dashHora(d.atualizado_em)+' · atualizando…');
+      if(seq!==_dashSeq||temNumeros||!d||!d.kpi)return;d._emp=emp;dashAplica(d);temNumeros=true;dashStatus('Números de '+dashHora(d.atualizado_em)+' · atualizando…');dashChecaVencidos(seq);
     }).catch(function(){});
   }
   // cálculo novo, com os dados de agora
