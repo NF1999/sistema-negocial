@@ -85,17 +85,79 @@ async function abreNavegador() {
   context.on('page', (p) => p.on('crash', () => derruba('a página da Serasa travou no navegador do robô (provável falta de memória no servidor)', false)));
   const vigia = setTimeout(() => derruba('passou de 8 minutos sem terminar', true), 8 * 60000);
   if (vigia.unref) vigia.unref();
-  browser.on('disconnected', () => clearTimeout(vigia));
+  // Freio de memória: o plano do Render tem 512 MB para tudo. Perto disso, para o robô antes que o
+  // servidor inteiro reinicie (e o sistema saia do ar para todos).
+  const limite = Number(process.env.SERASA_MEMORIA_MAX_MB) || 470;
+  const freio = setInterval(() => {
+    const mb = memoriaTotalMB();
+    if (mb >= limite) derruba(`o servidor chegou a ${mb} MB de memória (o plano tem 512 MB); parei o robô para o sistema não cair`, false);
+  }, 2000);
+  if (freio.unref) freio.unref();
+  browser.on('disconnected', () => { clearTimeout(vigia); clearInterval(freio); });
   return nav;
 }
 
 // Guarda quanto tempo cada passo levou, para o erro mostrar onde o tempo foi gasto.
 function linhaDoTempo() {
   const t0 = Date.now(); const l = [];
-  return {
-    marca(p) { l.push([p, Math.round((Date.now() - t0) / 1000)]); },
-    texto() { return l.map(([p, s]) => `${s}s ${p}`).join(' → ') + ` → ${Math.round((Date.now() - t0) / 1000)}s fim`; },
+  let pico = 0;
+  // Rastro no banco a cada 5 s: se o servidor cair no meio (ex.: falta de memória), depois do reinício
+  // dá para dizer em que passo estava e quanta memória o servidor usava (21/12: "o teste se perdeu").
+  const grava = (terminou) => {
+    const mb = memoriaTotalMB(); if (mb > pico) pico = mb;
+    const r = { inicio: new Date(t0).toISOString(), quando: new Date().toISOString(), passo: l.length ? l[l.length - 1][0] : 'começando',
+      segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: mb, pico_mb: pico, terminou: !!terminou };
+    try {
+      require('./db').query(`insert into app_config(chave, valor) values ('serasa_rastro', $1)
+        on conflict (chave) do update set valor = excluded.valor`, [JSON.stringify(r)]).catch(() => {});
+    } catch (e) { /* sem banco (teste local) */ }
   };
+  const timer = setInterval(() => grava(false), 5000);
+  if (timer.unref) timer.unref();
+  return {
+    marca(p) { l.push([p, Math.round((Date.now() - t0) / 1000)]); grava(false); },
+    texto() { return l.map(([p, s]) => `${s}s ${p}`).join(' → ') + ` → ${Math.round((Date.now() - t0) / 1000)}s fim · memória máx. ${pico} MB`; },
+    fim() { clearInterval(timer); grava(true); },
+  };
+}
+
+// Memória de TUDO que roda no servidor (o sistema + o navegador do robô), somando os processos (Linux).
+function memoriaTotalMB() {
+  try {
+    const fs = require('fs');
+    // No Render o limite vale para o "cgroup" do serviço: usa a memória de dados dele (sem cache de disco).
+    for (const [arq, chave] of [['/sys/fs/cgroup/memory.stat', 'anon'], ['/sys/fs/cgroup/memory/memory.stat', 'total_rss']]) {
+      try {
+        const m = fs.readFileSync(arq, 'utf8').match(new RegExp('^' + chave + ' (\\d+)', 'm'));
+        if (m && Number(m[1]) > 0) return Math.round(Number(m[1]) / 1048576);
+      } catch (e) {}
+    }
+    let kb = 0;
+    for (const d of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(d)) continue;
+      try { const m = fs.readFileSync(`/proc/${d}/status`, 'utf8').match(/VmRSS:\s+(\d+)/); if (m) kb += Number(m[1]); } catch (e) {}
+    }
+    return Math.round(kb / 1024) || Math.round(process.memoryUsage().rss / 1048576);
+  } catch (e) { return Math.round(process.memoryUsage().rss / 1048576); }
+}
+
+// Depois de um reinício: o robô estava rodando quando o servidor caiu? (lido uma vez, do rastro no banco)
+let quedaLida = null;
+async function quedaAnterior() {
+  if (quedaLida) return quedaLida.valor;
+  quedaLida = { valor: null };
+  try {
+    const r = (await require('./db').query(`select valor from app_config where chave = 'serasa_rastro'`)).rows[0];
+    const v = r && (typeof r.valor === 'string' ? JSON.parse(r.valor) : r.valor);
+    if (v && !v.terminou && Date.now() - new Date(v.quando).getTime() < 6 * 3600000 && new Date(v.quando).getTime() < BOOT) quedaLida.valor = v;
+  } catch (e) {}
+  return quedaLida.valor;
+}
+const BOOT = Date.now();
+function textoQueda(v) {
+  if (!v) return '';
+  const hora = new Date(v.quando).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
+  return ` O robô estava no passo "${v.passo}" (${v.segundos} s) às ${hora}; o servidor usava ${v.memoria_mb} MB (pico ${v.pico_mb} MB; limite do plano: 512 MB).`;
 }
 
 // Mensagem de erro: se o vigia derrubou o navegador, explica isso em vez do erro técnico de "fechado".
@@ -592,6 +654,7 @@ async function consultarChequeAgora(doc, ch) {
     return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
+    tempos.fim();
   }
 }
 
@@ -659,6 +722,7 @@ async function consultarAgora(doc, opt = {}) {
     return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
+    tempos.fim();
   }
 }
 
@@ -679,7 +743,8 @@ async function testarLogin(aoPasso) {
     return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
+    tempos.fim();
   }
 }
 
-module.exports = { _teste: { camposDoCheque, fmtValor, extraiCodigo, limpaHtml }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
+module.exports = { quedaAnterior, textoQueda, memoriaTotalMB, _teste: { camposDoCheque, fmtValor, extraiCodigo, limpaHtml }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
