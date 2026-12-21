@@ -122,21 +122,35 @@ async function fazLogin(context, passo) {
   passo('digitar o login');
   const login = await achaCamposLogin(page);
   if (!login) throw new Error('não achei o campo de login na página da Serasa. ' + await diagnostico(page));
+  // Digita tecla a tecla (o site só libera o botão Acessar quando "vê" a digitação).
   await login.usuario.click();
-  await login.usuario.fill(process.env.SERASA_USUARIO);
+  await login.usuario.fill('');
+  await login.usuario.pressSequentially(process.env.SERASA_USUARIO, { delay: 60 });
   await login.senha.click();
-  await login.senha.fill(process.env.SERASA_SENHA);
+  await login.senha.fill('');
+  await login.senha.pressSequentially(process.env.SERASA_SENHA, { delay: 60 });
+  await login.senha.press('Tab').catch(() => {});
   passo('clicar em Acessar');
-  const botao = login.frame.getByRole('button', { name: /acessar|entrar|login/i }).first();
-  if (await botao.count()) await botao.click();
-  else await login.senha.press('Enter');
+  const botao = login.frame.getByRole('button', { name: /^\s*(acessar|entrar)\s*$/i }).first();
+  if (await botao.count()) {
+    await login.frame.waitForFunction((b) => b && !b.disabled && b.getAttribute('aria-disabled') !== 'true',
+      await botao.elementHandle(), { timeout: 10000 }).catch(() => {});
+    await botao.click({ timeout: 10000 }).catch(() => login.senha.press('Enter'));
+  } else await login.senha.press('Enter');
+  // Se continuar na tela de login depois de alguns segundos, tenta o Enter uma vez.
+  await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 8000 })
+    .catch(() => login.senha.press('Enter').catch(() => {}));
   passo('esperar o menu de produtos (login aceito?)');
   try {
-    await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 45000 });
+    // Login aceito = saiu da tela de login OU já aparecem os cartões de produtos.
+    await Promise.any([
+      page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 45000 }),
+      page.getByText(/Crednet|Meus produtos/i).first().waitFor({ timeout: 45000 }),
+    ]);
   } catch (e) {
     const txt = (await page.locator('body').innerText().catch(() => '')).slice(0, 4000);
     const msg = (txt.match(/(senha|logon|usu[aá]rio)[^\n]{0,120}(inv[aá]lid|incorret|bloquead|expirad)[^\n]*/i) || [])[0];
-    throw new Error(msg ? 'a Serasa recusou o login: ' + msg.trim() : 'o login não passou da tela de entrada (senha errada, senha vencida ou verificação extra)');
+    throw new Error(msg ? 'a Serasa recusou o login: ' + msg.trim() + ' · ' + await diagnostico(page) : 'o login não passou da tela de entrada (senha errada, senha vencida ou verificação extra). ' + await diagnostico(page));
   }
   return page;
 }
