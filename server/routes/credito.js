@@ -11,6 +11,8 @@ const { exigeDiretoria } = require('../auth');
 const { analisar, POLITICA } = require('../credito_regras');
 const serasa = require('../serasa');
 const google = require('./google');
+const { docOk } = require('../cheque');
+const operacoes = require('./operacoes');
 const router = express.Router();
 
 const TOL = POLITICA.tolerancia_dias;
@@ -228,6 +230,7 @@ async function analisarRota(req, res) {
         });
       }
       if (c.ok) {
+        try { await trocaNomeProvisorio(dados.pessoa, c.nome); } catch (e) { /* nome fica o provisório */ }
         ['score', 'restricoes_qtd', 'restricoes_valor', 'protestos_qtd', 'acoes_qtd'].forEach((k) => {
           const dest = k === 'score' ? 'serasa_score' : k;
           if (manual[dest] == null && c[k] != null) manual[dest] = c[k];
@@ -285,6 +288,60 @@ async function analisarRota(req, res) {
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 }
 
+// ---------- Sacado novo pela consulta Serasa (pedido do Leo, 21/12/2026) ----------
+// CPF digitado sem nome: o sacado nasce com nome provisório e recebe o nome do relatório da Serasa.
+const PROVISORIO = /^SACADO CPF /;
+function nomeProvisorio(doc) {
+  const d = dig(doc);
+  return 'SACADO CPF ' + d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+}
+function nomeValido(n) {
+  const x = String(n || '').replace(/\s+/g, ' ').trim();
+  if (x.length < 3 || !/[A-Za-zÀ-ú]{3}/.test(x)) return null;
+  if (/^(situa|receita|data|consult|relat|cnpj|cpf|endere|nome|raz[aã]o|serasa|pefin|refin|protesto|cheque|total)/i.test(x)) return null;
+  return x.slice(0, 120);
+}
+async function trocaNomeProvisorio(pessoa, nome) {
+  const n = nomeValido(nome);
+  if (!n || !pessoa || !PROVISORIO.test(String(pessoa.nome || ''))) return null;
+  const novo = n.toLocaleUpperCase('pt-BR');
+  await query('update pessoa set nome = $2 where id = $1', [pessoa.id, novo]);
+  pessoa.nome = novo;
+  return novo;
+}
+// Acha no texto do relatório de quem é a consulta: CPF/CNPJ com dígito certo, de preferência logo depois
+// do rótulo "CNPJ:"/"CPF:". Fora: Serasa, Negocial e as empresas da lista "Consultas à Serasa".
+const NAO_CLIENTE = new Set(['62173620000180', '03391803000102']);
+function docDoRelatorio(txt) {
+  const t = String(txt || '').replace(/\r/g, '');
+  let fora = new Set(NAO_CLIENTE);
+  try { (serasa.leRelatorio('\n' + t).consultas_anteriores || []).forEach((c) => fora.add(dig(c.cnpj))); } catch (e) { /* ignora */ }
+  const cont = new Map();
+  const add = (d, peso, pos) => {
+    if (!docOk(d) || fora.has(d)) return;
+    const antes = t.slice(Math.max(0, t.lastIndexOf('\n', pos - 1) + 1, pos - 60), pos); // só a mesma linha
+    if (/consultad[oa] por|consultante|solicitante|usu[aá]rio|associad|emitid[oa] por/i.test(antes)) return;
+    const c = cont.get(d) || { doc: d, pontos: 0, pos };
+    c.pontos += peso; cont.set(d, c);
+  };
+  for (const m of t.matchAll(/(CNPJ|CPF)(?:\s*\/\s*(?:CNPJ|CPF))?[^\d\n]{0,12}(\d[\d.\/ -]{9,19}\d)/gi)) add(dig(m[2]), 10, m.index);
+  for (const m of t.matchAll(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g)) add(dig(m[0]), 1, m.index);
+  const lista = [...cont.values()].sort((a, b) => b.pontos - a.pontos || a.pos - b.pos);
+  if (!lista.length) return { doc: null, candidatos: [] };
+  // Um só com rótulo (ou bem à frente dos outros) = certeza; senão o Leo escolhe.
+  const certo = lista.length === 1 || lista[0].pontos >= 10 && lista[1].pontos < 10;
+  let nome = null;
+  try { nome = nomeValido(serasa.leRelatorio('\n' + t).nome); } catch (e) { /* ignora */ }
+  if (!nome) {
+    const m = t.match(/(?:Raz[aã]o social|Nome(?: completo| empresarial)?)\s*:?\s*\n?\s*([^\n]{3,120})/i);
+    if (m) nome = nomeValido(m[1]);
+  }
+  return { doc: certo ? lista[0].doc : null, nome, candidatos: lista.slice(0, 5).map((c) => c.doc) };
+}
+async function textoDoPdf(buf) {
+  try { return (await require('../pdf_texto').textoDoPdf(buf)).text || ''; } catch (e) { return ''; } // PDF-imagem: sem texto
+}
+
 // ---------- Serasa: status do robô e PDF anexado à mão ----------
 router.get('/serasa/status', exigeDiretoria, (req, res) => res.json(serasa.status()));
 // Teste sem custo: o robô só entra no site e abre o Crednet (não consulta ninguém).
@@ -323,28 +380,65 @@ function lePdfSerasa(txt) {
     restricoes_valor: r.restricoes_valor, protestos_qtd: r.protestos_qtd, detalhe: r.detalhe, consultas_anteriores: r.consultas_anteriores };
 }
 
-// POST /serasa-pdf?pessoa_id=&papel=  corpo = bytes do PDF da consulta feita no site
+// POST /serasa-pdf?pessoa_id=&papel=&doc=  corpo = bytes do PDF da consulta feita no site
 // Arquiva na pasta do cliente no Drive e tenta ler o score do texto (o Leo confere).
+// Sem pessoa_id (21/12): acha o CPF/CNPJ no próprio PDF (ou usa o doc digitado), acha o cadastro ou,
+// se for sacado, cadastra o sacado novo, e só então arquiva na pasta dele.
 router.post('/serasa-pdf', exigeDiretoria, express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
   try {
-    const id = Number(req.query.pessoa_id);
     const papel = req.query.papel === 'cedente' ? 'cedente' : 'sacado';
-    const pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [id])).rows[0];
-    if (!pes) return res.status(404).json({ error: 'Cadastro não encontrado.' });
     if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio.' });
+    const txt = await textoDoPdf(req.body);
+    let pes = null, novo = false;
+    const id = Number(req.query.pessoa_id);
+    if (id) {
+      pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [id])).rows[0];
+      if (!pes) return res.status(404).json({ error: 'Cadastro não encontrado.' });
+    } else {
+      let doc = dig(req.query.doc);
+      let nomeLido = null;
+      if (!docOk(doc)) {
+        if (!txt.trim()) return res.status(422).json({ error: 'Não consegui ler o texto deste PDF. Digite o CNPJ/CPF no campo e anexe de novo.' });
+        const achou = docDoRelatorio(txt);
+        nomeLido = achou.nome;
+        if (!achou.doc) {
+          if (achou.candidatos.length > 1) return res.json({ escolher: achou.candidatos, nome_lido: achou.nome });
+          return res.status(422).json({ error: 'Não achei o CPF/CNPJ do consultado neste PDF. Digite o CNPJ/CPF no campo e anexe de novo.' });
+        }
+        doc = achou.doc;
+      } else if (txt.trim()) nomeLido = docDoRelatorio(txt).nome;
+      const ex = (await query(`select id, nome, cpf_cnpj, eh_sacado, eh_cedente from pessoa
+        where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 order by inativo, id limit 1`, [doc])).rows[0];
+      if (papel === 'cedente') {
+        if (!ex) return res.status(404).json({ error: `O ${doc.length === 14 ? 'CNPJ' : 'CPF'} da consulta não tem cadastro. Cadastre o cedente antes (só o sacado é criado sozinho).` });
+        pes = ex;
+      } else {
+        const g = await operacoes.garanteSacado({ cpf_cnpj: doc, nome: nomeLido || (doc.length === 11 ? nomeProvisorio(doc) : '') });
+        if (g.error) return res.status(400).json(g);
+        novo = !!g.novo;
+        pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [g.id])).rows[0];
+      }
+      if (nomeLido) await trocaNomeProvisorio(pes, nomeLido);
+    }
     let score = null, lido = null;
-    try {
-      const txt = (await require('pdf-parse')(new Uint8Array(req.body))).text || '';
+    if (txt) {
       const m = txt.match(/score[^0-9]{0,40}(\d{1,4})/i);
       if (m && Number(m[1]) <= 1000) score = Number(m[1]);
-      lido = lePdfSerasa(txt);
-    } catch (e) { /* PDF sem texto: só arquiva */ }
-    const f = await google.arquivaConsulta(papel, pes.nome, pes.cpf_cnpj, req.body,
-      `Serasa ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.pdf`, 'application/pdf');
-    res.json({ ok: true, link: f.link, pasta_link: f.pasta_link, score_lido: score, lido });
+      try { lido = lePdfSerasa(txt); } catch (e) { /* não leu: só arquiva */ }
+    }
+    const pessoa = { id: pes.id, nome: pes.nome, cpf_cnpj: pes.cpf_cnpj, novo };
+    let f;
+    try {
+      f = await google.arquivaConsulta(papel, pes.nome, pes.cpf_cnpj, req.body,
+        `Serasa ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.pdf`, 'application/pdf');
+    } catch (e) {
+      const msg = String(e.message || e);
+      // o sacado já foi achado/criado: a tela segue com ele mesmo sem o Drive
+      return res.json({ ok: true, pessoa, score_lido: score, lido, erro_drive: /não conectado|não configurado/i.test(msg) ? 'O Google Drive não está conectado (UTILITÁRIOS).' : msg });
+    }
+    res.json({ ok: true, pessoa, link: f.link, pasta_link: f.pasta_link, score_lido: score, lido });
   } catch (e) {
-    const msg = String(e.message || e);
-    res.status(/não conectado|não configurado/i.test(msg) ? 503 : 500).json({ error: /não conectado|não configurado/i.test(msg) ? 'O Google Drive não está conectado (UTILITÁRIOS).' : msg });
+    res.status(500).json({ error: String(e.message || e) });
   }
 });
 
@@ -630,3 +724,4 @@ router.post('/cheques/gravar', exigeDiretoria, async (req, res) => {
 });
 
 module.exports = router;
+router._teste = { docDoRelatorio, nomeProvisorio, nomeValido };
