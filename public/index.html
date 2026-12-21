@@ -2323,7 +2323,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       <div class="field"><label>Empresa</label><select id="crEmp"><option value="">Negocial e NF</option><option value="1">Negocial</option><option value="2">NF</option></select></div>
       <div class="field"><label>Valor da operação (R$)</label><input id="crValor" class="crmoney money" placeholder="0,00"></div>
     </div>
-    <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">A caixa "Consultar Serasa" faz uma consulta Crednet paga (sem score). <a href="#" style="color:var(--accent)" onclick="crTestaSerasa(this);return false">Testar o acesso à Serasa (sem custo)</a> <span id="crSerTeste"></span> · <a href="#" style="color:var(--accent)" onclick="openCheques();return false">📷 Cheques pela foto</a></div>
+    <div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">A caixa "Consultar Serasa" faz uma consulta Crednet paga (sem score). <a href="#" style="color:var(--accent)" onclick="crTestaSerasa(this);return false">Testar o acesso à Serasa (sem custo)</a> <span id="crSerTeste"></span> · <a href="#" style="color:var(--accent)" onclick="openCheques();return false">⇪ Importar cheques (foto ou PDF)</a></div>
     <div class="crparte">
       <div class="crph">Cedente <span>(deixe em branco para não analisar)</span></div>
       <div class="crgrid">
@@ -2381,10 +2381,10 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
 
 <!-- MODAL: cheques pela foto (Geraldo): lê a foto, cadastra o emitente como sacado e consulta o cheque na Serasa -->
 <div class="modal" id="chqModal"><div class="sheet" style="max-width:860px">
-  <div class="mh"><span class="face" id="chqFace"></span><div><div class="nm2">Cheques pela foto</div><div class="rl">Geraldo · leio a foto, você confere, eu cadastro o emitente como sacado</div></div><button class="x" data-close>×</button></div>
+  <div class="mh"><span class="face" id="chqFace"></span><div><div class="nm2">Importar cheques</div><div class="rl">Geraldo · leio o arquivo (foto, imagem ou PDF), você confere, eu cadastro o emitente como sacado</div></div><button class="x" data-close>×</button></div>
   <div class="mbody">
     <div class="chqfoto">
-      <div class="field" style="flex:1;min-width:240px"><label>Foto dos cheques (um ou vários na mesma foto)</label><input type="file" accept="image/*" id="chqArq" onchange="chqLer()"></div>
+      <div class="field" style="flex:1;min-width:240px"><label>Arquivo dos cheques: foto, imagem ou PDF (um ou vários cheques)</label><input type="file" accept="image/*,application/pdf,.pdf" id="chqArq" onchange="chqLer()"></div>
       <img id="chqPrev" alt="" style="display:none">
     </div>
     <div id="chqMsg" style="font-size:12.5px;color:var(--muted);margin:4px 0 6px"></div>
@@ -9187,7 +9187,7 @@ function crGerarPdf(){var ks=crKeys().filter(function(k){return CR.res[k];});
   var emp=document.getElementById('crEmp'),empTx=emp.options[emp.selectedIndex].text,val=crNum('crValor');
   var nomes=ks.map(function(k){return CR.res[k].pessoa.nome;});
   var chq=(typeof CHQ!=='undefined'?CHQ.lista:[]).filter(function(c){return c.feito&&c.sac;});
-  var chqH=chq.length?('<div class="parte chq"><div class="ph"><span>cheques</span>Cheques pela foto</div><table><tr><th>Emitente</th><th>Banco / ag. / nº</th><th style="text-align:right">Valor</th><th>Bom para</th><th>Serasa (Achei-Recheque)</th></tr>'+chq.map(function(c){
+  var chqH=chq.length?('<div class="parte chq"><div class="ph"><span>cheques</span>Cheques importados</div><table><tr><th>Emitente</th><th>Banco / ag. / nº</th><th style="text-align:right">Valor</th><th>Bom para</th><th>Serasa (Achei-Recheque)</th></tr>'+chq.map(function(c){
     var s=c.serasa?(c.serasa.ok?(c.serasa.cheque&&c.serasa.cheque.situacao==='alerta'?'<b class="nok">⚠ ALERTA</b>':c.serasa.cheque&&c.serasa.cheque.situacao==='ok'?'<b class="ok">✓ nada consta</b>':'consultado: conferir o PDF'):'não feita'):'sem consulta';
     return '<tr><td>'+crEsc(c.sac.nome)+'</td><td>'+crEsc((c.banco||'')+' · ag '+(c.agencia||'')+' · nº '+(c.numero||''))+'</td><td style="text-align:right">'+(c.valor?crBRL(c.valor):'—')+'</td><td>'+(c.bom_para?crEsc(c.bom_para.split('-').reverse().join('/')):'—')+'</td><td>'+s+'</td></tr>';}).join('')+'</table></div>'):'';
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Análise de crédito - '+crEsc(nomes.join(', '))+'</title>'+
@@ -9253,12 +9253,23 @@ function chqLeTela(){document.querySelectorAll('#chqCards [data-chq]').forEach(f
   else if(k==='cpf_cnpj'||k==='cmc7')c[k]=chqDig(el.value);else if(k==='nome')c.nome=el.value.trim().toLocaleUpperCase('pt-BR');else c[k]=el.value.trim();});}
 function chqTira(i){chqLeTela();CHQ.lista.splice(i,1);chqRender();}
 // reduz a foto (lado maior até 2000 px) e manda como JPEG
-function chqPrepara(file){return createImageBitmap(file).then(function(bm){var esc=Math.min(1,2000/Math.max(bm.width,bm.height));var c=document.createElement('canvas');
+// PDF: desenha as páginas (até 3, uma embaixo da outra) numa imagem só, como a leitura do Novo borderô.
+async function chqPdfCanvas(file){
+  await nbScript('/vendor/pdfjs/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/pdf.worker.min.js';
+  var pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;var pgs=[];
+  for(var n=1;n<=Math.min(pdf.numPages,3);n++){var page=await pdf.getPage(n);var vp0=page.getViewport({scale:1});var vp=page.getViewport({scale:Math.min(3,1600/vp0.width)});
+    var c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp}).promise;pgs.push(c);}
+  var W=Math.max.apply(null,pgs.map(function(c){return c.width;})),H=pgs.reduce(function(t,c){return t+c.height;},0);
+  var all=document.createElement('canvas');all.width=W;all.height=H;var ga=all.getContext('2d');ga.fillStyle='#fff';ga.fillRect(0,0,W,H);
+  var y=0;pgs.forEach(function(c){ga.drawImage(c,0,y);y+=c.height;});return all;}
+function chqPrepara(file){var ehPdf=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name);
+  return (ehPdf?chqPdfCanvas(file):createImageBitmap(file)).then(function(bm){var esc=Math.min(1,2000/Math.max(bm.width,bm.height));var c=document.createElement('canvas');
   c.width=Math.round(bm.width*esc);c.height=Math.round(bm.height*esc);var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(bm,0,0,c.width,c.height);
   return {url:c.toDataURL('image/jpeg',0.9),bm:bm};});}
 async function chqLer(){var f=document.getElementById('chqArq').files[0];if(!f)return;var msg=document.getElementById('chqMsg');
   try{
-    msg.innerHTML=gearHTML(16)+' Geraldo está lendo a foto…';
+    msg.innerHTML=gearHTML(16)+' Geraldo está lendo o arquivo…';
     var p=await chqPrepara(f);CHQ.foto=p.url;CHQ.mime='image/jpeg';var pv=document.getElementById('chqPrev');pv.src=p.url;pv.style.display='';
     var r=await fetch('/api/credito/cheques/ler-foto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imagem:p.url.split(',')[1],mime:'image/jpeg'})});
     var d=await r.json().catch(function(){return {error:'resposta inválida do servidor (HTTP '+r.status+')',usar_ocr:true};});
@@ -9275,8 +9286,8 @@ async function chqLer(){var f=document.getElementById('chqArq').files[0];if(!f)r
     chqRender();
     var n=(d.cheques||[]).length;
     msg.textContent=d.fonte==='ia'?('Li '+n+' cheque'+(n===1?'':'s')+' com a IA. Confira os dados antes de cadastrar.'):
-      ((iaErro?'A IA não leu a foto ('+iaErro+'). ':'')+'Leitura grátis: peguei só o que dá para conferir (CPF/CNPJ e a linha de baixo, quando legíveis). Complete o resto à mão.');
-  }catch(e){msg.textContent='Não consegui ler a foto: '+e.message+'. Use "+ Cheque à mão".';}
+      ((iaErro?'A IA não leu o arquivo ('+iaErro+'). ':'')+'Leitura grátis: peguei só o que dá para conferir (CPF/CNPJ e a linha de baixo, quando legíveis). Complete o resto à mão.');
+  }catch(e){msg.textContent='Não consegui ler o arquivo: '+e.message+'. Use "+ Cheque à mão".';}
 }
 async function chqGravar(){chqLeTela();if(!CHQ.lista.length){toast('Mande a foto ou use "+ Cheque à mão"');return;}
   for(var i=0;i<CHQ.lista.length;i++){var c=CHQ.lista[i];
@@ -9312,7 +9323,7 @@ async function chqGravar(){chqLeTela();if(!CHQ.lista.length){toast('Mande a foto
 // Volta para a Análise de crédito: lista os cheques cadastrados (com o resultado da Serasa) e põe o 1º sacado no campo Sacado.
 function chqVolta(){chqLeTela();var feitos=CHQ.lista.filter(function(c){return c.feito&&c.sac;});
   var box=document.getElementById('crChqRes');
-  box.innerHTML=feitos.length?('<div class="crparte"><div class="crph">Cheques pela foto <span>("Análise geral" analisa todos juntos; "Analisar individualmente" analisa só o emitente daquele cheque)</span></div>'+feitos.map(function(c,i){
+  box.innerHTML=feitos.length?('<div class="crparte"><div class="crph">Cheques importados <span>("Análise geral" analisa todos juntos; "Analisar individualmente" analisa só o emitente daquele cheque)</span></div>'+feitos.map(function(c,i){
     var sit=c.serasa?(c.serasa.ok?(c.serasa.cheque&&c.serasa.cheque.situacao==='alerta'?'<b style="color:#ff8a7a">⚠ ALERTA</b>':c.serasa.cheque&&c.serasa.cheque.situacao==='ok'?'<b style="color:#5fd38d">✓ nada consta</b>':'consultado: confira o PDF'):'Serasa não feita'):'sem consulta';
     return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 0;border-top:1px solid var(--line)">'+
       '<span style="flex:1;min-width:220px"><b>'+crEsc(c.sac.nome)+'</b> · '+crEsc(c.banco||'')+' ag '+crEsc(c.agencia||'')+' · nº '+crEsc(c.numero||'')+(c.valor?' · '+crBRL(c.valor):'')+(c.bom_para?' · '+crEsc(c.bom_para.split('-').reverse().join('/')):'')+'</span>'+
