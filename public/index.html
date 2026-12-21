@@ -8898,8 +8898,6 @@ function addBub(who,t){var b=document.createElement('div');b.className='bub '+(w
 var COLAB_ACOES={
  geraldo:[
    {t:'Análise de crédito',diz:'Abri a análise de crédito. Preencha o cedente, o sacado ou os dois, e marque "Consultar Serasa" em quem você quer consultar. Eu calculo a nota, os alertas e o limite.',run:function(){closeModal();openCredito();}},
-   {t:'Cheques pela foto',diz:'Manda a foto dos cheques. Eu leio cada um, você confere, eu cadastro o emitente como sacado e, se você marcar, consulto o cheque no Achei-Recheque da Serasa para ver se está sustado.',run:function(){closeModal();openCheques();}},
-   {t:'Cadastro do cliente',diz:'Abri o cadastro completo do cliente.',run:function(){closeModal();openCadastro();}},
    {t:'Pedir documentos ao cliente',diz:'Preparei um e-mail pedindo os documentos para a análise. Confere e envia?',run:function(){draftConfirm({
        titulo:'Pedido de documentos',who:'Geraldo · Análise de crédito',
        assunto:'Negocial Factoring — documentos para análise de crédito',
