@@ -8946,6 +8946,7 @@ document.getElementById('chatinput').addEventListener('keydown',function(e){if(e
 // Regras fixas tiradas das apostilas (servidor: server/credito_regras.js) + pesquisa na internet com IA (opcional, paga por uso).
 // Tela: cedente em cima, sacado embaixo; só analisa o que for preenchido; só consulta a Serasa com a caixa marcada.
 var CR={p:{ced:{id:null,nome:''},sac:{id:null,nome:''}},res:{ced:null,sac:null}};
+CR.pdfSer={};
 var CR_K={ced:'Ced',sac:'Sac'},CR_PAPEL={ced:'cedente',sac:'sacado'};
 function crEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function crBRL(v){return 'R$ '+fmtM(v);}
@@ -8955,7 +8956,7 @@ function openCredito(pes,papel){
   if(pes&&pes.id){var k=papel==='cedente'?'ced':'sac';CR.p[k]={id:pes.id,nome:pes.nome};document.getElementById('cr'+CR_K[k]+'Input').value=pes.nome;}
   openModal('credModal');
 }
-function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={ced:null,sac:null};CR.ia={};CR.hist={};var pb0=document.getElementById('crPdfBtn');if(pb0)pb0.style.display='none';var cq=document.getElementById('crChqRes');if(cq)cq.innerHTML='';crLimpaExtras();
+function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={ced:null,sac:null};CR.ia={};CR.hist={};CR.pdfSer={};var pb0=document.getElementById('crPdfBtn');if(pb0)pb0.style.display='none';var cq=document.getElementById('crChqRes');if(cq)cq.innerHTML='';crLimpaExtras();
   document.querySelectorAll('#credModal input').forEach(function(i){if(i.type==='checkbox')i.checked=false;else i.value='';});
   ['ced','sac'].forEach(function(k){document.getElementById('crRes_'+k).innerHTML='';document.getElementById('cr'+CR_K[k]+'PdfSt').innerHTML='';});}
 ['ced','sac'].forEach(function(k){var tm=null,K=CR_K[k],inp=document.getElementById('cr'+K+'Input');if(!inp)return;
@@ -8977,7 +8978,13 @@ function crPdf(k){var K=CR_K[k],inp=document.getElementById('cr'+K+'Pdf'),st=doc
   .then(function(r){return r.json();}).then(function(d){
     if(d.error){st.textContent=d.error;return;}
     var sc=document.getElementById('cr'+K+'Score');if(d.score_lido!=null&&!sc.value)sc.value=d.score_lido;
-    st.innerHTML='✓ Arquivado: <a href="'+crEsc(d.link)+'" target="_blank" rel="noopener">abrir PDF</a> · <a href="'+crEsc(d.pasta_link)+'" target="_blank" rel="noopener">pasta</a>'+(d.score_lido!=null?' · score lido: '+d.score_lido+' (confira)':'');
+    CR.pdfSer[k]={link:d.link,pasta_link:d.pasta_link,lido:d.lido||null};var L=d.lido,lid='';
+    var put=function(id,v,m){var el=document.getElementById(id);if(el&&v!=null&&!el.value)el.value=m?fmtM(v):String(v);};
+    if(L&&L.relatorio==='Crednet'){put('cr'+K+'RestQ',L.restricoes_qtd);put('cr'+K+'RestV',L.restricoes_valor,1);put('cr'+K+'ProtQ',L.protestos_qtd);
+      lid=' · <b>li no PDF:</b> '+(L.restricoes_qtd||0)+' restrição(ões)'+(L.restricoes_valor!=null?', total '+crBRL(L.restricoes_valor):'')+(L.protestos_qtd!=null?', '+L.protestos_qtd+' protesto(s)':'')+' (confira; entra na análise)';}
+    else if(L&&L.cheque)lid=' · <b>li no PDF (cheque):</b> '+(L.cheque.situacao==='alerta'?'⚠ ALERTA':L.cheque.situacao==='ok'?'nada consta':'conferir');
+    else lid=' · <b>não consegui ler os números</b>: digite as restrições acima para entrarem na análise';
+    st.innerHTML='✓ Arquivado: <a href="'+crEsc(d.link)+'" target="_blank" rel="noopener">abrir PDF</a> · <a href="'+crEsc(d.pasta_link)+'" target="_blank" rel="noopener">pasta</a>'+(d.score_lido!=null?' · score lido: '+d.score_lido+' (confira)':'')+lid;
   }).catch(function(e){st.textContent='Erro: '+e.message;});}
 function crManual(k){var K=CR_K[k];var m={serasa_score:crNum('cr'+K+'Score'),restricoes_qtd:crNum('cr'+K+'RestQ'),restricoes_valor:crNum('cr'+K+'RestV'),protestos_qtd:crNum('cr'+K+'ProtQ'),acoes_qtd:crNum('cr'+K+'AcoesQ')};
   if(k==='ced'){Object.assign(m,{faturamento_mensal:crNum('crFat'),ativo_circulante:crNum('crAC'),estoques:crNum('crEst'),disponivel:crNum('crDisp'),passivo_circulante:crNum('crPC'),
@@ -9012,7 +9019,7 @@ function crAnalisar(so){
   var btn=document.getElementById('crBtn');btn.disabled=true;btn.textContent='Analisando…';
   Promise.all(ks.map(function(k){var ser=document.getElementById('cr'+CR_K[k]+'Ser');
     return fetch('/api/credito/analisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:CR.p[k].id,papel:CR_PAPEL[k],
-      empresa:document.getElementById('crEmp').value,valor_operacao:CR.p[k].valor!=null?CR.p[k].valor:crNum('crValor'),consultar_serasa:!!(ser&&ser.checked),manual:crManual(k)})})
+      empresa:document.getElementById('crEmp').value,valor_operacao:CR.p[k].valor!=null?CR.p[k].valor:crNum('crValor'),consultar_serasa:!!(ser&&ser.checked),manual:crManual(k),serasa_pdf:CR.pdfSer[k]||null})})
     .then(function(r){return r.json();}).then(function(d){
       if(d.error){document.getElementById('crRes_'+k).innerHTML='<div class="cral forte">'+crEsc(d.error)+'</div>';return;}
       CR.res[k]=d;delete CR.ia[k];delete CR.hist[k];crRender(k);
@@ -9044,7 +9051,7 @@ function crRender(k){var d=CR.res[k];var h='';
   h+='<div class="crsec"><h4>Dados usados</h4><table class="crtab">'+
      (r?'<tr><td>Receita Federal</td><td>'+crEsc([r.situacao,r.cnae,r.municipio,r.abertura?'aberta em '+new Date(r.abertura+'T12:00').toLocaleDateString('pt-BR'):'',r.capital_social!=null?'capital '+crBRL(r.capital_social):''].filter(Boolean).join(' · '))+'</td></tr>':'<tr><td>Receita Federal</td><td style="color:var(--muted)">não consultada (CPF ou Receita fora do ar)</td></tr>')+
      '<tr><td>Histórico conosco</td><td>'+(hs.titulos_total||0)+' títulos · '+(hs.pagos||0)+' pagos ('+(hs.pagos_em_dia||0)+' em dia) · '+(hs.vencidos_qtd||0)+' vencidos em aberto'+(hs.primeira_operacao?' · desde '+new Date(hs.primeira_operacao).toLocaleDateString('pt-BR'):'')+'</td></tr>'+
-     '<tr><td>Carteira em aberto (empresa escolhida)</td><td>'+crBRL(d.carteira_total)+'</td></tr></table></div>';
+     '<tr><td>Carteira total em aberto da empresa (base da concentração)</td><td>'+crBRL(d.carteira_total)+'</td></tr></table></div>';
   if(d.serasa&&d.serasa.ok)h+=crSerasaHTML(d.serasa);
   h+='<div class="crsec"><h4>Pesquisa na internet (IA)</h4><div id="crIaSt_'+k+'" style="font-size:12px;color:var(--muted);margin-bottom:8px">Processos, notícias, reputação e site da empresa, com parecer. Custa centavos por pesquisa.</div>'+
      '<button class="mini on" id="crIaBtn_'+k+'" onclick="crPesquisaIA(\''+k+'\')">Pesquisar na internet com IA</button><div id="crIaRes_'+k+'" style="margin-top:10px"></div></div>';
@@ -9053,8 +9060,9 @@ function crRender(k){var d=CR.res[k];var h='';
   var pb=document.getElementById('crPdfBtn');if(pb)pb.style.display='';
   crIaStatus(k);crHistorico(k);
 }
+function crSerOrigem(x){return x.origem==='pdf'?(x.relatorio||'Crednet')+' (PDF anexado)':x.origem==='manual'?'dados digitados':x.origem==='pdf_sem_leitura'?'PDF anexado (números não lidos)':(x.relatorio||'Crednet')+' (robô)';}
 function crSerasaHTML(x){var dt=x.detalhe||{};var nm={pefin:'PEFIN',refin:'REFIN',dividas_vencidas:'Dívidas vencidas',protestos:'Protestos (estado '+crEsc(x.uf||'')+')',cheques:'Cheques devolvidos'};
-  var h='<div class="crsec"><h4>Serasa · '+crEsc(x.relatorio||'Crednet')+'</h4><table class="crtab">'+
+  var h='<div class="crsec"><h4>Serasa · '+crEsc(crSerOrigem(x))+'</h4><table class="crtab">'+(x.origem&&!x.detalhe&&x.restricoes_qtd!=null?'<tr><td>Restrições</td><td class="'+(x.restricoes_qtd?'nok':'ok')+'">'+(x.restricoes_qtd?x.restricoes_qtd+' registro(s)':'sem restrição')+'</td></tr>':'')+(x.protestos_qtd!=null&&!x.detalhe?'<tr><td>Protestos</td><td class="'+(x.protestos_qtd?'nok':'ok')+'">'+(x.protestos_qtd||'sem registros')+'</td></tr>':'')+(x.score!=null?'<tr><td>Score</td><td>'+x.score+'</td></tr>':'')+
     '<tr><td>Receita (Serasa)</td><td>'+crEsc(x.situacao_receita||'—')+'</td></tr>'+
     '<tr><td>Total de dívidas</td><td style="font-weight:600">'+(x.restricoes_valor!=null?crBRL(x.restricoes_valor):'—')+'</td></tr>'+
     Object.keys(nm).map(function(key){var it=dt[key];if(!it)return '';return '<tr><td>'+nm[key]+'</td><td class="'+(it.qtd?'nok':'ok')+'">'+(it.qtd?it.qtd+' registro(s)'+(it.valor?' · '+crBRL(it.valor):''):'sem registros')+'</td></tr>';}).join('')+
@@ -9124,10 +9132,13 @@ function crPdfFez(k,d){var x=d.serasa,passos=[],ser;
   var hs=d.hist||{};passos.push('Levantou o histórico conosco: '+(hs.titulos_total||0)+' títulos, '+(hs.vencidos_qtd||0)+' vencidos em aberto');
   if(x&&x.ok){var dt=x.detalhe||{},nm={pefin:'PEFIN',refin:'REFIN',dividas_vencidas:'dívida vencida',protestos:'protesto',cheques:'cheque devolvido'},it=[];
     Object.keys(nm).forEach(function(key){var v=dt[key];if(v&&v.qtd)it.push(v.qtd+' '+nm[key]+(v.valor?' ('+crBRL(v.valor)+')':''));});
-    var com=it.length||Number(x.restricoes_valor)>0;
-    ser='<div class="ser '+(com?'com':'sem')+'"><b>Serasa ('+crEsc(x.relatorio||'Crednet')+'): '+(com?'COM RESTRIÇÃO':'SEM RESTRIÇÃO')+'</b>'+
+    if(!it.length&&Number(x.restricoes_qtd)>0)it.push(x.restricoes_qtd+' restrição(ões)');if(!dt.protestos&&Number(x.protestos_qtd)>0)it.push(x.protestos_qtd+' protesto(s)');
+    var chqAl=x.cheque&&x.cheque.situacao==='alerta';if(chqAl)it.push('cheque com alerta (sustado/roubado/extraviado)');
+    var com=it.length||Number(x.restricoes_valor)>0,semDado=x.origem==='pdf_sem_leitura';
+    ser=semDado?'<div class="ser nao"><b>Serasa: PDF anexado, mas os números não foram lidos</b> · confira o PDF na pasta do cliente</div>':
+      '<div class="ser '+(com?'com':'sem')+'"><b>Serasa ('+crEsc(crSerOrigem(x))+'): '+(com?'COM RESTRIÇÃO':'SEM RESTRIÇÃO')+'</b>'+
       (com?' · '+crEsc(it.join(' · ')||'')+(Number(x.restricoes_valor)>0?' · total '+crBRL(x.restricoes_valor):''):' · nada consta de PEFIN, REFIN, protesto, dívida vencida ou cheque devolvido')+'</div>';
-    passos.push('Consultou a Serasa ('+crEsc(x.relatorio||'Crednet')+')');}
+    passos.push(x.origem==='pdf'||semDado?'Usou a consulta Serasa anexada em PDF':x.origem==='manual'?'Usou os dados da Serasa digitados':'Consultou a Serasa ('+crEsc(x.relatorio||'Crednet')+')');}
   else{ser='<div class="ser nao"><b>Serasa: não consultada nesta análise</b></div>';}
   var ia=CR.ia[k]||(CR.hist[k]&&(CR.hist[k].pesquisas||[])[0]);if(ia)passos.push('Pesquisou na internet com IA ('+crDt(ia.criado_em)+')');
   passos.push('Calculou a nota pelos 6 Cs, os alertas e o limite');
@@ -9148,9 +9159,13 @@ function crPdfParte(k){var d=CR.res[k];if(!d)return '';var L=d.limite||{},hs=d.h
   h+='<div class="sec"><h4>Dados usados</h4><table>'+
      (r?'<tr><td>Receita Federal</td><td>'+crEsc([r.situacao,r.cnae,r.municipio,r.abertura?'aberta em '+new Date(r.abertura+'T12:00').toLocaleDateString('pt-BR'):'',r.capital_social!=null?'capital '+crBRL(r.capital_social):''].filter(Boolean).join(' · '))+'</td></tr>':'<tr><td>Receita Federal</td><td class="mut">não consultada (CPF ou Receita fora do ar)</td></tr>')+
      '<tr><td>Histórico conosco</td><td>'+(hs.titulos_total||0)+' títulos · '+(hs.pagos||0)+' pagos ('+(hs.pagos_em_dia||0)+' em dia) · '+(hs.vencidos_qtd||0)+' vencidos em aberto'+(hs.primeira_operacao?' · desde '+new Date(hs.primeira_operacao).toLocaleDateString('pt-BR'):'')+'</td></tr>'+
-     '<tr><td>Carteira em aberto</td><td>'+crBRL(d.carteira_total)+'</td></tr></table></div>';
+     (d.serasa&&d.serasa.ok?'<tr><td>Serasa</td><td>'+crEsc(crSerOrigem(d.serasa))+(d.serasa.restricoes_qtd!=null?' · '+(d.serasa.restricoes_qtd?d.serasa.restricoes_qtd+' restrição(ões)':'sem restrição'):'')+(d.serasa.restricoes_valor?' · total '+crBRL(d.serasa.restricoes_valor):'')+'</td></tr>':'<tr><td>Serasa</td><td class="mut">não usada nesta análise</td></tr>')+
+     '<tr><td>Carteira total em aberto da empresa</td><td>'+crBRL(d.carteira_total)+' <span class="mut">(base da concentração: '+crEsc(CR_PAPEL[k]==='cedente'?'cedente até 10%':'sacado até 2%')+')</span></td></tr></table></div>';
   if(d.serasa&&d.serasa.ok){var x=d.serasa,dt=x.detalhe||{},nm={pefin:'PEFIN',refin:'REFIN',dividas_vencidas:'Dívidas vencidas',protestos:'Protestos (estado '+(x.uf||'')+')',cheques:'Cheques devolvidos'};
-    h+='<div class="sec"><h4>Serasa · '+crEsc(x.relatorio||'Crednet')+'</h4><table><tr><td>Receita (Serasa)</td><td>'+crEsc(x.situacao_receita||'—')+'</td></tr>'+
+    h+='<div class="sec"><h4>Serasa · '+crEsc(crSerOrigem(x))+'</h4><table>'+(x.situacao_receita?'<tr><td>Receita (Serasa)</td><td>'+crEsc(x.situacao_receita)+'</td></tr>':'')+
+      (!x.detalhe&&x.restricoes_qtd!=null?'<tr><td>Restrições</td><td class="'+(x.restricoes_qtd?'nok':'ok')+'">'+(x.restricoes_qtd?x.restricoes_qtd+' registro(s)':'sem restrição')+'</td></tr>':'')+
+      (!x.detalhe&&x.protestos_qtd!=null?'<tr><td>Protestos</td><td class="'+(x.protestos_qtd?'nok':'ok')+'">'+(x.protestos_qtd?x.protestos_qtd+' registro(s)':'sem registros')+'</td></tr>':'')+
+      (x.score!=null?'<tr><td>Score</td><td>'+x.score+'</td></tr>':'')+(x.link?'<tr><td>PDF da consulta</td><td>na pasta Consultas do cliente no Drive</td></tr>':'')+
       '<tr><td>Total de dívidas</td><td style="font-weight:700">'+(x.restricoes_valor!=null?crBRL(x.restricoes_valor):'—')+'</td></tr>'+
       Object.keys(nm).map(function(key){var it=dt[key];if(!it)return '';return '<tr><td>'+crEsc(nm[key])+'</td><td class="'+(it.qtd?'nok':'ok')+'">'+(it.qtd?it.qtd+' registro(s)'+(it.valor?' · '+crBRL(it.valor):''):'sem registros')+'</td></tr>';}).join('')+'</table>'+
       ((x.consultas_anteriores||[]).length?'<div class="mut" style="margin-top:6px">Quem consultou recentemente: '+x.consultas_anteriores.map(function(q){return crEsc(q.data+' '+q.consultante);}).join(' · ')+'</div>':'')+'</div>';}
@@ -9167,14 +9182,14 @@ function crGerarPdf(){var ks=crKeys().filter(function(k){return CR.res[k];});
   var emp=document.getElementById('crEmp'),empTx=emp.options[emp.selectedIndex].text,val=crNum('crValor');
   var nomes=ks.map(function(k){return CR.res[k].pessoa.nome;});
   var chq=(typeof CHQ!=='undefined'?CHQ.lista:[]).filter(function(c){return c.feito&&c.sac;});
-  var chqH=chq.length?('<div class="parte"><div class="ph"><span>cheques</span>Cheques pela foto</div><table><tr><th>Emitente</th><th>Banco / ag. / nº</th><th style="text-align:right">Valor</th><th>Bom para</th><th>Serasa (Achei-Recheque)</th></tr>'+chq.map(function(c){
+  var chqH=chq.length?('<div class="parte chq"><div class="ph"><span>cheques</span>Cheques pela foto</div><table><tr><th>Emitente</th><th>Banco / ag. / nº</th><th style="text-align:right">Valor</th><th>Bom para</th><th>Serasa (Achei-Recheque)</th></tr>'+chq.map(function(c){
     var s=c.serasa?(c.serasa.ok?(c.serasa.cheque&&c.serasa.cheque.situacao==='alerta'?'<b class="nok">⚠ ALERTA</b>':c.serasa.cheque&&c.serasa.cheque.situacao==='ok'?'<b class="ok">✓ nada consta</b>':'consultado: conferir o PDF'):'não feita'):'sem consulta';
     return '<tr><td>'+crEsc(c.sac.nome)+'</td><td>'+crEsc((c.banco||'')+' · ag '+(c.agencia||'')+' · nº '+(c.numero||''))+'</td><td style="text-align:right">'+(c.valor?crBRL(c.valor):'—')+'</td><td>'+(c.bom_para?crEsc(c.bom_para.split('-').reverse().join('/')):'—')+'</td><td>'+s+'</td></tr>';}).join('')+'</table></div>'):'';
   var html='<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Análise de crédito - '+crEsc(nomes.join(', '))+'</title>'+
     '<style>@page{size:A4;margin:8mm 0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;padding:4mm 8mm;font-size:12px}'+
-    '.doc{border:3px solid #111;border-radius:10px;overflow:hidden}.hd{background:#111;color:#F5C518;padding:14px 20px}.hd .nm{font-size:20px;font-weight:800}.hd .sub{color:#fff;font-size:12px}'+
+    '.doc{border:0}.hd{background:#111;color:#F5C518;padding:14px 20px;border-radius:10px 10px 0 0}.hd .nm{font-size:20px;font-weight:800}.hd .sub{color:#fff;font-size:12px}'+
     '.ttl{background:#F5C518;color:#111;font-weight:800;text-align:center;padding:7px;font-size:14px;letter-spacing:1px}.meta{padding:10px 20px;font-size:12.5px;line-height:1.5;border-bottom:1px solid #eee}'+
-    '.parte{padding:12px 18px 6px;border-top:3px solid #F5C518}.parte+.parte{break-before:page;page-break-before:always}.doc>.parte:first-of-type{border-top:0}'+
+    '.parte{padding:12px 18px 6px;border-top:3px solid #F5C518}.parte+.parte{break-before:page;page-break-before:always}.parte.chq+.parte{break-before:auto;page-break-before:auto;margin-top:10px}.doc>.parte:first-of-type{border-top:0}'+
     '.ph{font-size:17px;font-weight:800;margin-bottom:6px}.ph span{display:block;font-size:10.5px;color:#a07a00;text-transform:uppercase;letter-spacing:.08em}.ph small{font-size:12px;font-weight:400;color:#555}'+
     '.topo{display:flex;gap:16px;align-items:center;border:1px solid #e3e3e3;border-radius:10px;padding:8px 12px;break-inside:avoid}.dec{flex:1}.cl{display:inline-block;color:#fff;font-weight:800;border-radius:999px;padding:3px 12px;font-size:13px}'+
     '.dtx{font-size:14px;font-weight:700;margin:6px 0 4px}.mut{color:#777;font-size:11px}'+

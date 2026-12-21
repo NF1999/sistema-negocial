@@ -211,12 +211,39 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
         }
       }
     }
+    // Sem robô: a consulta Serasa anexada em PDF ou os números digitados também contam (e aparecem na análise e no PDF).
+    if (!ser || !ser.ok) {
+      const sp = b.serasa_pdf && typeof b.serasa_pdf === 'object' ? b.serasa_pdf : null;
+      const lido = sp && sp.lido && typeof sp.lido === 'object' ? sp.lido : null;
+      const temManual = ['serasa_score', 'restricoes_qtd', 'restricoes_valor', 'protestos_qtd', 'acoes_qtd'].some((k) => manual[k] != null);
+      if (lido || temManual || (sp && sp.link)) {
+        const pedidaAntes = ser;
+        ser = {
+          ok: true, origem: lido ? 'pdf' : temManual ? 'manual' : 'pdf_sem_leitura',
+          relatorio: (lido && lido.relatorio) || (temManual ? 'dados digitados' : 'PDF anexado'),
+          situacao_receita: lido && lido.situacao_receita || null, detalhe: lido && lido.detalhe || null,
+          consultas_anteriores: lido && lido.consultas_anteriores || [],
+          restricoes_qtd: manual.restricoes_qtd != null ? Number(manual.restricoes_qtd) : lido ? lido.restricoes_qtd : null,
+          restricoes_valor: manual.restricoes_valor != null ? Number(manual.restricoes_valor) : lido ? lido.restricoes_valor : null,
+          protestos_qtd: manual.protestos_qtd != null ? Number(manual.protestos_qtd) : lido ? lido.protestos_qtd : null,
+          score: manual.serasa_score != null ? Number(manual.serasa_score) : null,
+          acoes_qtd: manual.acoes_qtd != null ? Number(manual.acoes_qtd) : null,
+          cheque: lido && lido.cheque || null,
+          link: sp && typeof sp.link === 'string' && /^https:\/\//.test(sp.link) ? sp.link : null,
+          pasta_link: sp && typeof sp.pasta_link === 'string' && /^https:\/\//.test(sp.pasta_link) ? sp.pasta_link : null,
+          robo_motivo: pedidaAntes && !pedidaAntes.ok ? pedidaAntes.motivo : null,
+        };
+        if (lido) ['restricoes_qtd', 'restricoes_valor', 'protestos_qtd'].forEach((k) => { if (manual[k] == null && lido[k] != null) manual[k] = lido[k]; });
+      }
+    }
     const r = analisar({
       papel, pessoa: dados.pessoa, receita: rec, hist: dados.hist,
       carteira_total: dados.carteira_total, exposicao: dados.exposicao,
       valor_operacao: b.valor_operacao, manual,
     });
     if (ser && !ser.ok) r.alertas.push({ nivel: 'atencao', texto: 'Consulta Serasa não feita: ' + ser.motivo, c: 'carater' });
+    if (ser && ser.robo_motivo) r.alertas.push({ nivel: 'atencao', texto: 'Robô da Serasa não consultou (' + ser.robo_motivo + '); usei a consulta anexada/digitada.', c: 'carater' });
+    if (ser && ser.origem === 'pdf_sem_leitura') r.alertas.push({ nivel: 'atencao', texto: 'O PDF da Serasa foi anexado, mas não consegui ler os números dele. Digite as restrições em "Dados da Serasa" e analise de novo.', c: 'carater' });
     if (ser && ser.erro_drive) r.alertas.push({ nivel: 'atencao', texto: 'Consulta feita, mas não consegui arquivar no Drive: ' + ser.erro_drive, c: null });
     const resultado = { ...r, serasa: ser, receita: rec, hist: dados.hist, carteira_total: dados.carteira_total };
     const ins = (await query(
@@ -250,6 +277,22 @@ router.get('/serasa/testar/:id', exigeDiretoria, (req, res) => {
   res.json({ pronto: t.pronto, passo: t.passo, segundos: Math.round((Date.now() - t.inicio) / 1000), resultado: t.resultado });
 });
 
+// Lê o PDF da consulta Serasa anexado à mão (Crednet ou Achei-Recheque) para entrar na análise (pedido do Leo, 21/12).
+// Só devolve o que reconheceu; o Leo confere os números na tela.
+function lePdfSerasa(txt) {
+  const t = '\n' + String(txt || '').replace(/\r/g, '');
+  if (!/serasa|crednet|recheque|PEFIN|REFIN/i.test(t)) return null;
+  if (/recheque/i.test(t) && !/PEFIN|REFIN/i.test(t)) {
+    const c = serasa.leRecheque(t);
+    return { relatorio: 'Achei-Recheque', cheque: c };
+  }
+  const r = serasa.leRelatorio(t);
+  const algum = r.restricoes_valor != null || Object.values(r.detalhe || {}).some(Boolean);
+  if (!algum) return null;
+  return { relatorio: 'Crednet', situacao_receita: r.situacao_receita, restricoes_qtd: r.restricoes_qtd,
+    restricoes_valor: r.restricoes_valor, protestos_qtd: r.protestos_qtd, detalhe: r.detalhe, consultas_anteriores: r.consultas_anteriores };
+}
+
 // POST /serasa-pdf?pessoa_id=&papel=  corpo = bytes do PDF da consulta feita no site
 // Arquiva na pasta do cliente no Drive e tenta ler o score do texto (o Leo confere).
 router.post('/serasa-pdf', exigeDiretoria, express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
@@ -259,15 +302,16 @@ router.post('/serasa-pdf', exigeDiretoria, express.raw({ type: () => true, limit
     const pes = (await query('select id, nome, cpf_cnpj from pessoa where id = $1', [id])).rows[0];
     if (!pes) return res.status(404).json({ error: 'Cadastro não encontrado.' });
     if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio.' });
-    let score = null;
+    let score = null, lido = null;
     try {
       const txt = (await require('pdf-parse')(new Uint8Array(req.body))).text || '';
       const m = txt.match(/score[^0-9]{0,40}(\d{1,4})/i);
       if (m && Number(m[1]) <= 1000) score = Number(m[1]);
+      lido = lePdfSerasa(txt);
     } catch (e) { /* PDF sem texto: só arquiva */ }
     const f = await google.arquivaConsulta(papel, pes.nome, pes.cpf_cnpj, req.body,
       `Serasa ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.pdf`, 'application/pdf');
-    res.json({ ok: true, link: f.link, pasta_link: f.pasta_link, score_lido: score });
+    res.json({ ok: true, link: f.link, pasta_link: f.pasta_link, score_lido: score, lido });
   } catch (e) {
     const msg = String(e.message || e);
     res.status(/não conectado|não configurado/i.test(msg) ? 503 : 500).json({ error: /não conectado|não configurado/i.test(msg) ? 'O Google Drive não está conectado (UTILITÁRIOS).' : msg });
