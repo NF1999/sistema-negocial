@@ -246,7 +246,7 @@ router.post('/serasa-pdf', exigeDiretoria, express.raw({ type: () => true, limit
     if (!req.body || !req.body.length) return res.status(400).json({ error: 'Arquivo vazio.' });
     let score = null;
     try {
-      const txt = (await require('pdf-parse')(req.body)).text || '';
+      const txt = (await require('pdf-parse')(new Uint8Array(req.body))).text || '';
       const m = txt.match(/score[^0-9]{0,40}(\d{1,4})/i);
       if (m && Number(m[1]) <= 1000) score = Number(m[1]);
     } catch (e) { /* PDF sem texto: só arquiva */ }
