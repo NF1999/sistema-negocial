@@ -59,7 +59,9 @@ function comm(commas, linha) {
 function limpa(l) { return (l || '').replace(/\s+/g, ' ').trim(); }
 
 async function parseExtrato(buffer) {
-  const data = await pdf(buffer);
+  // Uint8Array puro: com Buffer o pdf-parse (pdf.js antigo) copia via `new Buffer()`,
+  // que no Node novo cai no pool de memória e ele lê bytes errados ("bad XRef entry").
+  const data = await pdf(new Uint8Array(buffer));
   let linhas = data.text.split('\n').map(x => x.replace(/\s+$/,''));
 
   // Corta o rodapé "Saldos Invest Fácil / Plus" (não faz parte do extrato de C/C).

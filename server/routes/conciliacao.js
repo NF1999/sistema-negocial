@@ -14,6 +14,7 @@ const { query } = require('../db');
 const { exigeDiretoria } = require('../auth');
 const { parseExtrato } = require('../conciliacao/parser');
 const { parseItau } = require('../conciliacao/itau');
+const { consertaPdf } = require('../conciliacao/pdfrepair');
 const pdfParse = require('pdf-parse');
 const motor = require('../conciliacao/motor');
 const banco = require('../conciliacao/banco');
@@ -53,8 +54,9 @@ async function seqInicial(mesRef, de) {
 }
 // lê um extrato (Bradesco ou Itaú, reconhecido pelo conteúdo) e marca o banco em cada lançamento
 async function leExtrato(nome, buf) {
+  buf = consertaPdf(buf); // extrato do Bradesco às vezes vem com dois PDFs colados
   let txt = '';
-  try { txt = (await pdfParse(buf)).text || ''; } catch (e) { /* segue pelo nome */ }
+  try { txt = (await pdfParse(new Uint8Array(buf))).text || ''; } catch (e) { /* segue pelo nome */ }
   const itau = /ita[uú]\s*unibanco|itau\.com\.br|Lançamentos do período/i.test(txt) || (/ita[uú]/i.test(nome || '') && !/bradesco/i.test(txt));
   if (itau) return { banco: 'Itaú', ...(await parseItau(buf)) };
   const r = await parseExtrato(buf);
@@ -171,7 +173,7 @@ router.post('/analisar', async (req, res) => {
       let ext;
       try { ext = await leExtrato(a.nome, a.buf); } catch (e) { return res.status(400).json({ error: `Não consegui ler ${a.nome}: ${e.message}` }); }
       if (!ext.lancamentos || !ext.lancamentos.length) return res.status(400).json({ error: `Nenhum lançamento encontrado em ${a.nome}. É extrato do Bradesco ou do Itaú?` });
-      lidos.push({ nome: a.nome, banco: ext.banco, lancamentos: ext.lancamentos, b64: a.buf.toString('base64') });
+      lidos.push({ nome: a.nome, banco: ext.banco, lancamentos: ext.lancamentos, b64: consertaPdf(a.buf).toString('base64') });
     }
     const bancos = lidos.map(l => l.banco);
     if (new Set(bancos).size !== bancos.length) return res.status(400).json({ error: 'Anexou dois extratos do mesmo banco. Mande um do Bradesco e um do Itaú.' });

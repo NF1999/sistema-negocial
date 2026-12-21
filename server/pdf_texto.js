@@ -26,7 +26,7 @@ async function textoPdfjs(buf) {
 
 async function textoDoPdf(buf) {
   try {
-    const data = await require('pdf-parse')(buf);
+    const data = await require('pdf-parse')(new Uint8Array(buf)); // Uint8Array: ver conciliacao/parser.js
     return { text: data.text || '', motor: 'pdf-parse' };
   } catch (e1) {
     try { return { text: await textoPdfjs(buf), motor: 'pdfjs' }; }
