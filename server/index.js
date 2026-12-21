@@ -44,6 +44,8 @@ app.use('/api/auth/assinatura', express.json({ limit: '4mb' }));
 app.use('/api/auth/foto', express.json({ limit: '2mb' }));
 app.use('/api/conciliacao', express.json({ limit: '25mb' }));
 app.use('/api/config/colaboradores', express.json({ limit: '2mb' }));
+// cheques pela foto (Geraldo): a foto vai no corpo, em base64
+app.use('/api/credito/cheques', express.json({ limit: '15mb' }));
 app.use(express.json());
 // CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
 app.use('/api', docsNaResposta);

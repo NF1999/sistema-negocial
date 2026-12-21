@@ -268,7 +268,7 @@ router.get('/historico/:id', exigeDiretoria, async (req, res) => {
          from credito_analise where pessoa_id = $1 order by criado_em desc limit 20`, [id])).rows;
     const ia = (await query(
       `select id, analise_id, modelo, parecer, fontes, custo_usd, criado_por, criado_em
-         from credito_ia where pessoa_id = $1 order by criado_em desc limit 10`, [id])).rows;
+         from credito_ia where pessoa_id = $1 and tipo = 'pesquisa' order by criado_em desc limit 10`, [id])).rows;
     res.json({ analises: an, pesquisas: ia });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
@@ -314,7 +314,8 @@ function cliente() {
 
 async function usoMes() {
   return (await query(
-    `select count(*)::int n, coalesce(sum(custo_usd),0) usd from credito_ia where criado_em >= date_trunc('month', now())`)).rows[0];
+    `select count(*) filter (where tipo = 'pesquisa')::int n, coalesce(sum(custo_usd),0) usd
+       from credito_ia where criado_em >= date_trunc('month', now())`)).rows[0];
 }
 
 router.get('/ia/status', exigeDiretoria, async (req, res) => {
@@ -434,6 +435,103 @@ router.post('/pesquisa-ia', exigeDiretoria, async (req, res) => {
       : 'Erro na pesquisa com IA: ' + String(e.message || e);
     res.status(502).json({ error: msg });
   }
+});
+
+// =====================================================================================
+// CHEQUES PELA FOTO (pedido do Leo, 21/12/2026)
+// 1) /cheques/ler-foto: a IA lê a foto (um ou mais cheques). Sem a chave da IA, responde sem_chave
+//    e o navegador faz a leitura grátis (OCR) e manda o texto para /cheques/ler-texto.
+// 2) O Leo confere os cartões; o navegador cadastra o emitente como sacado (/operacoes/sacados/ensure).
+// 3) /cheques/gravar: registra o cheque, arquiva a foto na pasta Consultas do sacado e, se marcado,
+//    faz a consulta Crednet COM os dados do cheque (saber se está sustado).
+// =====================================================================================
+const cheque = require('../cheque');
+const CHEQUE_IA_MODELO = process.env.CHEQUE_IA_MODELO || IA_MODELO;
+const MIMES_IA = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+router.post('/cheques/ler-foto', exigeDiretoria, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const mime = MIMES_IA.includes(b.mime) ? b.mime : 'image/jpeg';
+    const img = String(b.imagem || '').replace(/^data:[^,]*,/, '');
+    if (!img) return res.status(400).json({ error: 'Foto vazia.' });
+    const client = cliente();
+    if (!client) return res.status(503).json({ sem_chave: true, error: 'A IA ainda não está ligada (falta a chave ANTHROPIC_API_KEY no Render). Vou ler pela leitura grátis.' });
+    const r = await cheque.leFotoIA(client, CHEQUE_IA_MODELO, img, mime);
+    const u = r.usage;
+    const tin = N(u.input_tokens) + N(u.cache_read_input_tokens) + N(u.cache_creation_input_tokens);
+    const tout = N(u.output_tokens);
+    const pr = PRECO[r.modelo] || PRECO['claude-opus-5-5'];
+    const custo = (tin * pr.in + tout * pr.out) / 1e6;
+    await query(
+      `insert into credito_ia (pessoa_id, modelo, parecer, tokens_in, tokens_out, buscas, custo_usd, criado_por, tipo)
+       values (null,$1,$2,$3,$4,0,$5,$6,'cheque')`,
+      [r.modelo, `Leitura de foto: ${r.cheques.length} cheque(s)`, tin, tout, custo.toFixed(4),
+        req.user && (req.user.nome || req.user.login) || null]).catch(() => {});
+    res.json({ fonte: 'ia', cheques: r.cheques, custo_usd: Number(custo.toFixed(4)) });
+  } catch (e) {
+    const st = e && e.status;
+    const msg = st === 401 ? 'Chave da IA inválida. Confira a ANTHROPIC_API_KEY no Render.'
+      : st === 400 && /credit|balance/i.test(String(e.message)) ? 'Sem crédito na conta da API da Anthropic.'
+      : 'A IA não conseguiu ler a foto: ' + String(e.message || e);
+    res.status(502).json({ error: msg, usar_ocr: true });
+  }
+});
+
+router.post('/cheques/ler-texto', exigeDiretoria, (req, res) => {
+  res.json({ fonte: 'ocr', cheques: cheque.doTexto((req.body || {}).texto) });
+});
+
+// body: { pessoa_id, cheque:{banco,agencia,conta,numero,cmc7,valor,bom_para,praca}, lido_por, consultar, uf, foto, foto_mime }
+router.post('/cheques/gravar', exigeDiretoria, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const pes = (await query('select id, nome, cpf_cnpj, uf from pessoa where id = $1', [Number(b.pessoa_id)])).rows[0];
+    if (!pes) return res.status(404).json({ error: 'Sacado não encontrado.' });
+    const ch = cheque.normaliza({ ...(b.cheque || {}), nome: pes.nome, cpf_cnpj: pes.cpf_cnpj });
+    const quem = req.user && (req.user.nome || req.user.login) || null;
+    const out = { ok: true };
+    // foto na pasta Consultas do sacado (não impede o resto se o Drive falhar)
+    let linkFoto = null;
+    if (b.foto) {
+      try {
+        const buf = Buffer.from(String(b.foto).replace(/^data:[^,]*,/, ''), 'base64');
+        const f = await google.arquivaConsulta('sacado', pes.nome, pes.cpf_cnpj, buf,
+          `Cheque ${ch.numero || ''} - ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.jpg`, b.foto_mime || 'image/jpeg');
+        linkFoto = f.link; out.link_foto = f.link; out.pasta_link = f.pasta_link;
+      } catch (e) { out.erro_drive = String(e.message || e); }
+    }
+    let ser = null;
+    if (b.consultar) {
+      if (!ch.cmc7_ok && !(ch.banco && ch.agencia && ch.conta && ch.numero)) {
+        return res.status(400).json({ error: 'Para consultar o cheque preciso da linha CMC7 certa ou de banco, agência, conta e nº.' });
+      }
+      const uf = String(b.uf || pes.uf || 'BA').toUpperCase();
+      const c = await serasa.consultar(pes.cpf_cnpj, { uf, cheque: ch });
+      ser = { ok: !!c.ok, motivo: c.motivo || null };
+      if (c.ok) {
+        Object.assign(ser, { uf: c.uf, cheque: c.cheque, detalhe: c.detalhe, situacao_receita: c.situacao_receita,
+          restricoes_qtd: c.restricoes_qtd, restricoes_valor: c.restricoes_valor, protestos_qtd: c.protestos_qtd });
+        if (c.pdf) {
+          try {
+            const f = await google.arquivaConsulta('sacado', pes.nome, pes.cpf_cnpj, c.pdf,
+              `Serasa cheque ${ch.numero || ''} ${new Date().toISOString().slice(0, 10)} - ${pes.nome}.pdf`, 'application/pdf');
+            ser.link = f.link; ser.pasta_link = f.pasta_link;
+          } catch (e) { ser.erro_drive = String(e.message || e); }
+        }
+      }
+      out.serasa = ser;
+    }
+    const ins = (await query(
+      `insert into cheque_consulta (pessoa_id, banco, agencia, conta, numero, cmc7, valor, bom_para, praca, lido_por,
+                                    consultado, situacao, resultado, link_pdf, link_foto, criado_por)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
+      [pes.id, ch.banco || null, ch.agencia || null, ch.conta || null, ch.numero || null, ch.cmc7 || null, ch.valor,
+        ch.bom_para, ch.praca || null, ['ia', 'ocr'].includes(b.lido_por) ? b.lido_por : 'manual',
+        !!(ser && ser.ok), ser && ser.ok && ser.cheque ? ser.cheque.situacao : null, ser, ser && ser.link || null, linkFoto, quem])).rows[0];
+    out.id = ins.id;
+    res.json(out);
+  } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 });
 
 module.exports = router;
