@@ -9018,13 +9018,43 @@ function crAnalisar(so){
   crKeys().forEach(function(k){var el=document.getElementById('crRes_'+k);if(!el)return;if(ks.indexOf(k)>=0)el.innerHTML='<div class="cral pos">Geraldo está analisando o '+CR_PAPEL[k]+(CR.p[k].nome?' '+crEsc(CR.p[k].nome):'')+'…</div>';else if(!so)el.innerHTML='';});
   var btn=document.getElementById('crBtn');btn.disabled=true;btn.textContent='Analisando…';
   Promise.all(ks.map(function(k){var ser=document.getElementById('cr'+CR_K[k]+'Ser');
-    return fetch('/api/credito/analisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:CR.p[k].id,papel:CR_PAPEL[k],
-      empresa:document.getElementById('crEmp').value,valor_operacao:CR.p[k].valor!=null?CR.p[k].valor:crNum('crValor'),consultar_serasa:!!(ser&&ser.checked),manual:crManual(k),serasa_pdf:CR.pdfSer[k]||null})})
+    var corpo={pessoa_id:CR.p[k].id,papel:CR_PAPEL[k],
+      empresa:document.getElementById('crEmp').value,valor_operacao:CR.p[k].valor!=null?CR.p[k].valor:crNum('crValor'),consultar_serasa:!!(ser&&ser.checked),manual:crManual(k),serasa_pdf:CR.pdfSer[k]||null};
+    // Com consulta Serasa o robô leva minutos: roda em segundo plano com aviso no canto (como os e-mails).
+    if(corpo.consultar_serasa){crAnalisarFundo(k,corpo);return Promise.resolve();}
+    return fetch('/api/credito/analisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)})
     .then(function(r){return r.json();}).then(function(d){
       if(d.error){document.getElementById('crRes_'+k).innerHTML='<div class="cral forte">'+crEsc(d.error)+'</div>';return;}
       CR.res[k]=d;delete CR.ia[k];delete CR.hist[k];crRender(k);
     }).catch(function(e){document.getElementById('crRes_'+k).innerHTML='<div class="cral forte">Erro: '+crEsc(e.message)+'</div>';});
   })).finally(function(){btn.disabled=false;btn.textContent='Análise geral';});
+}
+// ----- Serasa / análise em segundo plano (pop-up no canto, igual aos e-mails) -----
+function crJson(r){return r.text().then(function(t){try{return JSON.parse(t);}catch(e){throw new Error(r.status>=500?'o servidor não respondeu (reiniciando?)':'resposta inesperada do servidor ('+r.status+')');}});}
+function crAcompanha(jobId,job,aoFim){var erros=0;
+  var pergunta=function(){fetch('/api/credito/jobs/'+jobId).then(crJson).then(function(y){erros=0;
+    if(y.pronto){aoFim(y.resultado||{},y.status);return;}
+    bgAtu(job,{sub:(y.passo||'trabalhando')+' · '+y.segundos+' s'});setTimeout(pergunta,4000);
+  }).catch(function(e){if(++erros<8){setTimeout(pergunta,6000);return;}aoFim({error:e.message},500);});};
+  setTimeout(pergunta,3000);}
+function crAnalisarFundo(k,corpo){var pes={id:CR.p[k].id,nome:CR.p[k].nome||''},papel=CR_PAPEL[k];
+  var el=document.getElementById('crRes_'+k);if(el)el.innerHTML='<div class="cral pos">Geraldo está consultando a Serasa e analisando o '+papel+' '+crEsc(pes.nome)+'. Quando terminar, aparece um aviso no canto da tela.</div>';
+  var st={d:null};
+  var mostra=function(){if(!st.d)return;var e=document.getElementById('crRes_'+k);
+    if(!CR.p[k]||CR.p[k].id!==pes.id||!e){openModal('credModal');if(!document.getElementById('crRes_'+k))k=papel==='cedente'?'ced':'sac';
+      CR.p[k]={id:pes.id,nome:pes.nome};var inp=document.getElementById('cr'+CR_K[k]+'Input');if(inp)inp.value=pes.nome;}
+    else openModal('credModal');
+    if(st.d.error){document.getElementById('crRes_'+k).innerHTML='<div class="cral forte">'+crEsc(st.d.error)+'</div>';return;}
+    CR.res[k]=st.d;delete CR.ia[k];delete CR.hist[k];crRender(k);
+    var r=document.getElementById('crRes_'+k);if(r)r.scrollIntoView({behavior:'smooth',block:'start'});};
+  var job=bgNovo({titulo:'Geraldo: Serasa + análise → '+pes.nome,sub:'Enviando para o robô…',abrir:function(){if(st.d)mostra();else openModal('credModal');}});
+  fetch('/api/credito/analisar?bg=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)}).then(crJson).then(function(x){
+    if(!x.job)throw new Error(x.error||'o servidor não aceitou');
+    crAcompanha(x.job,job,function(d){st.d=d;
+      var falhou=!!d.error,semSerasa=!falhou&&d.serasa&&d.serasa.pedida&&!d.serasa.ok;
+      bgAtu(job,{estado:falhou?'erro':'ok',sub:falhou?d.error:(semSerasa?'Análise pronta, mas a Serasa não foi consultada: '+(d.serasa.motivo||''):'Pronta: nota '+d.nota+', classe '+d.classe+'. Clique para ver.')});
+      if(CR.p[k]&&CR.p[k].id===pes.id&&document.getElementById('crRes_'+k)&&document.getElementById('credModal').classList.contains('open'))mostra();});
+  }).catch(function(e){st.d={error:e.message};bgAtu(job,{estado:'erro',sub:e.message});});
 }
 var CR_CS={carater:'Caráter (paga em dia?)',capacidade:'Capacidade (gera caixa?)',capital:'Capital (solidez)',colateral:'Colateral (garantias)',condicoes:'Condições (política e Receita)',conglomerado:'Conglomerado (vínculos)'};
 function crRender(k){var d=CR.res[k];var h='';
@@ -9072,15 +9102,15 @@ function crSerasaHTML(x){var dt=x.detalhe||{};var nm={pefin:'PEFIN',refin:'REFIN
   if(x.link)h+='<div style="margin-top:8px"><a class="mini" style="text-decoration:none" href="'+crEsc(x.link)+'" target="_blank" rel="noopener">Abrir o PDF da consulta</a>'+(x.pasta_link?' <a class="mini" style="text-decoration:none" href="'+crEsc(x.pasta_link)+'" target="_blank" rel="noopener">Abrir a pasta</a>':'')+'</div>';
   return h+'</div>';
 }
-function crTestaSerasa(a){var st=document.getElementById('crSerTeste');st.textContent='testando… (com o código por e-mail leva até 3 minutos)';a.style.pointerEvents='none';
-  var fim=function(x){st.textContent=x.ok?'✓ Entrou na Serasa e abriu o Crednet ('+x.segundos+' s).'+(x.cheque?' Cheque na tela: '+x.cheque:''):'✗ '+(x.motivo||x.error||'falhou');a.style.pointerEvents='';};
-  var json=function(r){return r.text().then(function(t){try{return JSON.parse(t);}catch(e){throw new Error(r.status>=500?'o servidor não respondeu (reiniciando?). Tente de novo em 1 minuto.':'resposta inesperada do servidor ('+r.status+')');}});};
-  var erros=0;
-  fetch('/api/credito/serasa/testar',{method:'POST'}).then(json).then(function(x){
-    if(!x.job){fim(x);return;}
-    var pergunta=function(){fetch('/api/credito/serasa/testar/'+x.job).then(json).then(function(y){erros=0;
+function crTestaSerasa(a){var st=document.getElementById('crSerTeste');st.textContent='testando em segundo plano (aviso no canto da tela)';
+  var job=bgNovo({titulo:'Teste de acesso à Serasa',sub:'Abrindo o navegador do robô…',abrir:function(){openModal('credModal');}});
+  var fim=function(x){var t=x.ok?'✓ Entrou na Serasa e abriu o Crednet ('+x.segundos+' s).':'✗ '+(x.motivo||x.error||'falhou');
+    st.textContent=t;bgAtu(job,{estado:x.ok?'ok':'erro',sub:t});};
+  fetch('/api/credito/serasa/testar',{method:'POST'}).then(crJson).then(function(x){
+    if(!x.job){fim(x);return;}var erros=0;
+    var pergunta=function(){fetch('/api/credito/serasa/testar/'+x.job).then(crJson).then(function(y){erros=0;
       if(y.pronto){fim(y.resultado||{});return;}
-      st.textContent='testando… '+(y.passo||'')+' ('+y.segundos+' s)';setTimeout(pergunta,3000);
+      bgAtu(job,{sub:(y.passo||'')+' · '+y.segundos+' s'});setTimeout(pergunta,3000);
     }).catch(function(e){if(++erros<6){setTimeout(pergunta,5000);return;}fim({motivo:e.message});});};
     setTimeout(pergunta,2000);
   }).catch(function(e){fim({motivo:e.message});});

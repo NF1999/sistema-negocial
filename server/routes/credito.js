@@ -173,7 +173,35 @@ async function levantar(pessoaId, papel, emps) {
 
 // ---------- POST /analisar ----------
 // body: { pessoa_id, papel, empresa, valor_operacao, manual:{...} }
-router.post('/analisar', exigeDiretoria, async (req, res) => {
+// Com ?bg=1 (análise com consulta Serasa, que leva minutos) roda em segundo plano: devolve { job } na hora
+// e a tela pergunta o andamento em GET /jobs/:id (pedido do Leo, 21/12: não ficar esperando).
+const jobs = new Map();
+function novoJob() {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const t = { pronto: false, passo: 'começando', inicio: Date.now(), status: null, resultado: null };
+  jobs.set(id, t);
+  for (const [k, v] of jobs) if (Date.now() - v.inicio > 3 * 3600000) jobs.delete(k);
+  return { id, t };
+}
+router.get('/jobs/:id', exigeDiretoria, (req, res) => {
+  const t = jobs.get(req.params.id);
+  if (!t) return res.json({ pronto: true, status: 500, resultado: { error: 'A análise se perdeu (o servidor reiniciou no meio). Faça de novo.' } });
+  res.json({ pronto: t.pronto, passo: t.passo, segundos: Math.round((Date.now() - t.inicio) / 1000), status: t.status, resultado: t.resultado });
+});
+router.post('/analisar', exigeDiretoria, (req, res, next) => {
+  if (!req.query.bg) return next();
+  const { id, t } = novoJob();
+  req._passo = (p) => { t.passo = p; };
+  const falso = {
+    _st: 200,
+    status(c) { this._st = c; return this; },
+    json(b) { t.status = this._st; t.resultado = b; t.pronto = true; return this; },
+  };
+  Promise.resolve(analisarRota(req, falso)).catch((e) => falso.status(500).json({ error: String((e && e.message) || e) }));
+  res.json({ job: id });
+});
+router.post('/analisar', exigeDiretoria, (req, res) => analisarRota(req, res));
+async function analisarRota(req, res) {
   try {
     const b = req.body || {};
     const id = Number(b.pessoa_id);
@@ -188,7 +216,9 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
     let ser = null;
     if (b.consultar_serasa) {
       const uf = (rec && rec.uf) || dados.pes.uf || 'BA';
-      const c = await serasa.consultar(dados.pessoa.cpf_cnpj, { uf });
+      if (req._passo) req._passo('na fila do robô da Serasa');
+      const c = await serasa.consultar(dados.pessoa.cpf_cnpj, { uf, aoPasso: req._passo });
+      if (req._passo) req._passo('montando a análise');
       ser = { pedida: true, ok: !!c.ok, motivo: c.motivo || null };
       if (c.ok) {
         Object.assign(ser, {
@@ -253,7 +283,7 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
         r.nota, r.classe, r.limite.sugerido, req.user && (req.user.nome || req.user.login) || null])).rows[0];
     res.json({ id: ins.id, criado_em: ins.criado_em, pessoa: { id, nome: dados.pessoa.nome, cpf_cnpj: dados.pessoa.cpf_cnpj }, ...resultado });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
-});
+}
 
 // ---------- Serasa: status do robô e PDF anexado à mão ----------
 router.get('/serasa/status', exigeDiretoria, (req, res) => res.json(serasa.status()));
