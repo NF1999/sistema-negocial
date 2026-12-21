@@ -231,8 +231,23 @@ router.post('/analisar', exigeDiretoria, async (req, res) => {
 // ---------- Serasa: status do robô e PDF anexado à mão ----------
 router.get('/serasa/status', exigeDiretoria, (req, res) => res.json(serasa.status()));
 // Teste sem custo: o robô só entra no site e abre o Crednet (não consulta ninguém).
-router.post('/serasa/testar', exigeDiretoria, async (req, res) => {
-  try { res.json(await serasa.testarLogin()); } catch (e) { res.status(500).json({ ok: false, motivo: String(e.message || e) }); }
+// Roda em segundo plano (com o código por e-mail pode passar de 2 min): o POST devolve um número
+// e a tela pergunta o andamento em GET /serasa/testar/:id.
+const testesSerasa = new Map();
+router.post('/serasa/testar', exigeDiretoria, (req, res) => {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const t = { pronto: false, passo: 'abrir o navegador', inicio: Date.now(), resultado: null };
+  testesSerasa.set(id, t);
+  for (const [k, v] of testesSerasa) if (Date.now() - v.inicio > 3600000) testesSerasa.delete(k);
+  serasa.testarLogin((p) => { t.passo = p; })
+    .catch((e) => ({ ok: false, motivo: String((e && e.message) || e) }))
+    .then((r) => { t.resultado = r; t.pronto = true; });
+  res.json({ job: id });
+});
+router.get('/serasa/testar/:id', exigeDiretoria, (req, res) => {
+  const t = testesSerasa.get(req.params.id);
+  if (!t) return res.json({ pronto: true, resultado: { ok: false, motivo: 'o teste se perdeu (o servidor reiniciou no meio). Tente de novo.' } });
+  res.json({ pronto: t.pronto, passo: t.passo, segundos: Math.round((Date.now() - t.inicio) / 1000), resultado: t.resultado });
 });
 
 // POST /serasa-pdf?pessoa_id=&papel=  corpo = bytes do PDF da consulta feita no site
