@@ -443,7 +443,7 @@ router.post('/pesquisa-ia', exigeDiretoria, async (req, res) => {
 //    e o navegador faz a leitura grátis (OCR) e manda o texto para /cheques/ler-texto.
 // 2) O Leo confere os cartões; o navegador cadastra o emitente como sacado (/operacoes/sacados/ensure).
 // 3) /cheques/gravar: registra o cheque, arquiva a foto na pasta Consultas do sacado e, se marcado,
-//    faz a consulta Crednet COM os dados do cheque (saber se está sustado).
+//    consulta o cheque no Achei-Recheque da Serasa (saber se está sustado).
 // =====================================================================================
 const cheque = require('../cheque');
 const CHEQUE_IA_MODELO = process.env.CHEQUE_IA_MODELO || IA_MODELO;
@@ -482,7 +482,7 @@ router.post('/cheques/ler-texto', exigeDiretoria, (req, res) => {
   res.json({ fonte: 'ocr', cheques: cheque.doTexto((req.body || {}).texto) });
 });
 
-// body: { pessoa_id, cheque:{banco,agencia,conta,numero,cmc7,valor,bom_para,praca}, lido_por, consultar, uf, foto, foto_mime }
+// body: { pessoa_id, cheque:{banco,agencia,conta,numero,cmc7,valor,bom_para,praca}, lido_por, consultar, foto, foto_mime }
 router.post('/cheques/gravar', exigeDiretoria, async (req, res) => {
   try {
     const b = req.body || {};
@@ -503,15 +503,14 @@ router.post('/cheques/gravar', exigeDiretoria, async (req, res) => {
     }
     let ser = null;
     if (b.consultar) {
-      if (!ch.cmc7_ok && !(ch.banco && ch.agencia && ch.conta && ch.numero)) {
-        return res.status(400).json({ error: 'Para consultar o cheque preciso da linha CMC7 certa ou de banco, agência, conta e nº.' });
+      if (!(ch.banco && ch.numero && ch.bom_para && ch.valor > 0)) {
+        return res.status(400).json({ error: 'Para consultar o cheque preciso de banco, nº do cheque, data e valor.' });
       }
-      const uf = String(b.uf || pes.uf || 'BA').toUpperCase();
-      const c = await serasa.consultar(pes.cpf_cnpj, { uf, cheque: ch });
+      // Cheque vai pelo Achei-Recheque (Crednet é para duplicata/empresa), decisão do Leo 21/12/2026.
+      const c = await serasa.consultarCheque(pes.cpf_cnpj, ch);
       ser = { ok: !!c.ok, motivo: c.motivo || null };
       if (c.ok) {
-        Object.assign(ser, { uf: c.uf, cheque: c.cheque, detalhe: c.detalhe, situacao_receita: c.situacao_receita,
-          restricoes_qtd: c.restricoes_qtd, restricoes_valor: c.restricoes_valor, protestos_qtd: c.protestos_qtd });
+        Object.assign(ser, { relatorio: c.relatorio, cheque: c.cheque });
         if (c.pdf) {
           try {
             const f = await google.arquivaConsulta('sacado', pes.nome, pes.cpf_cnpj, c.pdf,
