@@ -8990,7 +8990,15 @@ function crExtrasRender(){
   document.getElementById('crSacExtras').innerHTML=CR.extras.map(function(k,i){var p=CR.p[k];
     return '<div class="crparte"><div class="crph">Sacado '+(i+2)+' <span>(cheque'+(p.valor?' de '+crBRL(p.valor):'')+')</span> <a href="#" style="float:right;color:var(--muted);font-weight:400;font-size:12px" onclick="crTiraExtra(\''+k+'\');return false">tirar</a></div>'+
       '<div class="crgrid"><div class="field" style="grid-column:span 2"><label>Sacado</label><input value="'+crEsc(p.nome)+'" readonly></div>'+
-      '<div class="field"><label>&nbsp;</label><label class="crchk"><input type="checkbox" id="cr'+CR_K[k]+'Ser"> Consultar Serasa</label></div></div></div>';}).join('');
+      '<div class="field"><label>&nbsp;</label><label class="crchk"><input type="checkbox" id="cr'+CR_K[k]+'Ser"> Consultar Serasa</label></div></div>'+
+      '<details class="crdet"><summary>Dados da Serasa: digitar ou anexar o PDF da consulta</summary><div class="crgrid">'+
+        '<div class="field"><label>Score (0 a 1000)</label><input id="cr'+CR_K[k]+'Score" inputmode="numeric" placeholder="ex.: 712"></div>'+
+        '<div class="field"><label>Restrições (qtd)</label><input id="cr'+CR_K[k]+'RestQ" inputmode="numeric" placeholder="0"></div>'+
+        '<div class="field"><label>Valor das restrições (R$)</label><input id="cr'+CR_K[k]+'RestV" class="crmoney money" placeholder="0,00"></div>'+
+        '<div class="field"><label>Protestos (qtd)</label><input id="cr'+CR_K[k]+'ProtQ" inputmode="numeric" placeholder="0"></div>'+
+        '<div class="field"><label>Ações judiciais (qtd)</label><input id="cr'+CR_K[k]+'AcoesQ" inputmode="numeric" placeholder="0"></div>'+
+        '<div class="field"><label>PDF da consulta (vai para a pasta no Drive)</label><input type="file" accept="application/pdf" id="cr'+CR_K[k]+'Pdf" onchange="crPdf(\''+k+'\')"><div class="crpdfst" id="cr'+CR_K[k]+'PdfSt"></div></div>'+
+      '</div></details></div>';}).join('');
   var box=document.getElementById('crResExtras');
   CR.extras.forEach(function(k){if(!document.getElementById('crRes_'+k)){var d=document.createElement('div');d.id='crRes_'+k;box.appendChild(d);}});
 }
