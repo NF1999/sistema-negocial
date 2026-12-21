@@ -565,7 +565,7 @@ async function consultarAgora(doc, opt = {}) {
   const uf = String(opt.uf || 'BA').toUpperCase();
   const estado = ESTADOS[uf] || 'Bahia';
   let etapa = 'abrir o navegador';
-  const passo = (p) => { etapa = p; };
+  const passo = (p) => { etapa = p; if (opt.aoPasso) opt.aoPasso(p); };
   let nav = null;
   try {
     nav = await abreNavegador();
