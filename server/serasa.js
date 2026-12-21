@@ -50,8 +50,9 @@ async function abreNavegador() {
     executablePath = await sparticuz.executablePath();
     args = sparticuz.args;
   }
-  // Menos memória (o servidor tem 512 MB e estourou em 21/12): um só processo de página e JS mais contido.
-  args = [...args, '--renderer-process-limit=1', '--js-flags=--max-old-space-size=160', '--disable-extensions',
+  // Menos memória (o servidor tem 512 MB e estourou em 21/12): um só processo de página.
+  // (Limitar a memória do JS da página fez o Crednet travar: a página "morria" e o robô ficava esperando.)
+  args = [...args, '--renderer-process-limit=1', '--disable-extensions',
     '--disable-background-networking', '--disable-component-update', '--mute-audio'];
   const browser = await pw.chromium.launch({ executablePath: executablePath || undefined, args, headless: true });
   const context = await browser.newContext({
@@ -66,7 +67,21 @@ async function abreNavegador() {
     if (/doubleclick|google-analytics|googletagmanager|facebook|hotjar|tiktok|criteo|bing\.com|clarity|omtrdc|demdex|datadoghq|voidr\.co/.test(u)) return route.abort();
     return route.continue();
   });
-  return { browser, context };
+  // Vigia: se a página do navegador cair (falta de memória) ou o robô passar de 5 min, fecha o navegador.
+  // Sem isso o robô ficava esperando para sempre ("abrir o Crednet 356 s", 21/12).
+  const nav = { browser, context, queda: null };
+  const derruba = (motivo) => { if (!nav.queda) { nav.queda = motivo; browser.close().catch(() => {}); } };
+  context.on('page', (p) => p.on('crash', () => derruba('a página da Serasa travou no navegador do robô (provável falta de memória no servidor)')));
+  const vigia = setTimeout(() => derruba('passou de 5 minutos sem terminar'), 5 * 60000);
+  if (vigia.unref) vigia.unref();
+  browser.on('disconnected', () => clearTimeout(vigia));
+  return nav;
+}
+
+// Mensagem de erro: se o vigia derrubou o navegador, explica isso em vez do erro técnico de "fechado".
+function motivoErro(nav, e) {
+  if (nav && nav.queda) return nav.queda;
+  return String((e && e.message) || e).split('\n')[0].slice(0, 1200);
 }
 
 // O site da Serasa muda o formulário de vez em quando (placeholder, nomes, às vezes dentro de iframe
@@ -530,8 +545,7 @@ async function consultarChequeAgora(doc, ch) {
     const pdf = await res_pg.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
     return { ok: true, relatorio: 'Achei-Recheque', cheque: res, pdf };
   } catch (e) {
-    const msg = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${msg})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
@@ -597,8 +611,7 @@ async function consultarAgora(doc, opt = {}) {
     const pdf = await rel.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
     return { ok: true, relatorio: 'Crednet', uf, ...dados, pdf };
   } catch (e) {
-    const m = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${m})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
@@ -617,7 +630,7 @@ async function testarLogin(aoPasso) {
     const rel = await entraNoCrednet(nav.context, passo);
     return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576) };
   } catch (e) {
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${String((e && e.message) || e).split('\n')[0].slice(0, 1200)})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
