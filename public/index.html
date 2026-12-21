@@ -2361,14 +2361,14 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
         <div class="field" style="position:relative;grid-column:span 2"><label>Sacado</label><input id="crSacInput" placeholder="nome ou CNPJ/CPF…" autocomplete="off"><div class="ced-list" id="crSacList"></div></div>
         <div class="field"><label>&nbsp;</label><label class="crchk"><input type="checkbox" id="crSacSer"> Consultar Serasa</label></div>
       </div>
-      <details class="crdet"><summary>Dados da Serasa: digitar ou anexar o PDF da consulta</summary>
+      <details class="crdet"><summary>Dados da Serasa: digitar ou anexar o PDF da consulta (sacado novo: anexe sem escolher, eu cadastro pelo PDF)</summary>
         <div class="crgrid">
           <div class="field"><label>Score (0 a 1000)</label><input id="crSacScore" inputmode="numeric" placeholder="ex.: 712"></div>
           <div class="field"><label>Restrições (qtd)</label><input id="crSacRestQ" inputmode="numeric" placeholder="0"></div>
           <div class="field"><label>Valor das restrições (R$)</label><input id="crSacRestV" class="crmoney money" placeholder="0,00"></div>
           <div class="field"><label>Protestos (qtd)</label><input id="crSacProtQ" inputmode="numeric" placeholder="0"></div>
           <div class="field"><label>Ações judiciais (qtd)</label><input id="crSacAcoesQ" inputmode="numeric" placeholder="0"></div>
-          <div class="field"><label>PDF da consulta (vai para a pasta no Drive)</label><input type="file" accept="application/pdf" id="crSacPdf" onchange="crPdf('sac')"><div class="crpdfst" id="crSacPdfSt"></div></div>
+          <div class="field"><label>PDF da consulta (vai para a pasta no Drive; sem sacado escolhido, eu acho e cadastro pelo PDF)</label><input type="file" accept="application/pdf" id="crSacPdf" onchange="crPdf('sac')"><div class="crpdfst" id="crSacPdfSt"></div></div>
         </div>
       </details>
     </div>
@@ -8958,33 +8958,67 @@ function openCredito(pes,papel){
 }
 function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={ced:null,sac:null};CR.ia={};CR.hist={};CR.pdfSer={};var pb0=document.getElementById('crPdfBtn');if(pb0)pb0.style.display='none';var cq=document.getElementById('crChqRes');if(cq)cq.innerHTML='';crLimpaExtras();
   document.querySelectorAll('#credModal input').forEach(function(i){if(i.type==='checkbox')i.checked=false;else i.value='';});
-  ['ced','sac'].forEach(function(k){document.getElementById('crRes_'+k).innerHTML='';document.getElementById('cr'+CR_K[k]+'PdfSt').innerHTML='';});}
+  ['ced','sac'].forEach(function(k){document.getElementById('crRes_'+k).innerHTML='';document.getElementById('cr'+CR_K[k]+'PdfSt').innerHTML='';var nv=document.getElementById('cr'+CR_K[k]+'NovoSt');if(nv)nv.innerHTML='';});}
 ['ced','sac'].forEach(function(k){var tm=null,K=CR_K[k],inp=document.getElementById('cr'+K+'Input');if(!inp)return;
   inp.addEventListener('input',function(){CR.p[k]={id:null,nome:''};clearTimeout(tm);var q=inp.value.trim();var list=document.getElementById('cr'+K+'List');
     if(q.length<2){list.classList.remove('open');return;}
     tm=setTimeout(function(){fetch('/api/cadastro/pessoas?tipo='+CR_PAPEL[k]+'&ativos=0&limit=20&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
       list.innerHTML='';(d.pessoas||[]).forEach(function(c){var b=document.createElement('button');b.textContent=c.nome+(c.cpf_cnpj?'  ·  '+c.cpf_cnpj:'')+(c.inativo?'  ·  INATIVO':'')+(c.status==='B'?'  ·  BLOQUEADO':'')+(c.restricao?'  ·  RESTRIÇÃO':'');
         b.onclick=function(){inp.value=c.nome;CR.p[k]={id:c.id,nome:c.nome};list.classList.remove('open');};list.appendChild(b);});
-      if(!(d.pessoas||[]).length)list.innerHTML='<button disabled>Nenhum '+CR_PAPEL[k]+' encontrado</button>';
+      if(!(d.pessoas||[]).length){list.innerHTML='<button disabled>Nenhum '+CR_PAPEL[k]+' encontrado</button>';
+        if(k==='sac'&&crDocOk(q)){var nb=document.createElement('button');nb.innerHTML='➕ <b>Cadastrar sacado novo</b> com '+(crDig(q).length===14?'CNPJ':'CPF')+' '+fmtDoc(q)+' <span style="color:var(--muted)">(ou marque "Consultar Serasa" e clique em Análise geral, ou anexe o PDF da consulta)</span>';
+          nb.onclick=function(){list.classList.remove('open');crNovoSacado(k);};list.appendChild(nb);}}
       list.classList.add('open');});},250);});
 });
 function crPastaSac(k){var d=CR.res[k||'sac'];if(!d||!d.pessoa)return;abrirPastaSacado(d.pessoa.nome,d.pessoa.cpf_cnpj);}
 function crNum(id){var el=document.getElementById(id);return el?moneyToNum(el.value):null;}
-// PDF da consulta feita no site: arquiva na pasta do cliente e tenta ler o score
-function crPdf(k){var K=CR_K[k],inp=document.getElementById('cr'+K+'Pdf'),st=document.getElementById('cr'+K+'PdfSt');var f=inp.files&&inp.files[0];if(!f)return;
-  if(!CR.p[k].id){toast('Escolha o '+CR_PAPEL[k]+' na lista antes de anexar');inp.value='';return;}
-  st.textContent='Enviando para a pasta no Drive…';
-  fetch('/api/credito/serasa-pdf?papel='+CR_PAPEL[k]+'&pessoa_id='+CR.p[k].id,{method:'POST',headers:{'Content-Type':'application/pdf'},body:f})
+// ----- Sacado novo pela consulta Serasa (pedido do Leo, 21/12) -----
+// CPF/CNPJ digitado que não tem cadastro: o sacado é criado (CNPJ com os dados da Receita; CPF com nome
+// provisório "SACADO CPF …", trocado pelo nome do relatório da Serasa). O PDF anexado sem escolher ninguém
+// tem o CPF/CNPJ lido do próprio relatório.
+function crDig(v){return String(v||'').replace(/\D/g,'');}
+function crDocOk(v){var d=crDig(v),i,s,r;if(/^(\d)\1+$/.test(d))return false;
+  if(d.length===11){for(var n=9;n<11;n++){s=0;for(i=0;i<n;i++)s+=Number(d[i])*(n+1-i);if(((s*10)%11)%10!==Number(d[n]))return false;}return true;}
+  if(d.length===14){var w=[6,5,4,3,2,9,8,7,6,5,4,3,2];for(n=12;n<14;n++){s=0;for(i=0;i<n;i++)s+=Number(d[i])*w[i+13-n];r=s%11;r=r<2?0:11-r;if(r!==Number(d[n]))return false;}return true;}
+  return false;}
+function crMarcaNovo(k,p){var K=CR_K[k];CR.p[k]={id:p.id,nome:p.nome};var inp=document.getElementById('cr'+K+'Input');if(inp)inp.value=p.nome;
+  var st=document.getElementById('cr'+K+'PdfSt');
+  if(p.novo){var msg='✓ Sacado novo cadastrado: <b>'+crEsc(p.nome)+'</b> · '+fmtDoc(p.cpf_cnpj||'')+' · <a href="#" onclick="cadEditar('+p.id+');return false" style="color:var(--accent)">abrir cadastro</a>'+(/^SACADO CPF /.test(p.nome)?' (nome provisório: a Serasa traz o nome certo; confira no cadastro)':'');
+    var box=document.getElementById('cr'+K+'NovoSt');if(!box&&inp){box=document.createElement('div');box.id='cr'+K+'NovoSt';box.className='crpdfst';inp.parentNode.appendChild(box);}
+    if(box)box.innerHTML=msg;}
+  return st;}
+function crNovoSacado(k){var K=CR_K[k],inp=document.getElementById('cr'+K+'Input'),d=crDig(inp&&inp.value);
+  if(!crDocOk(d)){toast('Digite um CPF ou CNPJ válido');return Promise.resolve(null);}
+  return fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cpf_cnpj:d,nome:d.length===11?'SACADO CPF '+fmtDoc(d):''})})
+  .then(function(r){return r.json();}).then(function(x){if(x.error){toast(x.error);return null;}
+    var p={id:x.id,nome:x.nome,cpf_cnpj:d,novo:!!x.novo};crMarcaNovo(k,p);if(!x.novo)toast('Já tinha cadastro: '+x.nome);return p;})
+  .catch(function(e){toast('Erro: '+e.message);return null;});}
+// PDF da consulta feita no site: arquiva na pasta do cliente e tenta ler o score.
+// Sem cliente escolhido: o servidor acha o CPF/CNPJ no PDF (ou usa o digitado), acha ou cadastra o sacado e arquiva na pasta dele.
+function crPdf(k,docEscolhido){var K=CR_K[k],inp=document.getElementById('cr'+K+'Pdf'),st=document.getElementById('cr'+K+'PdfSt');var f=inp.files&&inp.files[0];if(!f)return;
+  var url='/api/credito/serasa-pdf?papel='+CR_PAPEL[k];
+  if(CR.p[k]&&CR.p[k].id)url+='&pessoa_id='+CR.p[k].id;
+  else{var ti=document.getElementById('cr'+K+'Input'),dd=docEscolhido||crDig(ti&&ti.value);
+    if(k.indexOf('sac')!==0&&!crDocOk(dd)&&!(ti&&!ti.value.trim())){toast('Escolha o '+CR_PAPEL[k]+' na lista antes de anexar');inp.value='';return;}
+    if(crDocOk(dd))url+='&doc='+dd;}
+  st.textContent=CR.p[k]&&CR.p[k].id?'Enviando para a pasta no Drive…':'Lendo o PDF para achar o '+CR_PAPEL[k]+'…';
+  fetch(url,{method:'POST',headers:{'Content-Type':'application/pdf'},body:f})
   .then(function(r){return r.json();}).then(function(d){
     if(d.error){st.textContent=d.error;return;}
+    if(d.escolher){st.innerHTML='Achei mais de um CPF/CNPJ no PDF'+(d.nome_lido?' ('+crEsc(d.nome_lido)+')':'')+'. De quem é a consulta? '+
+      d.escolher.map(function(x){return '<button class="mini" onclick="crPdf(\''+k+'\',\''+x+'\')">'+fmtDoc(x)+'</button>';}).join(' ');return;}
+    var novoMsg='';
+    if(d.pessoa&&(!CR.p[k]||CR.p[k].id!==d.pessoa.id)){crMarcaNovo(k,d.pessoa);
+      novoMsg=d.pessoa.novo?'✓ <b>Sacado novo cadastrado</b>: '+crEsc(d.pessoa.nome)+' · '+fmtDoc(d.pessoa.cpf_cnpj)+' · ':'✓ '+crEsc(CR_PAPEL[k])+' identificado: '+crEsc(d.pessoa.nome)+' · ';}
     var sc=document.getElementById('cr'+K+'Score');if(d.score_lido!=null&&!sc.value)sc.value=d.score_lido;
-    CR.pdfSer[k]={link:d.link,pasta_link:d.pasta_link,lido:d.lido||null};var L=d.lido,lid='';
+    CR.pdfSer[k]={link:d.link||null,pasta_link:d.pasta_link||null,lido:d.lido||null};var L=d.lido,lid='';
     var put=function(id,v,m){var el=document.getElementById(id);if(el&&v!=null&&!el.value)el.value=m?fmtM(v):String(v);};
     if(L&&L.relatorio==='Crednet'){put('cr'+K+'RestQ',L.restricoes_qtd);put('cr'+K+'RestV',L.restricoes_valor,1);put('cr'+K+'ProtQ',L.protestos_qtd);
       lid=' · <b>li no PDF:</b> '+(L.restricoes_qtd||0)+' restrição(ões)'+(L.restricoes_valor!=null?', total '+crBRL(L.restricoes_valor):'')+(L.protestos_qtd!=null?', '+L.protestos_qtd+' protesto(s)':'')+' (confira; entra na análise)';}
     else if(L&&L.cheque)lid=' · <b>li no PDF (cheque):</b> '+(L.cheque.situacao==='alerta'?'⚠ ALERTA':L.cheque.situacao==='ok'?'nada consta':'conferir');
     else lid=' · <b>não consegui ler os números</b>: digite as restrições acima para entrarem na análise';
-    st.innerHTML='✓ Arquivado: <a href="'+crEsc(d.link)+'" target="_blank" rel="noopener">abrir PDF</a> · <a href="'+crEsc(d.pasta_link)+'" target="_blank" rel="noopener">pasta</a>'+(d.score_lido!=null?' · score lido: '+d.score_lido+' (confira)':'')+lid;
+    var arq=d.link?'Arquivado na pasta do '+CR_PAPEL[k]+': <a href="'+crEsc(d.link)+'" target="_blank" rel="noopener">abrir PDF</a> · <a href="'+crEsc(d.pasta_link)+'" target="_blank" rel="noopener">pasta</a>':'⚠ Não arquivei no Drive: '+crEsc(d.erro_drive||'erro');
+    st.innerHTML=novoMsg+(d.link?'✓ ':'')+arq+(d.score_lido!=null?' · score lido: '+d.score_lido+' (confira)':'')+lid+(d.pessoa&&d.pessoa.novo?' · <a href="#" onclick="cadEditar('+d.pessoa.id+');return false" style="color:var(--accent)">abrir cadastro</a>':'');
   }).catch(function(e){st.textContent='Erro: '+e.message;});}
 function crManual(k){var K=CR_K[k];var m={serasa_score:crNum('cr'+K+'Score'),restricoes_qtd:crNum('cr'+K+'RestQ'),restricoes_valor:crNum('cr'+K+'RestV'),protestos_qtd:crNum('cr'+K+'ProtQ'),acoes_qtd:crNum('cr'+K+'AcoesQ')};
   if(k==='ced'){Object.assign(m,{faturamento_mensal:crNum('crFat'),ativo_circulante:crNum('crAC'),estoques:crNum('crEst'),disponivel:crNum('crDisp'),passivo_circulante:crNum('crPC'),
@@ -9012,6 +9046,10 @@ function crExtrasRender(){
 function crTiraExtra(k){CR.extras=CR.extras.filter(function(x){return x!==k;});delete CR.p[k];delete CR.res[k];var r=document.getElementById('crRes_'+k);if(r)r.remove();crExtrasRender();}
 function crLimpaExtras(){CR.extras.forEach(function(k){delete CR.p[k];delete CR.res[k];});CR.extras=[];document.getElementById('crResExtras').innerHTML='';crExtrasRender();}
 function crAnalisar(so){
+  var inS=document.getElementById('crSacInput'),serS=document.getElementById('crSacSer');
+  if((!so||so==='sac')&&!CR.p.sac.id&&inS&&crDocOk(inS.value)){var dS=crDig(inS.value);
+    if(dS.length===14||(serS&&serS.checked)||CR.pdfSer.sac){crNovoSacado('sac').then(function(p){if(p)crAnalisar(so);});return;}
+    toast('CPF sem cadastro: marque "Consultar Serasa" (a Serasa traz o nome) ou anexe o PDF da consulta');return;}
   var ks=(so?[so]:crKeys()).filter(function(k){return CR.p[k]&&CR.p[k].id;});
   if(!so)['ced','sac'].forEach(function(k){if(!CR.p[k].id&&document.getElementById('cr'+CR_K[k]+'Input').value.trim())toast('Escolha o '+CR_PAPEL[k]+' na lista');});
   if(!ks.length){toast('Escolha o cedente, o sacado ou os dois');return;}

@@ -436,7 +436,7 @@ function leRelatorio(txt) {
   const consultas = [...t.matchAll(/\n(\d{2}\/\d{2}\/\d{4})\n([^\n]+)\n(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\n(\d+)/g)]
     .map((m) => ({ data: m[1], consultante: m[2].trim(), cnpj: m[3], qtd: Number(m[4]) }));
   return {
-    nome: ((t.match(/CNPJ:\s*[\d./-]+\s*\|?\s*\n?\s*\|?\s*\n?\s*([^\n]+)/) || [])[1] || '').replace(/^\|\s*/, '').trim() || null,
+    nome: ((t.match(/(?:CNPJ|CPF):\s*[\d./-]+\s*\|?\s*\n?\s*\|?\s*\n?\s*([^\n]+)/) || [])[1] || '').replace(/^\|\s*/, '').trim() || null,
     situacao_receita: ((t.match(/Situa[cç][aã]o na Receita Federal\s*\n\s*([A-ZÁÉÍÓÚÃÕÇ ]+)/) || [])[1] || '').trim() || null,
     score: null, // Crednet básico não traz score
     restricoes_qtd: restQ,

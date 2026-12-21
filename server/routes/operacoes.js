@@ -3078,28 +3078,35 @@ async function completaCadastro(id, dados) {
 // dados = contato do destinatário lido da nota: completa os campos vazios do cadastro, sem abrir janela.
 router.post('/sacados/ensure', exigeLogin, async (req, res) => {
   try {
-    const digits = String(req.body.cpf_cnpj || '').replace(/\D/g, '');
-    const nome = String(req.body.nome || '').trim();
-    const dnf = dadosNfParaCadastro(req.body.dados);
+    const r = await garanteSacado(req.body || {});
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+// Usado também pela Análise de crédito (sacado novo pela consulta Serasa, 21/12).
+async function garanteSacado(body) {
+    const digits = String(body.cpf_cnpj || '').replace(/\D/g, '');
+    const nome = String(body.nome || '').trim();
+    const dnf = dadosNfParaCadastro(body.dados);
     if (digits) {
       const ex = (await query(
         `select id, nome from pessoa where regexp_replace(coalesce(cpf_cnpj,''),'\\D','','g') = $1 limit 1`, [digits])).rows[0];
       if (ex) {
         await query(`update pessoa set eh_sacado=true where id=$1 and eh_sacado is not true`, [ex.id]);
         const completou = await completaCadastro(ex.id, dnf);
-        return res.json({ id: ex.id, nome: ex.nome, novo: false, completou });
+        return { id: ex.id, nome: ex.nome, novo: false, completou };
       }
     }
     // sem CNPJ (ex.: lido de imagem): reaproveita sacado com o mesmo nome antes de criar outro
     if (!digits && nome) {
       const exN = (await query(`select id, nome from pessoa where eh_sacado and upper(trim(nome))=upper($1) order by inativo, id limit 1`, [nome])).rows[0];
-      if (exN) { const completou = await completaCadastro(exN.id, dnf); return res.json({ id: exN.id, nome: exN.nome, novo: false, completou }); }
+      if (exN) { const completou = await completaCadastro(exN.id, dnf); return { id: exN.id, nome: exN.nome, novo: false, completou }; }
     }
     // sacado novo com CNPJ: completa com os dados públicos da Receita (endereço, CEP, cidade, e-mail, telefone)
     let rf = null;
     if (digits.length === 14) { const x = await consultaCnpj(digits, 10000); if (!x.error) rf = x; }
     const nomeFinal = (rf && rf.nome) || nome || ''; // Receita é a fonte oficial da razão social
-    if (!nomeFinal) return res.status(400).json({ error: 'Sacado sem nome e sem CNPJ para criar' });
+    if (!nomeFinal) return { error: 'Sacado sem nome e sem CNPJ para criar' };
     const pf = digits.length === 11;
     const docFmt = digits || null; // banco guarda só os dígitos
     const nid = Number((await query(`select coalesce(max(id),0)+1 as n from pessoa`)).rows[0].n);
@@ -3111,9 +3118,8 @@ router.post('/sacados/ensure', exigeLogin, async (req, res) => {
         rf ? (rf.endereco || null) : null, rf ? (rf.cep || null) : null, rf ? (rf.cidade || null) : null,
         rf ? (rf.uf || null) : null, rf ? (rf.email || null) : null, rf ? (rf.telefone || null) : null])).rows[0];
     const completou = await completaCadastro(r.id, dnf); // o que a Receita não trouxe vem da nota (ex.: inscrição estadual)
-    res.json({ id: r.id, nome: r.nome, novo: true, receita: !!rf, completou });
-  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
-});
+    return { id: r.id, nome: r.nome, novo: true, receita: !!rf, completou };
+}
 
 // ===== PENDÊNCIAS DO CLIENTE (cedente) =====
 // Exceção de empresa: cruzam as duas empresas (como a Consulta de títulos).
@@ -3265,3 +3271,4 @@ router.patch('/pendencias/:id/reabrir', exigeLogin, async (req, res) => {
 
 module.exports = router;
 module.exports.recalcBordero = recalcBordero;
+module.exports.garanteSacado = garanteSacado;
