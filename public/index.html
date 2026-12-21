@@ -758,6 +758,14 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       #novobord input,#novobord select{background:#15151b;border:1px solid var(--line);border-radius:8px;color:var(--soft);padding:7px 9px;font:inherit}
       #novobord .fld{display:flex;flex-direction:column;gap:3px}#novobord .fld label{font-size:11px;color:#9a9aa5}
       #novobord .nbSacWrap{position:relative;min-width:220px}
+      /* botão discreto antes do sacado, um por linha: abre o cadastro do sacado (apagado enquanto a linha não tem sacado) */
+      #novobord .nbSacCel{display:flex;align-items:flex-start;gap:5px}
+      #novobord .nbSacCel .nbSacWrap{flex:1}
+      #novobord .nbSacWrap .nbSac{width:100%;box-sizing:border-box}
+      #novobord .nbSacEdit{flex:none;margin-top:6px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:#77778a;cursor:pointer}
+      #novobord .nbSacEdit svg{width:13px;height:13px}
+      #novobord .nbSacEdit:hover:not(:disabled){color:var(--ink);background:var(--accent);border-color:var(--accent)}
+      #novobord .nbSacEdit:disabled{opacity:.25;cursor:default}
       #novobord .nbSacList{position:absolute;z-index:40;left:0;right:0;top:100%;background:#15151b;border:1px solid var(--line);border-radius:10px;margin-top:3px;max-height:200px;overflow:auto;display:none}
       #novobord .nbSacList.open{display:block}
       #novobord .nbSacList button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--soft);padding:8px 10px;font:inherit;cursor:pointer;border-bottom:1px solid var(--line)}
@@ -7286,6 +7294,8 @@ function cadSalvar(){
   var req=caId?apiPatch('/api/cadastro/pessoas/'+caId,body):apiPatch('/api/cadastro/pessoas',body,'POST');
   req.then(function(r){if(r.error){toast('Erro: '+r.error);return;}closeModal();
     if(!caId&&CAD_RETORNO&&r.id){var rt=CAD_RETORNO;CAD_RETORNO=null;nbSacadoCadastrado(rt,r.id,body.nome.trim());return;}
+    if(caId&&document.getElementById('novobord').classList.contains('on')&&nbSacadoAlterado(caId,body.nome.trim().toLocaleUpperCase('pt-BR'))){
+      toast('Cadastro do sacado atualizado · de volta ao '+(nbModo==='simulacao'?'simulador':'borderô'));cadBuscar(true);return;}
     toast(caId?'Cadastro atualizado':'Cadastro criado');cadBuscar(true);});
 }
 function caBuscarCnpj(){
@@ -7516,7 +7526,7 @@ function nbDiasRow(venc,floatD){var base=document.getElementById('nbData').value
 function nbAddRow(){
   var tb=document.getElementById('nbRows');var tr=document.createElement('tr');
   var fdef=+nbCedFloat||0;var base=document.getElementById('nbData').value;
-  tr.innerHTML='<td><div class="nbSacWrap"><input class="nbSac" placeholder="buscar sacado…" autocomplete="off"><div class="nbSacList"></div></div></td>'+
+  tr.innerHTML='<td><div class="nbSacCel"><button type="button" class="nbSacEdit" disabled title="Abrir o cadastro do sacado desta linha (o borderô continua como está)" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></button><div class="nbSacWrap"><input class="nbSac" placeholder="buscar sacado…" autocomplete="off"><div class="nbSacList"></div></div></div></td>'+
     '<td><input class="nbNum" style="width:90px" placeholder="nº"></td>'+
     '<td><input class="nbVal money" type="text" style="width:110px;text-align:right" placeholder="0,00"></td>'+
     '<td><input class="nbVenc" type="date"'+(base?' min="'+base+'"':'')+' style="width:150px"></td>'+
@@ -7781,6 +7791,10 @@ async function nbImportFiles(files){
 }
 function nbWireSacado(tr){
   var inp=tr.querySelector('.nbSac'),list=tr.querySelector('.nbSacList'),t=null;
+  tr.querySelector('.nbSacEdit').onclick=function(e){e.preventDefault();e.stopPropagation();list.classList.remove('open');nbAbrirCadSacado(tr);};
+  // habilita o botão do cadastro só quando a linha tem sacado escolhido (qualquer caminho: lista, arquivo, cadastro novo, alterar borderô)
+  var be=tr.querySelector('.nbSacEdit'),sync=function(){be.disabled=!tr.dataset.sacadoId;};
+  new MutationObserver(sync).observe(tr,{attributes:true,attributeFilter:['data-sacado-id']});sync();
   inp.addEventListener('input',function(){tr.dataset.sacadoId='';var q=this.value.trim();clearTimeout(t);
     if(q.length<2){list.classList.remove('open');return;}
     t=setTimeout(function(){fetch('/api/operacoes/sacados?ativos=1&q='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(d){
@@ -7800,6 +7814,17 @@ function nbCadastrarSacado(tr,q){
   var dig=String(q||'').replace(/\D/g,'');
   if(dig.length===11||dig.length===14){document.getElementById('caDoc').value=q;document.getElementById('caPF').value=dig.length===11?'true':'false';caPFToggle();caCheckDoc();}
   else document.getElementById('caNome').value=q||'';
+}
+// botão ✎ ao lado do sacado: abre o cadastro por cima do borderô/simulador; ao salvar ou fechar no X volta
+// com tudo como estava, e o nome novo (se mudou) é atualizado em todas as linhas desse sacado (pedido do Leo, 21/12/2026)
+function nbAbrirCadSacado(tr){
+  var id=tr&&tr.dataset.sacadoId;if(!id)return;
+  CAD_RETORNO=null;cadEditar(id);
+  setTimeout(function(){var sb=document.getElementById('caSub');if(sb&&document.getElementById('cadModal').classList.contains('open')&&String(caId)===String(id))sb.textContent=sb.textContent+' · ao salvar, volta ao '+(nbModo==='simulacao'?'simulador':'borderô');},600);
+}
+function nbSacadoAlterado(id,nome){
+  var n=0;document.querySelectorAll('#nbRows tr').forEach(function(tr){if(String(tr.dataset.sacadoId)===String(id)){tr.querySelector('.nbSac').value=nome;n++;}});
+  return n;
 }
 function nbSacadoCadastrado(rt,id,nome){
   var tr=rt.tr;
