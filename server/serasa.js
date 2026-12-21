@@ -66,6 +66,53 @@ async function abreNavegador() {
   return { browser, context };
 }
 
+// O site da Serasa muda o formulário de vez em quando (placeholder, nomes, às vezes dentro de iframe
+// ou numa página de login à parte). Aqui procuramos o par usuário/senha em todas as molduras da página,
+// esperando até 45 s o formulário aparecer, e fechamos o aviso de cookies se ele estiver por cima.
+async function achaCamposLogin(page) {
+  const SEL_USUARIO = [
+    'input[placeholder*="logon" i]', 'input[placeholder*="login" i]', 'input[placeholder*="usu" i]',
+    'input[name*="logon" i]', 'input[name*="login" i]', 'input[name*="user" i]', 'input[id*="logon" i]',
+    'input[id*="login" i]', 'input[id*="user" i]', 'input[autocomplete="username"]',
+    'input[type="text"]:not([type="hidden"])', 'input[type="email"]', 'input:not([type])',
+  ];
+  const fim = Date.now() + 45000;
+  while (Date.now() < fim) {
+    for (const t of [/aceitar/i, /concordo/i, /^ok$/i, /entendi/i]) {
+      await page.getByRole('button', { name: t }).first().click({ timeout: 500 }).catch(() => {});
+    }
+    for (const frame of page.frames()) {
+      const senha = frame.locator('input[type="password"]').first();
+      if (!(await senha.isVisible().catch(() => false))) continue;
+      for (const sel of SEL_USUARIO) {
+        const u = frame.locator(sel).first();
+        if (await u.isVisible().catch(() => false)) return { frame, usuario: u, senha };
+      }
+    }
+    await page.waitForTimeout(1500);
+  }
+  return null;
+}
+
+// Texto curto do que a página mostrava, para o aviso de erro dizer o que o robô viu.
+async function diagnostico(page) {
+  try {
+    const info = [];
+    info.push('Endereço: ' + page.url());
+    const titulo = await page.title().catch(() => '');
+    if (titulo) info.push('Título: ' + titulo);
+    for (const f of page.frames()) {
+      const campos = await f.$$eval('input, button', (els) => els.slice(0, 15).map((e) =>
+        e.tagName.toLowerCase() + '[' + [e.type, e.name, e.id, e.placeholder, (e.innerText || '').trim().slice(0, 20)]
+          .filter(Boolean).join('|') + ']')).catch(() => []);
+      if (campos.length) info.push((f === page.mainFrame() ? 'Campos: ' : 'Moldura ' + f.url().slice(0, 80) + ': ') + campos.join(' '));
+    }
+    const txt = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (txt) info.push('Texto: ' + txt);
+    return info.join(' · ').slice(0, 900);
+  } catch (e) { return ''; }
+}
+
 // Faz o login e devolve a página do Crednet já aberta.
 async function entraNoCrednet(context, passo) {
   const page = await context.newPage();
@@ -73,9 +120,16 @@ async function entraNoCrednet(context, passo) {
   passo('abrir a tela de login');
   await page.goto(URL_LOGIN, { waitUntil: 'domcontentloaded', timeout: 60000 });
   passo('digitar o login');
-  await page.getByPlaceholder(/logon/i).fill(process.env.SERASA_USUARIO);
-  await page.getByPlaceholder(/senha/i).fill(process.env.SERASA_SENHA);
-  await page.getByRole('button', { name: /^\s*Acessar\s*$/i }).click();
+  const login = await achaCamposLogin(page);
+  if (!login) throw new Error('não achei o campo de login na página da Serasa. ' + await diagnostico(page));
+  await login.usuario.click();
+  await login.usuario.fill(process.env.SERASA_USUARIO);
+  await login.senha.click();
+  await login.senha.fill(process.env.SERASA_SENHA);
+  passo('clicar em Acessar');
+  const botao = login.frame.getByRole('button', { name: /acessar|entrar|login/i }).first();
+  if (await botao.count()) await botao.click();
+  else await login.senha.press('Enter');
   passo('esperar o menu de produtos (login aceito?)');
   try {
     await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 45000 });
@@ -208,7 +262,7 @@ async function consultarAgora(doc, opt = {}) {
     const pdf = await rel.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
     return { ok: true, relatorio: 'Crednet', uf, ...dados, pdf };
   } catch (e) {
-    const m = String((e && e.message) || e).split('\n')[0].slice(0, 300);
+    const m = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
     return { ok: false, motivo: `o robô parou ao ${etapa} (${m})` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
@@ -228,7 +282,7 @@ async function testarLogin() {
     await entraNoCrednet(nav.context, passo);
     return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576) };
   } catch (e) {
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${String((e && e.message) || e).split('\n')[0].slice(0, 300)})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${String((e && e.message) || e).split('\n')[0].slice(0, 1200)})` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
