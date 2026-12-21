@@ -13,7 +13,7 @@
 // O Crednet básico NÃO traz score (é item extra pago); traz Receita, sócios, PEFIN, REFIN, dívidas vencidas,
 // protestos estaduais, cheques e consultas anteriores.
 
-const URL_LOGIN = 'https://empresas.serasaexperian.com.br/meus-produtos/login';
+const URL_LOGIN = process.env.SERASA_URL_LOGIN || 'https://empresas.serasaexperian.com.br/meus-produtos/login'; // trocar só em teste
 const URL_CREDNET = 'https://cs-reports-web-prod.serasaexperian.com.br/crednet/home';
 
 const ESTADOS = {
@@ -113,8 +113,8 @@ async function diagnostico(page) {
   } catch (e) { return ''; }
 }
 
-// Faz o login e devolve a página do Crednet já aberta.
-async function entraNoCrednet(context, passo) {
+// Faz o login e devolve a página "Meus produtos".
+async function fazLogin(context, passo) {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   passo('abrir a tela de login');
@@ -138,19 +138,32 @@ async function entraNoCrednet(context, passo) {
     const msg = (txt.match(/(senha|logon|usu[aá]rio)[^\n]{0,120}(inv[aá]lid|incorret|bloquead|expirad)[^\n]*/i) || [])[0];
     throw new Error(msg ? 'a Serasa recusou o login: ' + msg.trim() : 'o login não passou da tela de entrada (senha errada, senha vencida ou verificação extra)');
   }
-  passo('abrir o Crednet');
-  // O botão "Acessar" do cartão Crednet pode abrir na mesma aba ou em aba nova.
-  await page.getByText('Crednet', { exact: true }).first().waitFor({ timeout: 45000 });
-  const cartao = page.locator('xpath=//*[normalize-space(text())="Crednet"]/ancestor::*[.//*[self::button or self::a][normalize-space()="Acessar"]][1]').first();
-  const novaAba = context.waitForEvent('page', { timeout: 20000 }).catch(() => null);
+  return page;
+}
+
+// Clica em "Acessar" no cartão do produto (Crednet, Achei-Recheque…). Pode abrir na mesma aba ou em aba nova.
+async function abreProduto(context, page, nome, urlEspera) {
+  await page.getByText(nome, { exact: true }).first().waitFor({ timeout: 45000 });
+  const cartao = page.locator(`xpath=//*[normalize-space(text())="${nome}"]/ancestor::*[.//*[self::button or self::a][normalize-space()="Acessar"]][1]`).first();
+  const novaAba = context.waitForEvent('page', { timeout: 25000 }).catch(() => null);
+  const antes = page.url();
   await cartao.locator('xpath=.//*[self::button or self::a][normalize-space()="Acessar"]').first().click();
   const aba = await Promise.race([
     novaAba,
-    page.waitForURL(/cs-reports-web-prod/, { timeout: 20000 }).then(() => page).catch(() => null),
+    page.waitForURL((u) => (urlEspera ? urlEspera.test(u.href) : u.href !== antes), { timeout: 25000 }).then(() => page).catch(() => null),
   ]);
   const rel = aba || page;
-  if (aba && aba !== page) await page.close().catch(() => {});
   rel.setDefaultTimeout(30000);
+  await rel.waitForLoadState('domcontentloaded').catch(() => {});
+  return rel;
+}
+
+// Faz o login e devolve a página do Crednet já aberta.
+async function entraNoCrednet(context, passo) {
+  const page = await fazLogin(context, passo);
+  passo('abrir o Crednet');
+  const rel = await abreProduto(context, page, 'Crednet', /cs-reports-web-prod/);
+  if (rel !== page) await page.close().catch(() => {});
   await rel.waitForURL(/cs-reports-web-prod/, { timeout: 45000 });
   await rel.locator('#input-multiple-document').waitFor({ timeout: 60000 });
   // Fecha o "tour" de novidades, se aparecer.
@@ -202,85 +215,147 @@ let fila = Promise.resolve();
 
 // doc = CNPJ/CPF; opt.uf = estado do cliente (para o protesto estadual).
 // Retorna { ok, score, restricoes_qtd, restricoes_valor, protestos_qtd, acoes_qtd, pdf(Buffer), motivo, ... }
-// ---------- Consulta de CHEQUE (pedido do Leo, 21/12/2026) ----------
-// Toda consulta de cheque entra no Crednet com os dados do cheque (CMC7 ou banco/agência/conta/nº)
-// para saber se ele está sustado, roubado ou extraviado. O formulário de cheque do Crednet ainda não
-// foi mapeado com o Leo: o robô procura os campos por texto/placeholder/nome. Se não achar, PARA
-// ANTES de "Gerar relatório" (nada é cobrado) e o erro diz o que ele viu na tela.
-const SEL_TEXTO = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit])';
-async function achaCampo(rel, padroes) {
-  const ehTexto = async (el) => (await el.isVisible().catch(() => false))
-    && !/checkbox|radio|hidden|button|submit/i.test(String(await el.getAttribute('type').catch(() => '') || ''))
-    && /input|textarea/i.test(String(await el.evaluate((e) => e.tagName).catch(() => '')));
-  for (const re of padroes) {
-    const porRotulo = rel.getByLabel(re).first();
-    if (await ehTexto(porRotulo)) return porRotulo;
-    const porPh = rel.getByPlaceholder(re).first();
-    if (await ehTexto(porPh)) return porPh;
+// ---------- Consulta de CHEQUE no Achei-Recheque (pedido do Leo, 21/12/2026) ----------
+// Duplicata/empresa = Crednet. Cheque = produto "Achei-Recheque" (outro cartão em Meus produtos).
+// Tela mapeada pelo print do Leo (21/12): "Consultar com" Parte superior do Cheque (padrão) | CMC7;
+// Dados do documento: Tipo CPF/CNPJ + nº (só números); Banco*, Agência, Conta, Cheque Inicial*,
+// Cheque Final*, Data do cheque* (DD/MM/AAAA), Valor do cheque* (0.000,00); CEP e Telefone (vazios).
+// Os extras de "Adicione mais informações" (Alerta de Cheque, Risco, etc.) são COBRADOS: nunca marcar.
+// O robô só clica em consultar se achou TODOS os campos na ordem certa; senão para sem custo.
+
+async function camposDoCheque(pg) {
+  // Os campos ficam numa tabela antiga (sem <label for>). Confere os títulos das colunas na ordem e
+  // marca, na ordem da tela, os 4 botões redondos (Parte superior, CMC7, CPF, CNPJ) e as 8 caixas de
+  // texto que vêm depois do botão CNPJ (documento, banco, agência, conta, inicial, final, data, valor).
+  const txt = (await pg.locator('body').innerText()).replace(/\s+/g, ' ');
+  let pos = txt.indexOf('Dados do documento');
+  for (const r of ['Tipo de Documento', 'Banco', 'Agência', 'Conta', 'Cheque Inicial', 'Cheque Final', 'Data do cheque', 'Valor do cheque']) {
+    const i = txt.indexOf(r, pos);
+    if (pos < 0 || i < 0) throw new Error(`a tela do Achei-Recheque mudou (não achei "${r}" na ordem esperada). NADA FOI COBRADO.`);
+    pos = i;
   }
-  const attrs = await rel.$$eval(SEL_TEXTO, (els) => els.map((e, i) => ({ i, t: [e.name, e.id, e.getAttribute('formcontrolname'), e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' '), vis: !!(e.offsetWidth || e.offsetHeight) })));
-  for (const re of padroes) {
-    const a = attrs.find((x) => x.vis && re.test(x.t));
-    if (a) return rel.locator(SEL_TEXTO).nth(a.i);
-  }
-  return null;
+  const r = await pg.evaluate(() => {
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
+    const els = [...document.querySelectorAll('input')].filter(vis);
+    const radios = els.filter((e) => e.type === 'radio');
+    if (radios.length < 4) return { erro: `achei ${radios.length} botões redondos (esperava 4)` };
+    radios.slice(0, 4).forEach((e, i) => e.setAttribute('data-neg', 'radio' + i));
+    const depois = els.slice(els.indexOf(radios[3]) + 1).filter((e) => e.type === 'text' || !e.getAttribute('type'));
+    if (depois.length < 8) return { erro: `achei ${depois.length} caixas de texto depois de CNPJ (esperava 8)` };
+    const nomes = ['doc', 'banco', 'agencia', 'conta', 'ini', 'fim', 'data', 'valor'];
+    depois.slice(0, 8).forEach((e, i) => e.setAttribute('data-neg', nomes[i]));
+    return { ok: true };
+  });
+  if (r.erro) throw new Error(r.erro + '. NADA FOI COBRADO. ' + await diagnostico(pg));
+  const L = (n) => pg.locator(`[data-neg="${n}"]`);
+  return { superior: L('radio0'), cpf: L('radio2'), cnpj: L('radio3'), doc: L('doc'), banco: L('banco'), agencia: L('agencia'),
+    conta: L('conta'), ini: L('ini'), fim: L('fim'), data: L('data'), valor: L('valor') };
 }
 
-async function abreOpcaoCheque(rel) {
-  // caixa/aba/botão "Cheque" (ex.: "Consultar cheque", "Incluir dados do cheque")
-  const alvos = [
-    rel.getByRole('checkbox', { name: /cheque/i }), rel.getByRole('switch', { name: /cheque/i }),
-    rel.getByRole('tab', { name: /cheque/i }), rel.getByRole('radio', { name: /cheque/i }),
-    rel.getByRole('button', { name: /cheque/i }), rel.locator('mat-checkbox, mat-slide-toggle, label').filter({ hasText: /cheque/i }),
-  ];
-  for (const a of alvos) {
-    const el = a.first();
-    if (await el.isVisible().catch(() => false)) {
-      const marcado = await el.isChecked().catch(() => false);
-      if (!marcado) await el.click().catch(() => {});
-      await rel.waitForTimeout(800);
-      return true;
-    }
-  }
-  return false;
+function fmtValor(v) {
+  return Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-async function preencheCheque(rel, ch) {
-  const abriu = await abreOpcaoCheque(rel);
-  const cmc = await achaCampo(rel, [/cmc\s*-?\s*7/i]);
-  if (cmc && ch.cmc7 && String(ch.cmc7).length === 30) {
-    await cmc.click(); await cmc.pressSequentially(String(ch.cmc7), { delay: 30 });
-    return 'cmc7';
-  }
-  const banco = await achaCampo(rel, [/^banco/i, /banco/i]);
-  const ag = await achaCampo(rel, [/ag[eê]ncia/i]);
-  const conta = await achaCampo(rel, [/conta/i]);
-  const num = await achaCampo(rel, [/n[uú]mero do cheque/i, /cheque/i]);
-  if (banco && ag && conta && num) {
-    const dig = (s) => String(s || '').replace(/\D/g, '');
-    await banco.fill(dig(ch.banco)); await ag.fill(dig(ch.agencia));
-    await conta.fill(dig(ch.conta)); await num.fill(dig(ch.numero));
-    return 'campos';
-  }
-  throw new Error((abriu ? 'abri a opção de cheque, mas ' : '') + 'não achei onde digitar os dados do cheque no Crednet. NADA FOI COBRADO. ' + await diagnostico(rel));
-}
-
-// Lê o que o relatório diz do cheque informado.
-function leCheque(txt, ch) {
-  const t = String(txt || '');
-  const num = String(ch && ch.numero || '').replace(/^0+/, '');
-  const ruim = /(sustad|roubad|furtad|extraviad|cancelad|bloquead|ocorr[eê]ncia de cheque)/i;
-  // trechos que falam de cheque
-  const trechos = [];
-  const linhas = t.split(/\n/);
-  linhas.forEach((l, i) => { if (/cheque/i.test(l)) trechos.push(linhas.slice(Math.max(0, i - 1), i + 4).join(' ').replace(/\s+/g, ' ').trim()); });
-  const sobreEste = trechos.filter((x) => num && x.replace(/\D/g, ' ').split(' ').some((n) => n.replace(/^0+/, '') === num));
-  const alvo = sobreEste.length ? sobreEste : trechos;
-  const alerta = alvo.find((x) => ruim.test(x) && !/nada consta|n[aã]o (h[aá]|consta)|sem (registro|ocorr)/i.test(x));
+// Lê o resultado do Achei-Recheque.
+function leRecheque(txt) {
+  let t = String(txt || '').replace(/[ \t]+/g, ' ');
+  const ini = t.search(/resultado da consulta/i);
+  if (ini >= 0) t = t.slice(ini + 21);
+  const ruim = /(sustad|roubad|furtad|extraviad|cancelad|bloquead|encerrad|devolvid|fraude|irregular|inexistente|n[aã]o confere|diverg)/i;
+  const limpo = /(nada consta|n[aã]o (h[aá]|constam?|foram encontrad)|sem (registro|ocorr[eê]ncia|restri)|nenhum(a)? (registro|ocorr[eê]ncia))/i;
+  const linhas = t.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const alerta = linhas.find((l) => ruim.test(l) && !limpo.test(l));
   if (alerta) return { situacao: 'alerta', trecho: alerta.slice(0, 400) };
-  const limpo = alvo.find((x) => /nada consta|n[aã]o (h[aá]|consta)|sem (registro|ocorr)|nenhum/i.test(x));
-  if (limpo) return { situacao: 'ok', trecho: limpo.slice(0, 400) };
-  return { situacao: 'conferir', trecho: (alvo[0] || '').slice(0, 400) };
+  const ok = linhas.find((l) => limpo.test(l));
+  if (ok) return { situacao: 'ok', trecho: ok.slice(0, 400) };
+  return { situacao: 'conferir', trecho: '' };
+}
+
+function consultarCheque(doc, ch) {
+  const job = fila.then(() => consultarChequeAgora(doc, ch));
+  fila = job.catch(() => {});
+  return job;
+}
+
+async function consultarChequeAgora(doc, ch) {
+  const s = status();
+  if (!s.pronto) return { ok: false, motivo: s.motivo };
+  const d = String(doc || '').replace(/\D/g, '');
+  if (d.length !== 14 && d.length !== 11) return { ok: false, motivo: 'CPF/CNPJ inválido no cadastro.' };
+  const dig = (x) => String(x || '').replace(/\D/g, '');
+  if (!dig(ch.banco) || !dig(ch.numero)) return { ok: false, motivo: 'faltam banco e nº do cheque.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ch.bom_para || ''))) return { ok: false, motivo: 'falta a data do cheque.' };
+  if (!(Number(ch.valor) > 0)) return { ok: false, motivo: 'falta o valor do cheque.' };
+  let etapa = 'abrir o navegador';
+  const passo = (p) => { etapa = p; };
+  let nav = null;
+  try {
+    nav = await abreNavegador();
+    const page = await fazLogin(nav.context, passo);
+    passo('abrir o Achei-Recheque');
+    const pg = await abreProduto(nav.context, page, 'Achei-Recheque');
+    await pg.getByText(/Dados do documento/i).first().waitFor({ timeout: 60000 });
+    pg.on('dialog', (dl) => dl.accept().catch(() => {}));
+    passo('conferir a tela do Achei-Recheque');
+    let c = await camposDoCheque(pg);
+    passo('escolher "Parte superior do Cheque" e CPF/CNPJ');
+    await c.superior.check();
+    await pg.waitForTimeout(500);
+    c = await camposDoCheque(pg); // a página pode redesenhar ao trocar a opção
+    await (d.length === 11 ? c.cpf : c.cnpj).check();
+    await pg.waitForTimeout(500);
+    c = await camposDoCheque(pg);
+    passo('digitar os dados do cheque');
+    const [a, m, dd] = ch.bom_para.split('-');
+    await c.doc.fill(d);
+    await c.banco.fill(dig(ch.banco).slice(-3));
+    if (dig(ch.agencia)) await c.agencia.fill(dig(ch.agencia));
+    if (dig(ch.conta)) await c.conta.fill(dig(ch.conta));
+    await c.ini.fill(dig(ch.numero));
+    await c.fim.fill(dig(ch.numero));
+    await c.data.fill(`${dd}/${m}/${a}`);
+    await c.valor.fill(fmtValor(ch.valor));
+    // garante que nenhum extra cobrado ficou marcado
+    for (const cb of await pg.locator('input[type=checkbox]:checked').all()) await cb.uncheck().catch(() => {});
+    passo('clicar em consultar');
+    const achou = await pg.evaluate(() => {
+      const valor = document.querySelector('[data-neg="valor"]');
+      const cands = [...document.querySelectorAll('button, a, input[type=submit], input[type=button], input[type=image]')]
+        .filter((e) => valor.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .filter((e) => !!(e.offsetWidth || e.offsetHeight));
+      const rot = (e) => ((e.innerText || '') + ' ' + (e.value || '') + ' ' + (e.alt || '') + ' ' + (e.title || '')).trim();
+      const b = cands.find((e) => /consult|pesquis|continuar|enviar/i.test(rot(e)) && !/adicionar|manual|limpar|cancel|voltar/i.test(rot(e)));
+      if (!b) return '';
+      b.setAttribute('data-neg', 'btn');
+      return rot(b);
+    });
+    if (!achou) throw new Error('não achei o botão de consultar. NADA FOI COBRADO. ' + await diagnostico(pg));
+    const btn = pg.locator('[data-neg="btn"]');
+    await btn.click();
+    passo('esperar o resultado');
+    // a tela de digitação some quando o resultado abre (mesma aba ou nova)
+    const novaAba = nav.context.waitForEvent('page', { timeout: 90000 }).catch(() => null);
+    const saiu = pg.waitForFunction(() => !document.querySelector('[data-neg="doc"]'), null, { timeout: 90000 }).then(() => pg).catch(() => null);
+    let res_pg = await Promise.race([saiu, novaAba]);
+    if (!res_pg) {
+      const t = await pg.locator('body').innerText().catch(() => '');
+      const aviso = (t.match(/[^\n]*(obrigat|inv[aá]lid|incorret|preencha)[^\n]*/i) || [''])[0].trim();
+      throw new Error(aviso ? 'a Serasa não aceitou os dados: ' + aviso.slice(0, 200) : 'o resultado não abriu. ' + await diagnostico(pg));
+    }
+    await res_pg.waitForLoadState('domcontentloaded').catch(() => {});
+    await res_pg.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+    const txt = await res_pg.locator('body').innerText();
+    const res = leRecheque(txt);
+    passo('gerar o PDF');
+    await res_pg.emulateMedia({ media: 'screen' });
+    const pdf = await res_pg.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
+    return { ok: true, relatorio: 'Achei-Recheque', cheque: res, pdf };
+  } catch (e) {
+    const msg = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${msg})` };
+  } finally {
+    if (nav) await nav.browser.close().catch(() => {});
+  }
 }
 
 function consultar(doc, opt = {}) {
@@ -321,10 +396,6 @@ async function consultarAgora(doc, opt = {}) {
         await rel.locator('mat-option, [role=option]').filter({ hasText: new RegExp('^\\s*' + estado + '\\s*$') }).first().click();
       }
     }
-    if (opt.cheque) {
-      passo('informar os dados do cheque');
-      opt.cheque.modo = await preencheCheque(rel, opt.cheque);
-    }
     passo('gerar o relatório');
     const gerar = rel.getByRole('button', { name: /Gerar relat[oó]rio/i }).first();
     await rel.waitForFunction(() => {
@@ -345,8 +416,7 @@ async function consultarAgora(doc, opt = {}) {
     passo('gerar o PDF');
     await rel.emulateMedia({ media: 'screen' });
     const pdf = await rel.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
-    const chq = opt.cheque ? leCheque(txt, opt.cheque) : null;
-    return { ok: true, relatorio: 'Crednet', uf, ...dados, cheque: chq, pdf };
+    return { ok: true, relatorio: 'Crednet', uf, ...dados, pdf };
   } catch (e) {
     const m = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
     return { ok: false, motivo: `o robô parou ao ${etapa} (${m})` };
@@ -366,15 +436,7 @@ async function testarLogin() {
   try {
     nav = await abreNavegador();
     const rel = await entraNoCrednet(nav.context, passo);
-    // O que a tela do Crednet oferece sobre cheque (para mapear a consulta de cheque sem gastar nada).
-    let cheque = '';
-    try {
-      const txt = await rel.locator('body').innerText();
-      const linhas = txt.split(/\n/).map((l) => l.trim()).filter((l) => /cheque|cmc/i.test(l));
-      cheque = [...new Set(linhas)].slice(0, 8).join(' | ');
-      if (!cheque) cheque = 'a tela inicial do Crednet não mostra nada sobre cheque';
-    } catch (e) { /* só informativo */ }
-    return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576), cheque };
+    return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576) };
   } catch (e) {
     return { ok: false, motivo: `o robô parou ao ${etapa} (${String((e && e.message) || e).split('\n')[0].slice(0, 1200)})` };
   } finally {
@@ -382,4 +444,4 @@ async function testarLogin() {
   }
 }
 
-module.exports = { status, consultar, testarLogin, leRelatorio, leCheque, ESTADOS, URL_CREDNET };
+module.exports = { _teste: { camposDoCheque, fmtValor }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
