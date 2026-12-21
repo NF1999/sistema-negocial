@@ -9143,24 +9143,29 @@ function crPdfFez(k,d){var x=d.serasa,passos=[],ser;
   var ia=CR.ia[k]||(CR.hist[k]&&(CR.hist[k].pesquisas||[])[0]);if(ia)passos.push('Pesquisou na internet com IA ('+crDt(ia.criado_em)+')');
   passos.push('Calculou a nota pelos 6 Cs, os alertas e o limite');
   return '<div class="sec"><h4>O que o Geraldo fez</h4>'+ser+'<ol class="fez">'+passos.map(function(p){return '<li>'+p+'</li>';}).join('')+'</ol></div>';}
+// Nada da carteira da Negocial vai para o PDF (o Leo manda a análise a clientes, 21/12): sem total, sem % de concentração.
+function crPdfInterno(t){return /carteira|concentra/i.test(String(t||''));}
 function crPdfParte(k){var d=CR.res[k];if(!d)return '';var L=d.limite||{},hs=d.hist||{},r=d.receita,cor=CR_COR[d.classe]||'#111';
   var h='<div class="parte"><div class="ph"><span>'+crEsc(CR_PAPEL[k]||d.papel)+'</span>'+crEsc(d.pessoa.nome)+(d.pessoa.cpf_cnpj?' <small>'+crEsc(d.pessoa.cpf_cnpj)+'</small>':'')+'</div>';
   h+='<div class="topo"><div>'+crPdfGauge(d.nota,d.classe)+'</div><div class="dec"><div class="cl" style="background:'+cor+'">Classe '+crEsc(d.classe)+'</div>'+
      '<div class="dtx">'+crEsc(d.decisao)+'</div><div class="mut">Confiança '+crEsc(d.confianca)+' · análise de '+crDt(d.criado_em)+(d.serasa&&d.serasa.ok?' · Serasa consultada':'')+'</div></div></div>';
   h+=crPdfFez(k,d);
   h+='<div class="sec"><h4>Limite</h4><div class="lim"><div><span>Atual no cadastro</span><b>'+(L.atual!=null?crBRL(L.atual):'—')+'</b></div><div><span>Sugerido pelo Geraldo</span><b style="color:#a07a00">'+crBRL(L.sugerido)+'</b></div><div><span>Já em aberto</span><b>'+crBRL(d.exposicao)+'</b></div></div>'+
-     ((L.memoria||[]).length?'<ul class="mem">'+L.memoria.map(function(m){return '<li>'+crEsc(m)+'</li>';}).join('')+'</ul>':'')+'</div>';
+     ((L.memoria||[]).filter(function(m){return !crPdfInterno(m);}).length?'<ul class="mem">'+L.memoria.filter(function(m){return !crPdfInterno(m);}).map(function(m){return '<li>'+crEsc(m)+'</li>';}).join('')+'</ul>':'')+'</div>';
   h+='<div class="sec"><h4>Os 6 Cs do crédito</h4><div class="cs"><div>'+crPdfRadar(d.cs)+'</div><div class="bars">'+(d.cs||[]).map(function(c){var w=Math.round(100*c.pontos/(c.max||1));
     return '<div class="bar"><div class="t"><span>'+crEsc(CR_CS[c.c]||c.c)+'</span><b>'+c.pontos+' / '+c.max+'</b></div><div class="b"><i style="width:'+w+'%"></i></div></div>';}).join('')+'</div></div></div>';
-  if((d.alertas||[]).length)h+='<div class="sec"><h4>Alertas</h4>'+d.alertas.map(function(a){return '<div class="al '+crEsc(a.nivel)+'">'+(a.nivel==='impeditivo'?'⛔ ':a.nivel==='forte'?'● ':'○ ')+crEsc(a.texto)+'</div>';}).join('')+'</div>';
-  if((d.positivos||[]).length)h+='<div class="sec"><h4>Pontos a favor</h4>'+d.positivos.map(function(p){return '<div class="al pos">✓ '+crEsc(p)+'</div>';}).join('')+'</div>';
-  if((d.indicadores||[]).length)h+='<div class="sec"><h4>Indicadores</h4><table>'+d.indicadores.map(function(i){
+  var alP=(d.alertas||[]).filter(function(a){return !crPdfInterno(a.texto);});
+  if(alP.length)h+='<div class="sec"><h4>Alertas</h4>'+alP.map(function(a){return '<div class="al '+crEsc(a.nivel)+'">'+(a.nivel==='impeditivo'?'⛔ ':a.nivel==='forte'?'● ':'○ ')+crEsc(a.texto)+'</div>';}).join('')+'</div>';
+  var poP=(d.positivos||[]).filter(function(p){return !crPdfInterno(p);});
+  if(poP.length)h+='<div class="sec"><h4>Pontos a favor</h4>'+poP.map(function(p){return '<div class="al pos">✓ '+crEsc(p)+'</div>';}).join('')+'</div>';
+  var inP=(d.indicadores||[]).filter(function(i){return !crPdfInterno(i.nome);});
+  if(inP.length)h+='<div class="sec"><h4>Indicadores</h4><table>'+inP.map(function(i){
     return '<tr><td>'+crEsc(i.nome)+'</td><td class="'+(i.ok?'ok':'nok')+'" style="text-align:right;font-weight:700">'+crEsc(i.valor)+'</td><td class="mut">ref.: '+crEsc(i.ref)+'</td></tr>';}).join('')+'</table></div>';
   h+='<div class="sec"><h4>Dados usados</h4><table>'+
      (r?'<tr><td>Receita Federal</td><td>'+crEsc([r.situacao,r.cnae,r.municipio,r.abertura?'aberta em '+new Date(r.abertura+'T12:00').toLocaleDateString('pt-BR'):'',r.capital_social!=null?'capital '+crBRL(r.capital_social):''].filter(Boolean).join(' · '))+'</td></tr>':'<tr><td>Receita Federal</td><td class="mut">não consultada (CPF ou Receita fora do ar)</td></tr>')+
      '<tr><td>Histórico conosco</td><td>'+(hs.titulos_total||0)+' títulos · '+(hs.pagos||0)+' pagos ('+(hs.pagos_em_dia||0)+' em dia) · '+(hs.vencidos_qtd||0)+' vencidos em aberto'+(hs.primeira_operacao?' · desde '+new Date(hs.primeira_operacao).toLocaleDateString('pt-BR'):'')+'</td></tr>'+
      (d.serasa&&d.serasa.ok?'<tr><td>Serasa</td><td>'+crEsc(crSerOrigem(d.serasa))+(d.serasa.restricoes_qtd!=null?' · '+(d.serasa.restricoes_qtd?d.serasa.restricoes_qtd+' restrição(ões)':'sem restrição'):'')+(d.serasa.restricoes_valor?' · total '+crBRL(d.serasa.restricoes_valor):'')+'</td></tr>':'<tr><td>Serasa</td><td class="mut">não usada nesta análise</td></tr>')+
-     '<tr><td>Carteira total em aberto da empresa</td><td>'+crBRL(d.carteira_total)+' <span class="mut">(base da concentração: '+crEsc(CR_PAPEL[k]==='cedente'?'cedente até 10%':'sacado até 2%')+')</span></td></tr></table></div>';
+     '</table></div>';
   if(d.serasa&&d.serasa.ok){var x=d.serasa,dt=x.detalhe||{},nm={pefin:'PEFIN',refin:'REFIN',dividas_vencidas:'Dívidas vencidas',protestos:'Protestos (estado '+(x.uf||'')+')',cheques:'Cheques devolvidos'};
     h+='<div class="sec"><h4>Serasa · '+crEsc(crSerOrigem(x))+'</h4><table>'+(x.situacao_receita?'<tr><td>Receita (Serasa)</td><td>'+crEsc(x.situacao_receita)+'</td></tr>':'')+
       (!x.detalhe&&x.restricoes_qtd!=null?'<tr><td>Restrições</td><td class="'+(x.restricoes_qtd?'nok':'ok')+'">'+(x.restricoes_qtd?x.restricoes_qtd+' registro(s)':'sem restrição')+'</td></tr>':'')+
