@@ -356,10 +356,31 @@ async function abreProduto(context, page, nome, urlEspera) {
 async function entraNoCrednet(context, passo) {
   const page = await fazLogin(context, passo);
   passo('abrir o Crednet');
-  const rel = await abreProduto(context, page, 'Crednet', /cs-reports-web-prod/);
-  if (rel !== page) await page.close().catch(() => {});
-  await rel.waitForURL(/cs-reports-web-prod/, { timeout: 45000 });
-  await rel.locator('#input-multiple-document').waitFor({ timeout: 60000 });
+  await abreProduto(context, page, 'Crednet', /cs-reports-web-prod/);
+  // O Crednet pode abrir na mesma aba, em aba nova ou passar por páginas intermediárias: procura em TODAS
+  // as abas até 60 s. Se não aparecer, clica de novo uma vez e, por fim, diz o que cada aba mostra.
+  const acha = () => context.pages().find((p) => /cs-reports-web-prod/.test(p.url()));
+  let rel = null;
+  for (let i = 0; i < 60 && !rel; i++) {
+    rel = acha();
+    if (!rel) {
+      if (i === 25) await abreProduto(context, page, 'Crednet', /cs-reports-web-prod/).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  if (!rel) {
+    const abas = [];
+    for (const p of context.pages()) abas.push(await diagnostico(p));
+    throw new Error('o Crednet não abriu depois do clique em Acessar. ' + abas.join(' ║ ').slice(0, 1500));
+  }
+  for (const p of context.pages()) if (p !== rel) await p.close().catch(() => {});
+  rel.setDefaultTimeout(30000);
+  passo('esperar a tela do Crednet carregar');
+  try {
+    await rel.locator('#input-multiple-document').waitFor({ timeout: 60000 });
+  } catch (e) {
+    throw new Error('o Crednet abriu mas a tela de consulta não carregou. ' + await diagnostico(rel));
+  }
   // Fecha o "tour" de novidades, se aparecer.
   await rel.getByRole('button', { name: /Pular tour/i }).click({ timeout: 4000 }).catch(() => {});
   return rel;
