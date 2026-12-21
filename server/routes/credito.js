@@ -187,7 +187,7 @@ function novoJob() {
 }
 router.get('/jobs/:id', exigeDiretoria, (req, res) => {
   const t = jobs.get(req.params.id);
-  if (!t) return res.json({ pronto: true, status: 500, resultado: { error: 'A análise se perdeu (o servidor reiniciou no meio). Faça de novo.' } });
+  if (!t) return serasa.quedaAnterior().then((q) => res.json({ pronto: true, status: 500, resultado: { error: 'A análise se perdeu (o servidor reiniciou no meio). Faça de novo.' + serasa.textoQueda(q) } }));
   res.json({ pronto: t.pronto, passo: t.passo, segundos: Math.round((Date.now() - t.inicio) / 1000), status: t.status, resultado: t.resultado });
 });
 router.post('/analisar', exigeDiretoria, (req, res, next) => {
@@ -360,7 +360,7 @@ router.post('/serasa/testar', exigeDiretoria, (req, res) => {
 });
 router.get('/serasa/testar/:id', exigeDiretoria, (req, res) => {
   const t = testesSerasa.get(req.params.id);
-  if (!t) return res.json({ pronto: true, resultado: { ok: false, motivo: 'o teste se perdeu (o servidor reiniciou no meio). Tente de novo.' } });
+  if (!t) return serasa.quedaAnterior().then((q) => res.json({ pronto: true, resultado: { ok: false, motivo: 'o teste se perdeu (o servidor reiniciou no meio). Tente de novo.' + serasa.textoQueda(q) } }));
   res.json({ pronto: t.pronto, passo: t.passo, segundos: Math.round((Date.now() - t.inicio) / 1000), resultado: t.resultado });
 });
 
