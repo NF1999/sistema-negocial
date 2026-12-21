@@ -2063,6 +2063,11 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   <div class="mbody" id="ecBody"></div>
 </div></div>
 
+<div class="modal" id="avModeloModal" style="z-index:70"><div class="sheet" style="max-width:720px">
+  <div class="mh"><div><div class="nm2">Texto padrão da carta</div><div class="rl">modelo do aviso de cessão aos sacados</div></div><button class="x" onclick="avModeloFechar()">×</button></div>
+  <div class="mbody" id="avmBody"></div>
+</div></div>
+
 <div class="modal" id="cvModeloModal"><div class="sheet" style="max-width:720px">
   <div class="mh"><div><div class="nm2" id="cvmTitle">Texto padrão da mensagem</div><div class="rl">modelo usado na relação de vencidos</div></div><button class="x" data-close>×</button></div>
   <div class="mbody" id="cvmBody"></div>
@@ -5658,7 +5663,7 @@ function avToggle(tid){AVISO.sel[tid]=!AVISO.sel[tid];avRender();}
 function avSacTodos(i,val){var sac=AVISO.sacados[i];(sac.titulos||[]).forEach(function(t){AVISO.sel[t.id]=val;});avRender();}
 // monta a carta de um sacado a partir do modelo (textarea) com os placeholders preenchidos
 function avMensagem(sac){
-  var modelo=document.getElementById('avModelo')?document.getElementById('avModelo').value:(AVISO.modelo||'');
+  var modelo=AVISO.modelo||'';
   var listaT=avSelTit(sac).map(function(t){return 'Título '+(t.numero_doc||'—')+'   ·   venc. '+avFmtData(t.dt_vencimento)+'   ·   R$ '+avMoeda(t.valor_titulo);}).join('\n');
   return modelo
     .replace(/{data}/g,avDataExtenso())
@@ -5678,15 +5683,9 @@ function avRender(){
   var totSel=0,sacsComSel=0;
   sacs.forEach(function(sac){var n=avSelTit(sac).length;totSel+=n;if(n)sacsComSel++;});
   var resumo='<div class="avresumo"><b>'+totSel+'</b> título(s) marcado(s) · <b>'+sacsComSel+'</b> sacado(s) receberá(ão) aviso <span class="muted">(1 aviso por sacado, só com os títulos marcados)</span></div>';
-  var banner='';if(AVISO.ultimoEnvio){var u=AVISO.ultimoEnvio;banner='<div class="avresumo" style="border:1px solid #3c7a4e;background:rgba(60,160,90,.12);border-radius:9px;padding:10px 12px;margin-bottom:10px">✅ <b>E-mail enviado</b> para <b>'+esc(u.para)+'</b>'+(u.cco?' (Cco '+esc(u.cco)+')':'')+' pela conta '+esc(u.conta)+'. O servidor de e-mail aceitou a mensagem.'+
-    '<br><span style="font-size:12px">Anexos: '+((u.anexos||[]).map(esc).join(', ')||'nenhum')+'</span>'+
-    '<br><span style="font-size:12px">'+(u.copia_enviados?'Cópia guardada na pasta <b>'+esc(u.pasta_enviados)+'</b> da conta.':'<span style="color:#e8a0a0">Não consegui guardar a cópia em Enviados: '+esc(u.erro_enviados||'pasta não encontrada')+'</span>')+'</span></div>';}
   if(AVISO.cedente_bcc)resumo+='<div class="avresumo" style="font-size:12px">✉ Os e-mails vão com cópia oculta (Cco) para o cedente: <b>'+esc(AVISO.cedente_bcc)+'</b></div>';
-  var head='<div class="avnote">Marque em cada título quais serão avisados. O sistema agrupa os marcados por sacado e gera um aviso para cada um. Em cada sacado dá para <b>gerar os boletos</b> dos títulos marcados e <b>anexar a NF</b> — o <b>E-mail</b> sai direto do sistema (conta da Negocial) com a carta em PDF, os boletos e a NF/pedido do borderô anexados (a NF lida no lançamento vem sozinha do Google Drive). O WhatsApp abre com a carta pronta. Cada envio registra o sacado como avisado.</div>'+
-    '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
-    '<textarea id="avModelo" rows="9" oninput="AVISO.modelo=this.value;avRefreshPreviews()">'+esc(AVISO.modelo||'')+'</textarea>'+
-    (ehDir?'<div style="margin-top:6px"><button class="btnghost" onclick="avSalvarModelo()">Salvar modelo como padrão</button></div>':'')+'</div>'+resumo;
-  head=banner+head;
+  // o texto padrão da carta fica num pop-up (botão), como na Cobrança de vencidos — a tela mostra só os sacados
+  var head='<div class="avacts" style="display:flex;gap:10px;margin-bottom:10px"><button class="btnghost" onclick="avModeloAbrir()" title="Ver ou mudar o texto padrão da carta">✎ Texto padrão da carta</button></div>'+resumo;
   if(!sacs.length){el.innerHTML=head+'<div class="empty">Este borderô não tem títulos com sacado.</div>';return;}
   var corpo=sacs.map(function(sac,i){
     var av=sac.avisado;
@@ -5757,7 +5756,9 @@ function avAnexarNF(i,files){
   toast(files.length+' arquivo(s) anexado(s) ao aviso deste sacado.');
 }
 function avSalvarModelo(){var modelo=document.getElementById('avModelo').value;
-  apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;toast('Modelo salvo como padrão');}).catch(function(e){toast('Falha: '+e.message);});}
+  var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  if(!ehDir){AVISO.modelo=modelo;avModeloFechar();avRefreshPreviews();toast('Texto aplicado nesta tela');return;}
+  apiPatch('/api/operacoes/aviso-modelo',{modelo:modelo},'POST').then(function(r){if(r.error){toast('Erro: '+r.error);return;}AVISO.modelo=modelo;avModeloFechar();avRefreshPreviews();toast('Texto padrão salvo');}).catch(function(e){toast('Falha: '+e.message);});}
 function avEnviar(i,canal){
   var sac=AVISO.sacados[i];if(!avSelTit(sac).length){toast('Marque ao menos um título deste sacado');return;}var msg=avMensagem(sac);
   if(canal==='whatsapp_pdf'){var f2=avFone(sac);if(!f2){toast('Sacado sem celular');return;}
@@ -5775,6 +5776,7 @@ function avEnviar(i,canal){
 // e o mailto não anexa arquivo nenhum. Agora a mensagem sai direto do sistema, com cópia em Enviados.
 function avCompor(i){
   var sac=AVISO.sacados[i];var sel=avSelTit(sac);
+  var bd0=document.getElementById('avBody');AVISO._posLista=bd0?bd0.scrollTop:0;
   var contas=AVISO.contas_email||[];
   var def=(contas.filter(function(c){return c.id==='locaweb';})[0]||contas[0]||{}).id||'';
   var arqSel={};(sac.arquivos||[]).forEach(function(a){arqSel[a.id]=!!a.disponivel;});
@@ -5782,7 +5784,7 @@ function avCompor(i){
     assunto:avAssunto(sel),
     texto:avMensagem(sac),carta:true,boletos:true,arq:arqSel,nfSel:{},enviando:false,carregandoBol:false};
   (AVISO.nf[i]||[]).forEach(function(f,k){AVISO.compor.nfSel[k]=true;});
-  avComporRender();
+  avComporRender();if(bd0)bd0.scrollTop=0;
   // boletos já emitidos destes títulos (2ª via) entram sozinhos como anexo
   if(!(AVISO.boletos[i]||[]).length){
     var comBol=sel.filter(function(t){return t.nosso_numero;});
@@ -5830,9 +5832,27 @@ function avComporRender(){
     '<div class="avacts" style="margin-top:14px"><button class="btnmini-ok" id="avcEnviar" onclick="avComporEnviar()" '+(c.enviando||!contas.length?'disabled':'')+'>'+(c.enviando?'Enviando…':'✉ Enviar e-mail')+'</button>'+(c.enviando?'<span class="muted" style="font-size:12px;align-self:center">Enviando em segundo plano — o andamento fica no canto inferior direito.</span>':'')+
     '<button class="btnghost" onclick="avComporVoltar()">Cancelar</button></div>';
 }
-function avComporVoltar(){AVISO.compor=null;avRender();}
+function avComporVoltar(){AVISO.compor=null;avRender();avRestauraPos(AVISO);}
+// redesenha a lista de sacados sem tirar a tela do lugar (o envio termina em segundo plano)
+function avRenderMantendo(){var bd=document.getElementById('avBody');var y=bd?bd.scrollTop:0;avRender();if(bd)bd.scrollTop=y;}
+// posição da lista guardada ao abrir a tela de e-mail de um sacado
+function avRestauraPos(A){var bd=document.getElementById('avBody');if(!bd)return;
+  var y=(A&&A._posLista!=null)?A._posLista:0;bd.scrollTop=y;
+  // garante que o sacado do envio fique à vista (se a lista mudou de tamanho)
+  requestAnimationFrame(function(){bd.scrollTop=y;});}
+// ===== Texto padrão da carta: pop-up (só fecha no Salvar ou X) =====
+function avModeloAbrir(){
+  var ehDir=(window.NEG_USER&&NEG_USER.nivel==='diretoria');
+  document.getElementById('avmBody').innerHTML=
+    '<div class="avfield"><label>Modelo da carta <span class="muted">(campos automáticos: {data} {sacado} {endereco_sacado} {titulos} {cedente} {cedente_cnpj})</span></label>'+
+    '<textarea id="avModelo" rows="14">'+esc(AVISO.modelo||'')+'</textarea></div>'+
+    '<div class="muted" style="font-size:12px;margin:-4px 0 12px">Este texto vira a carta de cada sacado (PDF, e-mail, WhatsApp e Copiar).'+(ehDir?'':' Só a diretoria grava como padrão; para você, vale até sair desta tela.')+'</div>'+
+    '<div class="avacts" style="display:flex;gap:10px"><button class="btnmini-ok" onclick="avSalvarModelo()">'+(ehDir?'Salvar':'Usar este texto')+'</button></div>';
+  document.getElementById('avModeloModal').classList.add('open');
+}
+function avModeloFechar(){closeModalId('avModeloModal');}
 function avReabrir(A,compor){AVISO=A;A.compor=compor||null;document.getElementById('avTitle').textContent=A.tituloTela||'Aviso de cessão';
-  openModal('avisoModal');if(A.compor)avComporRender();else avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;}
+  openModal('avisoModal');if(A.compor){avComporRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;}else{avRender();avRestauraPos(A);}}
 function avVisivel(A){var m=document.getElementById('avisoModal');return AVISO===A&&m&&m.classList.contains('open');}
 async function avComporEnviar(){
   var A=AVISO,c=A&&A.compor;if(!c||c.enviando)return;var i=c.i,sac=A.sacados[i];
@@ -5847,7 +5867,7 @@ async function avComporEnviar(){
     boletos_html:(c.boletos&&bols.length&&A.conta)?boletoHtml(bols,A.conta):null};
   c.enviando=true;c.falha=null;sac._enviando=true;var subidos=[];
   var job=bgNovo({titulo:'Aviso de cessão → '+(sac.nome||'sacado'),sub:'Gerando os PDFs e enviando para '+c.to,abrir:function(){avReabrir(A,c.enviando||c.falha?c:null);}});
-  if(AVISO===A){A.compor=null;avRender();}
+  if(AVISO===A){A.compor=null;avRender();avRestauraPos(A);}
   try{
     // arquivos anexados agora: guarda no borderô (vai para a pasta dele no Drive) e anexa pelo id
     for(var k=0;k<nfs.length;k++){var f=nfs[k];
@@ -5864,13 +5884,13 @@ async function avComporEnviar(){
     sac.avisado={ultimo:new Date().toISOString(),canais:'email'};
     (sac.envios=sac.envios||[]).unshift({canal:'email',dt_envio:res.quando||new Date().toISOString(),email_de:res.conta,email_para:res.para,email_cco:res.cco,anexos:res.anexos,
       enviados:res.copia_enviados?res.pasta_enviados:('não gravou: '+(res.erro_enviados||''))});
-    A.ultimoEnvio=res;if(avVisivel(A)&&!A.compor){avRender();var bd=document.getElementById('avBody');if(bd)bd.scrollTop=0;}
+    A.ultimoEnvio=res;if(avVisivel(A)&&!A.compor)avRenderMantendo();
     bgAtu(job,{estado:'ok',titulo:'Aviso de cessão enviado',sub:(sac.nome||'')+' · '+res.para+' · '+(res.anexos||[]).length+' anexo(s)'});
   }catch(e){c.enviando=false;c.falha=e.message;sac._enviando=false;
     // arquivos que já subiram para o borderô entram pelo id na nova tentativa (não sobem de novo)
     A.nf[i]=(A.nf[i]||[]).filter(function(f){return subidos.indexOf(f)<0;});
     c.nfSel={};A.nf[i].forEach(function(f,k){c.nfSel[k]=true;});
-    if(avVisivel(A)&&!A.compor)avRender();
+    if(avVisivel(A)&&!A.compor)avRenderMantendo();
     bgAtu(job,{estado:'erro',titulo:'Aviso de cessão NÃO enviado',sub:(sac.nome||'')+' · '+e.message});}
 }
 function avCopiar(i){if(!avSelTit(AVISO.sacados[i]).length){toast('Marque ao menos um título');return;}var msg=avMensagem(AVISO.sacados[i]);
@@ -5941,7 +5961,7 @@ function avMarcar(i,canal,silencioso){
   var body={sacado_id:sac.sacado_id,titulo_ids:sel.map(function(t){return t.id;}),canal:(canal==='manual'?'ambos':canal),texto:avMensagem(sac)};
   apiPatch('/api/operacoes/borderos/'+AVISO.id+'/avisos',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}
-    sac.avisado={ultimo:new Date().toISOString(),canais:body.canal};avRender();
+    sac.avisado={ultimo:new Date().toISOString(),canais:body.canal};if(AVISO&&!AVISO.compor)avRenderMantendo();
     if(!silencioso)toast('Registrado como avisado');
   }).catch(function(e){toast('Falha: '+e.message);});
 }
@@ -9063,7 +9083,7 @@ document.querySelectorAll('.modal').forEach(function(m){
     if(e.target.closest('[data-close]')){closeModal();return;}
     // clicar fora (no fundo): o cadastro só fecha pelo X/Salvar; os demais fecham,
     // mas só se o clique começou e terminou no fundo (evita fechar ao arrastar p/ selecionar texto).
-    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='confirmModal' && m.id!=='agModal' && m.id!=='agAtrModal')closeModal();
+    if(e.target===m && downOnBackdrop && m.id!=='cadModal' && m.id!=='confirmModal' && m.id!=='agModal' && m.id!=='agAtrModal' && m.id!=='avModeloModal')closeModal();
   });
 });
 
