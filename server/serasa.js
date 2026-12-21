@@ -130,13 +130,20 @@ function contaEmailCodigo() {
   return { user, pass, host };
 }
 
-// Acha no texto do e-mail o código de 6 dígitos (de preferência perto da palavra "código").
+// Acha no texto do e-mail o código de 6 dígitos (de preferência perto de "código"/"token").
+// Tira antes o CSS e as tags do HTML: cores como #003302 eram lidas como código (21/12).
+function limpaHtml(h) {
+  return String(h || '').replace(/<(style|head|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&#?\w+;/g, ' ');
+}
 function extraiCodigo(texto) {
   const t = String(texto || '').replace(/\s+/g, ' ');
-  const perto = t.match(/c[oó]digo[^0-9]{0,80}(\d{6})(?!\d)/i) || t.match(/(?<!\d)(\d{6})(?!\d)[^0-9]{0,40}c[oó]digo/i);
-  if (perto) return perto[1];
-  const solto = t.match(/(?<![\d.,\/-])(\d{6})(?![\d.,\/-])/);
-  return solto ? solto[1] : null;
+  const SEIS = '(?<![\\w#/:-]|\\d[.,])(\\d(?: ?\\d){5})(?![\\w/:-]|[.,]\\d)';
+  const pal = 'c[oó]digo|token|verifica[cç][aã]o|confirma[cç][aã]o';
+  const r1 = new RegExp('(?:' + pal + ')[^0-9]{0,120}?' + SEIS, 'i');
+  const r2 = new RegExp(SEIS + '[^0-9]{0,40}(?:' + pal + ')', 'i');
+  const m = t.match(r1) || t.match(r2) || t.match(new RegExp(SEIS));
+  return m ? m[1].replace(/ /g, '') : null;
 }
 
 // Espera até 2 min o e-mail da Serasa chegar (Entrada ou Spam) e devolve o código.
@@ -186,14 +193,14 @@ async function codigoDoEmail(desde) {
               const m = await client.fetchOne(String(c.uid), { source: true }, { uid: true }).catch(() => null);
               if (m && m.source) {
                 const msg = await simpleParser(m.source, { skipImageLinks: true, skipTextToHtml: true });
-                cod = extraiCodigo((msg.text || '') + ' ' + String(msg.html || '').replace(/<[^>]+>/g, ' '));
+                cod = extraiCodigo(msg.text || '') || extraiCodigo(limpaHtml(msg.html));
               }
             }
-            if (cod && (!achado || c.quando > achado.quando)) { achado = { cod, quando: c.quando }; break; }
+            if (cod && (!achado || c.quando > achado.quando)) { achado = { cod, quando: c.quando, assunto: c.assunto }; break; }
           }
         } finally { lock.release(); }
       }
-      if (achado) return achado.cod;
+      if (achado) return achado;
     } catch (e) {
       ultimoErro = e;
       if (e.authenticationFailed || /AUTHENTICATIONFAILED|invalid credentials/i.test(String(e.responseText || e.message || ''))) {
@@ -240,15 +247,20 @@ async function fazLogin(context, passo) {
   // O robô lê o código na caixa de e-mail (decisão do Leo, 21/12) e digita.
   if (/\/mfa/i.test(new URL(page.url()).pathname)) {
     passo('ler o código de confirmação no e-mail');
-    const codigo = await codigoDoEmail(desde);
+    const email = await codigoDoEmail(desde);
+    const codigo = email.cod;
     passo('digitar o código de confirmação');
     const caixas = page.locator('input[id^="otp_"], input[name^="otp_"], input[autocomplete="one-time-code"]');
     const qtd = await caixas.count();
-    if (qtd >= 6) {
-      for (let i = 0; i < 6; i++) { await caixas.nth(i).fill(''); await caixas.nth(i).pressSequentially(codigo[i], { delay: 40 }); }
-    } else if (qtd >= 1) {
-      await caixas.first().pressSequentially(codigo, { delay: 60 });
-    } else throw new Error('não achei as caixas do código na tela da Serasa. ' + await diagnostico(page));
+    if (!qtd) throw new Error('não achei as caixas do código na tela da Serasa. ' + await diagnostico(page));
+    // Digita como uma pessoa: clica na 1ª caixa e o próprio site pula para a seguinte.
+    await caixas.first().click();
+    await page.keyboard.type(codigo, { delay: 120 });
+    const lido = async () => (await caixas.evaluateAll((els) => els.map((e) => e.value || '').join(''))).replace(/\D/g, '');
+    if (qtd >= 6 && (await lido()) !== codigo) {
+      for (let i = 0; i < 6; i++) { await caixas.nth(i).click(); await caixas.nth(i).fill(''); await page.keyboard.type(codigo[i], { delay: 60 }); }
+    }
+    const naTela = await lido();
     const validar = page.getByRole('button', { name: /Validar c[oó]digo/i }).first();
     await page.waitForFunction((b) => b && !b.disabled, await validar.elementHandle().catch(() => null), { timeout: 10000 }).catch(() => {});
     await validar.click({ timeout: 10000 }).catch(() => caixas.last().press('Enter').catch(() => {}));
@@ -256,7 +268,12 @@ async function fazLogin(context, passo) {
     try {
       await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 45000 });
     } catch (e) {
-      throw new Error('a Serasa não aceitou o código do e-mail (' + codigo.replace(/\d(?=\d{2})/g, '•') + '). ' + await diagnostico(page));
+      const aviso = ((await page.locator('body').innerText().catch(() => '')).match(/[^\n]*(inv[aá]lid|expirad|incorret|tente novamente|bloquead)[^\n]*/i) || [])[0];
+      const hora = (d) => new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia' });
+      throw new Error('a Serasa não aceitou o código do e-mail. Código lido: ' + codigo.replace(/\d(?=\d{2})/g, '•')
+        + ' (nas caixas: ' + (naTela ? naTela.replace(/\d(?=\d{2})/g, '•') : 'vazio') + '), e-mail "' + String(email.assunto || '').slice(0, 80)
+        + '" das ' + hora(email.quando) + ' (login às ' + hora(desde + 60000) + ')'
+        + (aviso ? '. A Serasa disse: ' + aviso.trim().slice(0, 200) : '') + '. ' + await diagnostico(page));
     }
   }
   passo('esperar o menu de produtos (login aceito?)');
@@ -577,4 +594,4 @@ async function testarLogin(aoPasso) {
   }
 }
 
-module.exports = { _teste: { camposDoCheque, fmtValor, extraiCodigo }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
+module.exports = { _teste: { camposDoCheque, fmtValor, extraiCodigo, limpaHtml }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
