@@ -202,6 +202,87 @@ let fila = Promise.resolve();
 
 // doc = CNPJ/CPF; opt.uf = estado do cliente (para o protesto estadual).
 // Retorna { ok, score, restricoes_qtd, restricoes_valor, protestos_qtd, acoes_qtd, pdf(Buffer), motivo, ... }
+// ---------- Consulta de CHEQUE (pedido do Leo, 21/12/2026) ----------
+// Toda consulta de cheque entra no Crednet com os dados do cheque (CMC7 ou banco/agência/conta/nº)
+// para saber se ele está sustado, roubado ou extraviado. O formulário de cheque do Crednet ainda não
+// foi mapeado com o Leo: o robô procura os campos por texto/placeholder/nome. Se não achar, PARA
+// ANTES de "Gerar relatório" (nada é cobrado) e o erro diz o que ele viu na tela.
+const SEL_TEXTO = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit])';
+async function achaCampo(rel, padroes) {
+  const ehTexto = async (el) => (await el.isVisible().catch(() => false))
+    && !/checkbox|radio|hidden|button|submit/i.test(String(await el.getAttribute('type').catch(() => '') || ''))
+    && /input|textarea/i.test(String(await el.evaluate((e) => e.tagName).catch(() => '')));
+  for (const re of padroes) {
+    const porRotulo = rel.getByLabel(re).first();
+    if (await ehTexto(porRotulo)) return porRotulo;
+    const porPh = rel.getByPlaceholder(re).first();
+    if (await ehTexto(porPh)) return porPh;
+  }
+  const attrs = await rel.$$eval(SEL_TEXTO, (els) => els.map((e, i) => ({ i, t: [e.name, e.id, e.getAttribute('formcontrolname'), e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' '), vis: !!(e.offsetWidth || e.offsetHeight) })));
+  for (const re of padroes) {
+    const a = attrs.find((x) => x.vis && re.test(x.t));
+    if (a) return rel.locator(SEL_TEXTO).nth(a.i);
+  }
+  return null;
+}
+
+async function abreOpcaoCheque(rel) {
+  // caixa/aba/botão "Cheque" (ex.: "Consultar cheque", "Incluir dados do cheque")
+  const alvos = [
+    rel.getByRole('checkbox', { name: /cheque/i }), rel.getByRole('switch', { name: /cheque/i }),
+    rel.getByRole('tab', { name: /cheque/i }), rel.getByRole('radio', { name: /cheque/i }),
+    rel.getByRole('button', { name: /cheque/i }), rel.locator('mat-checkbox, mat-slide-toggle, label').filter({ hasText: /cheque/i }),
+  ];
+  for (const a of alvos) {
+    const el = a.first();
+    if (await el.isVisible().catch(() => false)) {
+      const marcado = await el.isChecked().catch(() => false);
+      if (!marcado) await el.click().catch(() => {});
+      await rel.waitForTimeout(800);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function preencheCheque(rel, ch) {
+  const abriu = await abreOpcaoCheque(rel);
+  const cmc = await achaCampo(rel, [/cmc\s*-?\s*7/i]);
+  if (cmc && ch.cmc7 && String(ch.cmc7).length === 30) {
+    await cmc.click(); await cmc.pressSequentially(String(ch.cmc7), { delay: 30 });
+    return 'cmc7';
+  }
+  const banco = await achaCampo(rel, [/^banco/i, /banco/i]);
+  const ag = await achaCampo(rel, [/ag[eê]ncia/i]);
+  const conta = await achaCampo(rel, [/conta/i]);
+  const num = await achaCampo(rel, [/n[uú]mero do cheque/i, /cheque/i]);
+  if (banco && ag && conta && num) {
+    const dig = (s) => String(s || '').replace(/\D/g, '');
+    await banco.fill(dig(ch.banco)); await ag.fill(dig(ch.agencia));
+    await conta.fill(dig(ch.conta)); await num.fill(dig(ch.numero));
+    return 'campos';
+  }
+  throw new Error((abriu ? 'abri a opção de cheque, mas ' : '') + 'não achei onde digitar os dados do cheque no Crednet. NADA FOI COBRADO. ' + await diagnostico(rel));
+}
+
+// Lê o que o relatório diz do cheque informado.
+function leCheque(txt, ch) {
+  const t = String(txt || '');
+  const num = String(ch && ch.numero || '').replace(/^0+/, '');
+  const ruim = /(sustad|roubad|furtad|extraviad|cancelad|bloquead|ocorr[eê]ncia de cheque)/i;
+  // trechos que falam de cheque
+  const trechos = [];
+  const linhas = t.split(/\n/);
+  linhas.forEach((l, i) => { if (/cheque/i.test(l)) trechos.push(linhas.slice(Math.max(0, i - 1), i + 4).join(' ').replace(/\s+/g, ' ').trim()); });
+  const sobreEste = trechos.filter((x) => num && x.replace(/\D/g, ' ').split(' ').some((n) => n.replace(/^0+/, '') === num));
+  const alvo = sobreEste.length ? sobreEste : trechos;
+  const alerta = alvo.find((x) => ruim.test(x) && !/nada consta|n[aã]o (h[aá]|consta)|sem (registro|ocorr)/i.test(x));
+  if (alerta) return { situacao: 'alerta', trecho: alerta.slice(0, 400) };
+  const limpo = alvo.find((x) => /nada consta|n[aã]o (h[aá]|consta)|sem (registro|ocorr)|nenhum/i.test(x));
+  if (limpo) return { situacao: 'ok', trecho: limpo.slice(0, 400) };
+  return { situacao: 'conferir', trecho: (alvo[0] || '').slice(0, 400) };
+}
+
 function consultar(doc, opt = {}) {
   const job = fila.then(() => consultarAgora(doc, opt));
   fila = job.catch(() => {});
@@ -240,6 +321,10 @@ async function consultarAgora(doc, opt = {}) {
         await rel.locator('mat-option, [role=option]').filter({ hasText: new RegExp('^\\s*' + estado + '\\s*$') }).first().click();
       }
     }
+    if (opt.cheque) {
+      passo('informar os dados do cheque');
+      opt.cheque.modo = await preencheCheque(rel, opt.cheque);
+    }
     passo('gerar o relatório');
     const gerar = rel.getByRole('button', { name: /Gerar relat[oó]rio/i }).first();
     await rel.waitForFunction(() => {
@@ -260,7 +345,8 @@ async function consultarAgora(doc, opt = {}) {
     passo('gerar o PDF');
     await rel.emulateMedia({ media: 'screen' });
     const pdf = await rel.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
-    return { ok: true, relatorio: 'Crednet', uf, ...dados, pdf };
+    const chq = opt.cheque ? leCheque(txt, opt.cheque) : null;
+    return { ok: true, relatorio: 'Crednet', uf, ...dados, cheque: chq, pdf };
   } catch (e) {
     const m = String((e && e.message) || e).split('\n')[0].slice(0, 1200);
     return { ok: false, motivo: `o robô parou ao ${etapa} (${m})` };
@@ -279,8 +365,16 @@ async function testarLogin() {
   const t0 = Date.now();
   try {
     nav = await abreNavegador();
-    await entraNoCrednet(nav.context, passo);
-    return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576) };
+    const rel = await entraNoCrednet(nav.context, passo);
+    // O que a tela do Crednet oferece sobre cheque (para mapear a consulta de cheque sem gastar nada).
+    let cheque = '';
+    try {
+      const txt = await rel.locator('body').innerText();
+      const linhas = txt.split(/\n/).map((l) => l.trim()).filter((l) => /cheque|cmc/i.test(l));
+      cheque = [...new Set(linhas)].slice(0, 8).join(' | ');
+      if (!cheque) cheque = 'a tela inicial do Crednet não mostra nada sobre cheque';
+    } catch (e) { /* só informativo */ }
+    return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576), cheque };
   } catch (e) {
     return { ok: false, motivo: `o robô parou ao ${etapa} (${String((e && e.message) || e).split('\n')[0].slice(0, 1200)})` };
   } finally {
@@ -288,4 +382,4 @@ async function testarLogin() {
   }
 }
 
-module.exports = { status, consultar, testarLogin, leRelatorio, ESTADOS, URL_CREDNET };
+module.exports = { status, consultar, testarLogin, leRelatorio, leCheque, ESTADOS, URL_CREDNET };
