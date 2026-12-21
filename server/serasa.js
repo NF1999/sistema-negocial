@@ -70,12 +70,32 @@ async function abreNavegador() {
   // Vigia: se a página do navegador cair (falta de memória) ou o robô passar de 5 min, fecha o navegador.
   // Sem isso o robô ficava esperando para sempre ("abrir o Crednet 356 s", 21/12).
   const nav = { browser, context, queda: null };
-  const derruba = (motivo) => { if (!nav.queda) { nav.queda = motivo; browser.close().catch(() => {}); } };
-  context.on('page', (p) => p.on('crash', () => derruba('a página da Serasa travou no navegador do robô (provável falta de memória no servidor)')));
-  const vigia = setTimeout(() => derruba('passou de 5 minutos sem terminar'), 5 * 60000);
+  const derruba = async (motivo, olhar) => {
+    if (nav.queda) return;
+    nav.queda = motivo;
+    if (olhar) { // antes de fechar, anota o que cada aba mostrava (no máximo 8 s)
+      const vistos = await Promise.race([
+        Promise.all(context.pages().map((p) => diagnostico(p))),
+        new Promise((r) => setTimeout(() => r([]), 8000)),
+      ]).catch(() => []);
+      if (vistos.length) nav.queda = motivo + '. Na tela: ' + vistos.join(' ║ ').slice(0, 1500);
+    }
+    browser.close().catch(() => {});
+  };
+  context.on('page', (p) => p.on('crash', () => derruba('a página da Serasa travou no navegador do robô (provável falta de memória no servidor)', false)));
+  const vigia = setTimeout(() => derruba('passou de 8 minutos sem terminar', true), 8 * 60000);
   if (vigia.unref) vigia.unref();
   browser.on('disconnected', () => clearTimeout(vigia));
   return nav;
+}
+
+// Guarda quanto tempo cada passo levou, para o erro mostrar onde o tempo foi gasto.
+function linhaDoTempo() {
+  const t0 = Date.now(); const l = [];
+  return {
+    marca(p) { l.push([p, Math.round((Date.now() - t0) / 1000)]); },
+    texto() { return l.map(([p, s]) => `${s}s ${p}`).join(' → ') + ` → ${Math.round((Date.now() - t0) / 1000)}s fim`; },
+  };
 }
 
 // Mensagem de erro: se o vigia derrubou o navegador, explica isso em vez do erro técnico de "fechado".
@@ -253,11 +273,13 @@ async function fazLogin(context, passo) {
       await botao.elementHandle(), { timeout: 10000 }).catch(() => {});
     await botao.click({ timeout: 10000 }).catch(() => login.senha.press('Enter'));
   } else await login.senha.press('Enter');
-  // Se continuar na tela de login depois de alguns segundos, tenta o Enter uma vez.
+  // Se continuar na tela de login depois de alguns segundos, tenta o Enter uma vez. Depois espera até 60 s
+  // a Serasa ir para a tela do código (/mfa) ou para o menu (a tela do código às vezes demora a aparecer).
   const saiu = (u) => !/\/login/i.test(u.pathname) || /\/mfa/i.test(u.pathname);
   await page.waitForURL(saiu, { timeout: 8000 })
     .catch(() => login.senha.press('Enter').catch(() => {}));
-  await page.waitForURL(saiu, { timeout: 20000 }).catch(() => {});
+  passo('esperar a resposta do login');
+  await page.waitForURL(saiu, { timeout: 60000 }).catch(() => {});
   // Desde 21/12/2026 a Serasa pede um código de 6 dígitos enviado por e-mail (tela /login/mfa).
   // O robô lê o código na caixa de e-mail (decisão do Leo, 21/12) e digita.
   if (/\/mfa/i.test(new URL(page.url()).pathname)) {
@@ -502,7 +524,8 @@ async function consultarChequeAgora(doc, ch) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ch.bom_para || ''))) return { ok: false, motivo: 'falta a data do cheque.' };
   if (!(Number(ch.valor) > 0)) return { ok: false, motivo: 'falta o valor do cheque.' };
   let etapa = 'abrir o navegador';
-  const passo = (p) => { etapa = p; };
+  const tempos = linhaDoTempo();
+  const passo = (p) => { etapa = p; tempos.marca(p); };
   let nav = null;
   try {
     nav = await abreNavegador();
@@ -566,7 +589,7 @@ async function consultarChequeAgora(doc, ch) {
     const pdf = await res_pg.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
     return { ok: true, relatorio: 'Achei-Recheque', cheque: res, pdf };
   } catch (e) {
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
@@ -586,7 +609,8 @@ async function consultarAgora(doc, opt = {}) {
   const uf = String(opt.uf || 'BA').toUpperCase();
   const estado = ESTADOS[uf] || 'Bahia';
   let etapa = 'abrir o navegador';
-  const passo = (p) => { etapa = p; if (opt.aoPasso) opt.aoPasso(p); };
+  const tempos = linhaDoTempo();
+  const passo = (p) => { etapa = p; tempos.marca(p); if (opt.aoPasso) opt.aoPasso(p); };
   let nav = null;
   try {
     nav = await abreNavegador();
@@ -632,7 +656,7 @@ async function consultarAgora(doc, opt = {}) {
     const pdf = await rel.pdf({ format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } });
     return { ok: true, relatorio: 'Crednet', uf, ...dados, pdf };
   } catch (e) {
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
@@ -643,7 +667,8 @@ async function testarLogin(aoPasso) {
   const s = status();
   if (!s.pronto) return { ok: false, motivo: s.motivo };
   let etapa = 'abrir o navegador';
-  const passo = (p) => { etapa = p; if (aoPasso) aoPasso(p); };
+  const tempos = linhaDoTempo();
+  const passo = (p) => { etapa = p; tempos.marca(p); if (aoPasso) aoPasso(p); };
   let nav = null;
   const t0 = Date.now();
   try {
@@ -651,7 +676,7 @@ async function testarLogin(aoPasso) {
     const rel = await entraNoCrednet(nav.context, passo);
     return { ok: true, segundos: Math.round((Date.now() - t0) / 1000), memoria_mb: Math.round(process.memoryUsage().rss / 1048576) };
   } catch (e) {
-    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)})` };
+    return { ok: false, motivo: `o robô parou ao ${etapa} (${motivoErro(nav, e)}) · Tempos: ${tempos.texto()}` };
   } finally {
     if (nav) await nav.browser.close().catch(() => {});
   }
