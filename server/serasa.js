@@ -113,6 +113,79 @@ async function diagnostico(page) {
   } catch (e) { return ''; }
 }
 
+// ---------- Código de confirmação (MFA) lido no e-mail ----------
+// Caixa que recebe o código da Serasa: SERASA_EMAIL_USUARIO/SERASA_EMAIL_SENHA no Render; se não houver,
+// usa a conta Yahoo do e-mail embutido (MAIL_YAHOO_USER/MAIL_YAHOO_PASS). No Yahoo é "senha de app".
+function contaEmailCodigo() {
+  const user = process.env.SERASA_EMAIL_USUARIO || process.env.MAIL_YAHOO_USER;
+  const pass = process.env.SERASA_EMAIL_SENHA || process.env.MAIL_YAHOO_PASS;
+  if (!user || !pass) return null;
+  const dominio = String(user).split('@')[1] || '';
+  let host = process.env.SERASA_EMAIL_IMAP_HOST;
+  if (!host) host = /yahoo|ymail|rocketmail/i.test(dominio) ? 'imap.mail.yahoo.com'
+    : /gmail/i.test(dominio) ? 'imap.gmail.com' : /outlook|hotmail|live/i.test(dominio) ? 'outlook.office365.com' : 'imap.email-ssl.com.br';
+  return { user, pass, host };
+}
+
+// Acha no texto do e-mail o código de 6 dígitos (de preferência perto da palavra "código").
+function extraiCodigo(texto) {
+  const t = String(texto || '').replace(/\s+/g, ' ');
+  const perto = t.match(/c[oó]digo[^0-9]{0,80}(\d{6})(?!\d)/i) || t.match(/(?<!\d)(\d{6})(?!\d)[^0-9]{0,40}c[oó]digo/i);
+  if (perto) return perto[1];
+  const solto = t.match(/(?<![\d.,\/-])(\d{6})(?![\d.,\/-])/);
+  return solto ? solto[1] : null;
+}
+
+// Espera até 2 min o e-mail da Serasa chegar (Entrada ou Spam) e devolve o código.
+async function codigoDoEmail(desde) {
+  const conta = contaEmailCodigo();
+  if (!conta) throw new Error('a Serasa pediu código por e-mail e a caixa de e-mail não está cadastrada no Render (SERASA_EMAIL_USUARIO e SERASA_EMAIL_SENHA)');
+  const { ImapFlow } = require('imapflow');
+  const { simpleParser } = require('mailparser');
+  const fim = Date.now() + 120000;
+  let ultimoErro = null;
+  while (Date.now() < fim) {
+    const client = new ImapFlow({ host: conta.host, port: 993, secure: true, auth: { user: conta.user, pass: conta.pass },
+      logger: false, socketTimeout: 30000, greetingTimeout: 15000, connectionTimeout: 15000 });
+    try {
+      await client.connect();
+      const pastas = ['INBOX'];
+      for (const mb of await client.list().catch(() => [])) {
+        if (/junk/i.test(mb.specialUse || '') || /^(bulk|spam|lixo eletr)/i.test(mb.name || '')) pastas.push(mb.path);
+      }
+      let achado = null;
+      for (const pasta of pastas) {
+        const lock = await client.getMailboxLock(pasta).catch(() => null);
+        if (!lock) continue;
+        try {
+          const uids = await client.search({ since: new Date(desde - 86400000) }, { uid: true }).catch(() => []);
+          for (const uid of (uids || []).slice(-15).reverse()) {
+            const m = await client.fetchOne(String(uid), { envelope: true, internalDate: true, source: true }, { uid: true });
+            if (!m) continue;
+            const quando = new Date(m.internalDate || (m.envelope && m.envelope.date) || 0).getTime();
+            if (quando < desde) continue;
+            const de = ((m.envelope && m.envelope.from) || []).map((f) => (f.address || '') + ' ' + (f.name || '')).join(' ');
+            const assunto = (m.envelope && m.envelope.subject) || '';
+            if (!/serasa|experian/i.test(de + ' ' + assunto)) continue;
+            const msg = await simpleParser(m.source);
+            const cod = extraiCodigo(assunto + ' ' + (msg.text || '') + ' ' + String(msg.html || '').replace(/<[^>]+>/g, ' '));
+            if (cod && (!achado || quando > achado.quando)) achado = { cod, quando };
+          }
+        } finally { lock.release(); }
+      }
+      if (achado) return achado.cod;
+    } catch (e) {
+      ultimoErro = e;
+      if (e.authenticationFailed || /AUTHENTICATIONFAILED|invalid credentials/i.test(String(e.responseText || e.message || ''))) {
+        throw new Error('a caixa de e-mail recusou o acesso do robô (no Yahoo precisa ser uma "senha de app", não a senha normal)');
+      }
+    } finally { try { await client.logout(); } catch (e) { try { client.close(); } catch (e2) {} } }
+    await new Promise((r) => setTimeout(r, 6000));
+  }
+  throw new Error('o código da Serasa não chegou no e-mail ' + conta.user.replace(/^(..).*(@.*)$/, '$1•••$2') + ' em 2 minutos'
+    + (ultimoErro ? ' (último erro do e-mail: ' + String(ultimoErro.message || ultimoErro).slice(0, 120) + ')' : ''));
+}
+
 // Faz o login e devolve a página "Meus produtos".
 async function fazLogin(context, passo) {
   const page = await context.newPage();
@@ -131,6 +204,7 @@ async function fazLogin(context, passo) {
   await login.senha.pressSequentially(process.env.SERASA_SENHA, { delay: 60 });
   await login.senha.press('Tab').catch(() => {});
   passo('clicar em Acessar');
+  const desde = Date.now() - 60000; // o código por e-mail tem de ser mais novo que isso
   const botao = login.frame.getByRole('button', { name: /^\s*(acessar|entrar)\s*$/i }).first();
   if (await botao.count()) {
     await login.frame.waitForFunction((b) => b && !b.disabled && b.getAttribute('aria-disabled') !== 'true',
@@ -138,8 +212,33 @@ async function fazLogin(context, passo) {
     await botao.click({ timeout: 10000 }).catch(() => login.senha.press('Enter'));
   } else await login.senha.press('Enter');
   // Se continuar na tela de login depois de alguns segundos, tenta o Enter uma vez.
-  await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 8000 })
+  const saiu = (u) => !/\/login/i.test(u.pathname) || /\/mfa/i.test(u.pathname);
+  await page.waitForURL(saiu, { timeout: 8000 })
     .catch(() => login.senha.press('Enter').catch(() => {}));
+  await page.waitForURL(saiu, { timeout: 20000 }).catch(() => {});
+  // Desde 21/12/2026 a Serasa pede um código de 6 dígitos enviado por e-mail (tela /login/mfa).
+  // O robô lê o código na caixa de e-mail (decisão do Leo, 21/12) e digita.
+  if (/\/mfa/i.test(new URL(page.url()).pathname)) {
+    passo('ler o código de confirmação no e-mail');
+    const codigo = await codigoDoEmail(desde);
+    passo('digitar o código de confirmação');
+    const caixas = page.locator('input[id^="otp_"], input[name^="otp_"], input[autocomplete="one-time-code"]');
+    const qtd = await caixas.count();
+    if (qtd >= 6) {
+      for (let i = 0; i < 6; i++) { await caixas.nth(i).fill(''); await caixas.nth(i).pressSequentially(codigo[i], { delay: 40 }); }
+    } else if (qtd >= 1) {
+      await caixas.first().pressSequentially(codigo, { delay: 60 });
+    } else throw new Error('não achei as caixas do código na tela da Serasa. ' + await diagnostico(page));
+    const validar = page.getByRole('button', { name: /Validar c[oó]digo/i }).first();
+    await page.waitForFunction((b) => b && !b.disabled, await validar.elementHandle().catch(() => null), { timeout: 10000 }).catch(() => {});
+    await validar.click({ timeout: 10000 }).catch(() => caixas.last().press('Enter').catch(() => {}));
+    passo('esperar a Serasa aceitar o código');
+    try {
+      await page.waitForURL((u) => !/\/login/i.test(u.pathname), { timeout: 45000 });
+    } catch (e) {
+      throw new Error('a Serasa não aceitou o código do e-mail (' + codigo.replace(/\d(?=\d{2})/g, '•') + '). ' + await diagnostico(page));
+    }
+  }
   passo('esperar o menu de produtos (login aceito?)');
   try {
     // Login aceito = saiu da tela de login OU já aparecem os cartões de produtos.
@@ -458,4 +557,4 @@ async function testarLogin() {
   }
 }
 
-module.exports = { _teste: { camposDoCheque, fmtValor }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
+module.exports = { _teste: { camposDoCheque, fmtValor, extraiCodigo }, status, consultar, consultarCheque, testarLogin, leRelatorio, leRecheque, ESTADOS, URL_CREDNET };
