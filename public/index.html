@@ -2373,6 +2373,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
       </details>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin:6px 0 4px"><button class="mini" onclick="crLimpar()">Limpar</button><button class="mini on" id="crBtn" onclick="crAnalisar()">Analisar</button></div>
+    <div id="crChqRes"></div>
     <div id="crRes_ced"></div><div id="crRes_sac"></div>
   </div>
 </div></div>
@@ -2388,7 +2389,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
     <div id="chqMsg" style="font-size:12.5px;color:var(--muted);margin:4px 0 6px"></div>
     <div id="chqCards"></div>
     <div style="font-size:12px;color:var(--muted);margin:6px 0">A caixa "Consultar Serasa" faz a consulta paga no <b>Achei-Recheque</b> com os dados do cheque (banco, agência, conta, nº, data e valor), para saber se está sustado. Nenhum extra cobrado é marcado. A linha de baixo (CMC7) se confere sozinha: ✓ verde = certa.</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin:6px 0 4px"><button class="mini" onclick="chqNovo()">+ Cheque à mão</button><button class="mini" onclick="chqLimpar()">Limpar</button><button class="mini on" id="chqBtn" onclick="chqGravar()">Cadastrar sacados</button></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin:6px 0 4px"><button class="mini" onclick="chqVolta()">← Análise de crédito</button><button class="mini" onclick="chqNovo()">+ Cheque à mão</button><button class="mini" onclick="chqLimpar()">Limpar</button><button class="mini on" id="chqBtn" onclick="chqGravar()">Cadastrar sacados</button></div>
   </div>
 </div></div>
 
@@ -8953,7 +8954,7 @@ function openCredito(pes,papel){
   if(pes&&pes.id){var k=papel==='cedente'?'ced':'sac';CR.p[k]={id:pes.id,nome:pes.nome};document.getElementById('cr'+CR_K[k]+'Input').value=pes.nome;}
   openModal('credModal');
 }
-function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={ced:null,sac:null};
+function crLimpar(){CR.p={ced:{id:null,nome:''},sac:{id:null,nome:''}};CR.res={ced:null,sac:null};var cq=document.getElementById('crChqRes');if(cq)cq.innerHTML='';
   document.querySelectorAll('#credModal input').forEach(function(i){if(i.type==='checkbox')i.checked=false;else i.value='';});
   ['ced','sac'].forEach(function(k){document.getElementById('crRes_'+k).innerHTML='';document.getElementById('cr'+CR_K[k]+'PdfSt').innerHTML='';});}
 ['ced','sac'].forEach(function(k){var tm=null,K=CR_K[k],inp=document.getElementById('cr'+K+'Input');if(!inp)return;
@@ -9150,7 +9151,7 @@ async function chqGravar(){chqLeTela();if(!CHQ.lista.length){toast('Mande a foto
     try{
       set(gearHTML(16)+' cadastrando o sacado…');
       var r=await fetch('/api/operacoes/sacados/ensure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cpf_cnpj:ch.cpf_cnpj,nome:ch.nome})});
-      var sac=await r.json();if(!r.ok)throw new Error(sac.error||('erro '+r.status));
+      var sac=await r.json();if(!r.ok)throw new Error(sac.error||('erro '+r.status));ch.sac={id:sac.id,nome:sac.nome};
       var h=(sac.novo?'✓ Sacado cadastrado: ':'✓ Já era cadastrado: ')+'<b>'+crEsc(sac.nome)+'</b>';
       set(h+(ch.consultar?' · '+gearHTML(16)+' consultando o cheque na Serasa (até 2 minutos)…':' · gravando…'));
       r=await fetch('/api/credito/cheques/gravar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pessoa_id:sac.id,
@@ -9160,12 +9161,31 @@ async function chqGravar(){chqLeTela();if(!CHQ.lista.length){toast('Mande a foto
       ch.feito=true;
       if(g.link_foto)h+=' · <a href="'+crEsc(g.link_foto)+'" target="_blank" rel="noopener">foto na pasta</a>';
       else if(g.erro_drive)h+=' · foto não foi para o Drive ('+crEsc(g.erro_drive)+')';
-      if(g.serasa)h+=chqSerasaHTML(g.serasa);
+      if(g.serasa){h+=chqSerasaHTML(g.serasa);ch.serasa=g.serasa;}
+      ch.link_foto=g.link_foto||null;
       set(h);
     }catch(e){set('✗ '+crEsc(e.message));}
   }
   btn.disabled=false;btn.textContent='Cadastrar sacados';
+  // volta para a Análise de crédito com os cheques e o sacado preenchidos (pedido do Leo, 21/12)
+  if(CHQ.lista.some(function(c){return c.feito;}))chqVolta();
 }
+// Volta para a Análise de crédito: lista os cheques cadastrados (com o resultado da Serasa) e põe o 1º sacado no campo Sacado.
+function chqVolta(){chqLeTela();var feitos=CHQ.lista.filter(function(c){return c.feito&&c.sac;});
+  var box=document.getElementById('crChqRes');
+  box.innerHTML=feitos.length?('<div class="crparte"><div class="crph">Cheques pela foto <span>(clique em "Analisar" para pôr o emitente no campo Sacado)</span></div>'+feitos.map(function(c,i){
+    var sit=c.serasa?(c.serasa.ok?(c.serasa.cheque&&c.serasa.cheque.situacao==='alerta'?'<b style="color:#ff8a7a">⚠ ALERTA</b>':c.serasa.cheque&&c.serasa.cheque.situacao==='ok'?'<b style="color:#5fd38d">✓ nada consta</b>':'consultado: confira o PDF'):'Serasa não feita'):'sem consulta';
+    return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 0;border-top:1px solid var(--line)">'+
+      '<span style="flex:1;min-width:220px"><b>'+crEsc(c.sac.nome)+'</b> · '+crEsc(c.banco||'')+' ag '+crEsc(c.agencia||'')+' · nº '+crEsc(c.numero||'')+(c.valor?' · '+crBRL(c.valor):'')+(c.bom_para?' · '+crEsc(c.bom_para.split('-').reverse().join('/')):'')+'</span>'+
+      '<span>'+sit+'</span>'+(c.serasa&&c.serasa.link?'<a href="'+crEsc(c.serasa.link)+'" target="_blank" rel="noopener" style="color:var(--accent)">PDF</a>':'')+
+      '<button class="mini" onclick="chqAnalisa('+CHQ.lista.indexOf(c)+')">Analisar</button></div>';}).join('')+'</div>'):'';
+  if(feitos.length&&!CR.p.sac.id)chqAnalisa(CHQ.lista.indexOf(feitos[0]),true);
+  openCredito();
+}
+function chqAnalisa(i,semToast){var c=CHQ.lista[i];if(!c||!c.sac)return;CR.p.sac={id:c.sac.id,nome:c.sac.nome};CR.res.sac=null;
+  document.getElementById('crSacInput').value=c.sac.nome;document.getElementById('crRes_sac').innerHTML='';
+  var v=document.getElementById('crValor');if(v&&c.valor&&(!v.value||!semToast))v.value=fmtM(c.valor);
+  if(!semToast)toast('Sacado: '+c.sac.nome);}
 function chqSerasaHTML(s){
   if(!s.ok)return '<div class="chqres conferir">Consulta Serasa não feita: '+crEsc(s.motivo||'')+'</div>';
   var c=s.cheque||{situacao:'conferir'};
