@@ -120,7 +120,7 @@ function analisar(d) {
   }
   if (p.restricao) { car -= 100; add('forte', `Cadastro com restrição interna: ${p.restricao}.`, 'carater'); }
   if (p.status === 'B') { car -= 60; add('forte', 'Cadastro marcado como Bloqueado.', 'carater'); }
-  if (p.inativo) add('atencao', 'Cadastro está como Inativo.', 'carater');
+  if (p.inativo) add('forte', 'Cadastro está como INATIVO conosco (a análise segue completa mesmo assim).', 'carater');
   if (restQ !== null) {
     if (restQ > 0) {
       // apostila: pesar as negativas pelo porte da empresa
@@ -243,7 +243,7 @@ function analisar(d) {
   let impeditivo = false;
   if (rec && rec.situacao) {
     const sit = String(rec.situacao).toUpperCase();
-    if (sit !== 'ATIVA') { impeditivo = true; cond = 0; add('impeditivo', `Situação na Receita Federal: ${sit}. Não operar.`, 'condicoes'); }
+    if (sit !== 'ATIVA') { impeditivo = true; cond = 0; add('impeditivo', `Situação na Receita Federal: ${sit}. Não operar (a análise segue completa mesmo assim).`, 'condicoes'); }
     else positivos.push('CNPJ ativo na Receita Federal.');
   }
   cs.condicoes = clamp(Math.round(cond), 0, MAX.condicoes);
