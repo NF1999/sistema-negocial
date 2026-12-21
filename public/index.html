@@ -9123,7 +9123,9 @@ async function chqLer(){var f=document.getElementById('chqArq').files[0];if(!f)r
     msg.innerHTML=gearHTML(16)+' Geraldo está lendo a foto…';
     var p=await chqPrepara(f);CHQ.foto=p.url;CHQ.mime='image/jpeg';var pv=document.getElementById('chqPrev');pv.src=p.url;pv.style.display='';
     var r=await fetch('/api/credito/cheques/ler-foto',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imagem:p.url.split(',')[1],mime:'image/jpeg'})});
-    var d=await r.json();
+    var d=await r.json().catch(function(){return {error:'resposta inválida do servidor (HTTP '+r.status+')',usar_ocr:true};});
+    var iaErro='';
+    if(!r.ok){iaErro=d.error||('HTTP '+r.status);d.usar_ocr=true;}
     if(!r.ok&&(d.sem_chave||d.usar_ocr)){
       msg.innerHTML=gearHTML(16)+' '+crEsc(d.error)+' Lendo pela leitura grátis… na primeira vez leva uns 20 segundos.';
       var w=await nbOcrWorker();var c=nbCanvasDe(p.bm,p.bm.width,p.bm.height);var o=await w.recognize(c);
@@ -9135,7 +9137,7 @@ async function chqLer(){var f=document.getElementById('chqArq').files[0];if(!f)r
     chqRender();
     var n=(d.cheques||[]).length;
     msg.textContent=d.fonte==='ia'?('Li '+n+' cheque'+(n===1?'':'s')+' com a IA. Confira os dados antes de cadastrar.'):
-      ('Leitura grátis: peguei só o que dá para conferir (CPF/CNPJ e a linha de baixo, quando legíveis). Complete o resto à mão.');
+      ((iaErro?'A IA não leu a foto ('+iaErro+'). ':'')+'Leitura grátis: peguei só o que dá para conferir (CPF/CNPJ e a linha de baixo, quando legíveis). Complete o resto à mão.');
   }catch(e){msg.textContent='Não consegui ler a foto: '+e.message+'. Use "+ Cheque à mão".';}
 }
 async function chqGravar(){chqLeTela();if(!CHQ.lista.length){toast('Mande a foto ou use "+ Cheque à mão"');return;}

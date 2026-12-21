@@ -322,7 +322,10 @@ function cliente() {
   if (!_client) {
     const Anthropic = require('@anthropic-ai/sdk');
     const C = Anthropic.default || Anthropic;
-    _client = new C(); // lê ANTHROPIC_API_KEY do ambiente
+    // lê ANTHROPIC_API_KEY do ambiente. Chave criada no nível da organização (sem espaço de trabalho)
+    // exige o cabeçalho anthropic-workspace-id: ANTHROPIC_WORKSPACE_ID no Render resolve sem trocar a chave.
+    const ws = process.env.ANTHROPIC_WORKSPACE_ID;
+    _client = new C(ws ? { defaultHeaders: { 'anthropic-workspace-id': ws } } : {});
   }
   return _client;
 }
@@ -447,6 +450,7 @@ router.post('/pesquisa-ia', exigeDiretoria, async (req, res) => {
     const msg = st === 401 ? 'Chave da IA inválida. Confira a ANTHROPIC_API_KEY no Render.'
       : st === 429 ? 'A IA está ocupada agora (limite de uso). Tente em alguns minutos.'
       : st === 400 && /credit|balance/i.test(String(e.message)) ? 'Sem crédito na conta da API da Anthropic. Adicione saldo no console.'
+      : /workspace/i.test(String(e.message)) ? 'A chave da IA foi criada sem espaço de trabalho: crie uma nova chave no "Default Workspace" do console da Anthropic e troque no Render.'
       : 'Erro na pesquisa com IA: ' + String(e.message || e);
     res.status(502).json({ error: msg });
   }
@@ -486,9 +490,12 @@ router.post('/cheques/ler-foto', exigeDiretoria, async (req, res) => {
     res.json({ fonte: 'ia', cheques: r.cheques, custo_usd: Number(custo.toFixed(4)) });
   } catch (e) {
     const st = e && e.status;
-    const msg = st === 401 ? 'Chave da IA inválida. Confira a ANTHROPIC_API_KEY no Render.'
-      : st === 400 && /credit|balance/i.test(String(e.message)) ? 'Sem crédito na conta da API da Anthropic.'
-      : 'A IA não conseguiu ler a foto: ' + String(e.message || e);
+    console.error('[cheques/ler-foto]', st || '', String(e && e.message || e).slice(0, 500));
+    const msg = st === 401 ? 'chave da IA inválida: confira a ANTHROPIC_API_KEY no Render'
+      : st === 400 && /credit|balance/i.test(String(e.message)) ? 'sem crédito na conta da API da Anthropic'
+      : /workspace/i.test(String(e.message)) ? 'a chave da IA foi criada sem espaço de trabalho: crie uma nova chave no "Default Workspace" do console da Anthropic e troque no Render'
+      : st === 404 ? `modelo ${CHEQUE_IA_MODELO} não encontrado na conta`
+      : (st ? 'erro ' + st + ' da IA: ' : '') + String(e.message || e).slice(0, 300);
     res.status(502).json({ error: msg, usar_ocr: true });
   }
 });
