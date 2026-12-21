@@ -50,6 +50,9 @@ async function abreNavegador() {
     executablePath = await sparticuz.executablePath();
     args = sparticuz.args;
   }
+  // Menos memória (o servidor tem 512 MB e estourou em 21/12): um só processo de página e JS mais contido.
+  args = [...args, '--renderer-process-limit=1', '--js-flags=--max-old-space-size=160', '--disable-extensions',
+    '--disable-background-networking', '--disable-component-update', '--mute-audio'];
   const browser = await pw.chromium.launch({ executablePath: executablePath || undefined, args, headless: true });
   const context = await browser.newContext({
     locale: 'pt-BR', timezoneId: 'America/Bahia', viewport: { width: 1366, height: 900 },
@@ -59,7 +62,7 @@ async function abreNavegador() {
   await context.route('**/*', (route) => {
     const r = route.request();
     const u = r.url();
-    if (['image', 'media'].includes(r.resourceType())) return route.abort();
+    if (['image', 'media', 'font'].includes(r.resourceType())) return route.abort();
     if (/doubleclick|google-analytics|googletagmanager|facebook|hotjar|tiktok|criteo|bing\.com|clarity|omtrdc|demdex|datadoghq|voidr\.co/.test(u)) return route.abort();
     return route.continue();
   });
@@ -147,6 +150,8 @@ async function codigoDoEmail(desde) {
   while (Date.now() < fim) {
     const client = new ImapFlow({ host: conta.host, port: 993, secure: true, auth: { user: conta.user, pass: conta.pass },
       logger: false, socketTimeout: 30000, greetingTimeout: 15000, connectionTimeout: 15000 });
+    // Sem este "ouvinte", um erro de rede do e-mail derrubava o servidor inteiro (Node encerra o processo).
+    client.on('error', (e) => { ultimoErro = e; });
     try {
       await client.connect();
       const pastas = ['INBOX'];
@@ -158,18 +163,33 @@ async function codigoDoEmail(desde) {
         const lock = await client.getMailboxLock(pasta).catch(() => null);
         if (!lock) continue;
         try {
-          const uids = await client.search({ since: new Date(desde - 86400000) }, { uid: true }).catch(() => []);
-          for (const uid of (uids || []).slice(-15).reverse()) {
-            const m = await client.fetchOne(String(uid), { envelope: true, internalDate: true, source: true }, { uid: true });
+          // Busca só e-mails da Serasa (o servidor filtra) e olha primeiro só o cabeçalho: baixar o e-mail
+          // inteiro de tudo que chegou (boletos, PDFs) estourava a memória do servidor (21/12).
+          const since = new Date(desde - 86400000);
+          let uids = await client.search({ since, or: [{ from: 'serasa' }, { from: 'experian' }] }, { uid: true }).catch(() => null);
+          if (!uids) uids = await client.search({ since }, { uid: true }).catch(() => []);
+          const candidatos = [];
+          for (const uid of (uids || []).slice(-20)) {
+            const m = await client.fetchOne(String(uid), { envelope: true, internalDate: true, size: true }, { uid: true }).catch(() => null);
             if (!m) continue;
             const quando = new Date(m.internalDate || (m.envelope && m.envelope.date) || 0).getTime();
             if (quando < desde) continue;
             const de = ((m.envelope && m.envelope.from) || []).map((f) => (f.address || '') + ' ' + (f.name || '')).join(' ');
             const assunto = (m.envelope && m.envelope.subject) || '';
             if (!/serasa|experian/i.test(de + ' ' + assunto)) continue;
-            const msg = await simpleParser(m.source);
-            const cod = extraiCodigo(assunto + ' ' + (msg.text || '') + ' ' + String(msg.html || '').replace(/<[^>]+>/g, ' '));
-            if (cod && (!achado || quando > achado.quando)) achado = { cod, quando };
+            candidatos.push({ uid, quando, assunto, size: m.size || 0 });
+          }
+          candidatos.sort((a, b) => b.quando - a.quando);
+          for (const c of candidatos.slice(0, 2)) {
+            let cod = extraiCodigo(c.assunto);
+            if (!cod && c.size < 2000000) {
+              const m = await client.fetchOne(String(c.uid), { source: true }, { uid: true }).catch(() => null);
+              if (m && m.source) {
+                const msg = await simpleParser(m.source, { skipImageLinks: true, skipTextToHtml: true });
+                cod = extraiCodigo((msg.text || '') + ' ' + String(msg.html || '').replace(/<[^>]+>/g, ' '));
+              }
+            }
+            if (cod && (!achado || c.quando > achado.quando)) { achado = { cod, quando: c.quando }; break; }
           }
         } finally { lock.release(); }
       }
@@ -539,11 +559,11 @@ async function consultarAgora(doc, opt = {}) {
 }
 
 // Teste sem custo: só entra no site e abre o Crednet, sem consultar ninguém.
-async function testarLogin() {
+async function testarLogin(aoPasso) {
   const s = status();
   if (!s.pronto) return { ok: false, motivo: s.motivo };
   let etapa = 'abrir o navegador';
-  const passo = (p) => { etapa = p; };
+  const passo = (p) => { etapa = p; if (aoPasso) aoPasso(p); };
   let nav = null;
   const t0 = Date.now();
   try {
