@@ -293,11 +293,40 @@ async function fazLogin(context, passo) {
 
 // Clica em "Acessar" no cartão do produto (Crednet, Achei-Recheque…). Pode abrir na mesma aba ou em aba nova.
 async function abreProduto(context, page, nome, urlEspera) {
-  await page.getByText(nome, { exact: true }).first().waitFor({ timeout: 45000 });
-  const cartao = page.locator(`xpath=//*[normalize-space(text())="${nome}"]/ancestor::*[.//*[self::button or self::a][normalize-space()="Acessar"]][1]`).first();
+  await page.getByText(nome, { exact: true }).first().waitFor({ timeout: 45000 }).catch(() => {});
+  // Fecha avisos que possam estar por cima dos cartões (cookies, novidades, pesquisa).
+  await page.keyboard.press('Escape').catch(() => {});
+  for (const t of [/aceitar/i, /^ok$/i, /entendi/i, /fechar/i, /^close$/i, /agora n[aã]o/i]) {
+    await page.getByRole('button', { name: t }).first().click({ timeout: 700 }).catch(() => {});
+  }
+  // Acha, entre os botões "Acessar" VISÍVEIS, o do cartão cujo título é o produto: sobe do botão até o
+  // menor bloco que contém o nome do produto e nenhum outro botão "Acessar".
+  const achou = await page.evaluate((nome) => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+    const norm = (x) => String(x || '').replace(/\s+/g, ' ').trim();
+    const botoes = [...document.querySelectorAll('button, a, [role=button]')].filter((b) => vis(b) && /^acessar$/i.test(norm(b.innerText || b.textContent)));
+    document.querySelectorAll('[data-neg-produto]').forEach((e) => e.removeAttribute('data-neg-produto'));
+    for (const b of botoes) {
+      let el = b.parentElement;
+      while (el && el !== document.body) {
+        const dentro = [...el.querySelectorAll('button, a, [role=button]')].filter((x) => botoes.includes(x));
+        if (dentro.length > 1) break;
+        // Título do cartão = algum elemento cujo texto é exatamente o nome do produto.
+        if ([...el.querySelectorAll('*')].some((x) => vis(x) && norm(x.innerText).toLowerCase() === nome.toLowerCase())) {
+          b.setAttribute('data-neg-produto', '1');
+          return { ok: true, total: botoes.length };
+        }
+        el = el.parentElement;
+      }
+    }
+    return { ok: false, total: botoes.length };
+  }, nome);
+  if (!achou.ok) throw new Error(`não achei o botão Acessar do cartão "${nome}" (botões Acessar na tela: ${achou.total}). ` + await diagnostico(page));
+  const botao = page.locator('[data-neg-produto="1"]').first();
+  await botao.scrollIntoViewIfNeeded().catch(() => {});
   const novaAba = context.waitForEvent('page', { timeout: 25000 }).catch(() => null);
   const antes = page.url();
-  await cartao.locator('xpath=.//*[self::button or self::a][normalize-space()="Acessar"]').first().click();
+  try { await botao.click({ timeout: 10000 }); } catch (e) { await botao.click({ force: true, timeout: 10000 }); }
   const aba = await Promise.race([
     novaAba,
     page.waitForURL((u) => (urlEspera ? urlEspera.test(u.href) : u.href !== antes), { timeout: 25000 }).then(() => page).catch(() => null),
