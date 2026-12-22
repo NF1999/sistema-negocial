@@ -141,6 +141,7 @@ const ABERTOS = [
   /^\/auth\/login$/,
   /^\/google\/(connect|callback)$/,
   /^\/agenda\/drive-oauth\/(start|callback)$/,
+  /^\/whatsapp\/webhook$/, // chamado pela Meta: vale a assinatura, conferida na rota
 ];
 async function portaoApi(req, res, next) {
   const rota = req.path; // relativo a /api

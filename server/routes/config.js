@@ -341,13 +341,14 @@ router.get('/backup', exigeLogin, exigeDiretoria, async (req, res) => {
     await put(`-- Para substituir tudo, rode antes: TRUNCATE <tabela> CASCADE; (cuidado!)\n`);
     await put(`SET session_replication_role = 'replica';\nBEGIN;\n`);
     for (const t of tabs) {
-      const cols = (await query(
-        `select column_name from information_schema.columns
-           where table_schema='public' and table_name=$1 order by ordinal_position`, [t])).rows.map(c => c.column_name);
+      const defs = (await query(
+        `select column_name, data_type from information_schema.columns
+           where table_schema='public' and table_name=$1 order by ordinal_position`, [t])).rows;
+      const cols = defs.map(c => c.column_name);
       if (!cols.length) continue;
       const colList = cols.map(c => `"${c}"`).join(', ');
       await put(`\n-- ${t}\n`);
-      const LOTE = 2000;
+      const LOTE = defs.some(c => c.data_type === 'bytea') ? 10 : 2000; // tabela com arquivos: poucas linhas por vez, para não estourar a memória
       let off = 0, lidos;
       do {
         const rows = (await query(`select ${colList} from "${t}" order by ctid offset ${off} limit ${LOTE}`)).rows;

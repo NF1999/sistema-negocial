@@ -151,8 +151,8 @@ router.get('/borderos', async (req, res) => {
               b.cedente_id, p.nome as cedente, b.valor_titulos, b.valor_liquido,
               b.situacao, b.dt_movimentacao, b.nota_fiscal,
               (select count(*) from titulo t where t.bordero_id = b.id) as qtd_titulos,
-              (select max(x.dt_envio) from bordero_envio_cedente x where x.bordero_id = b.id and x.ok) as enviado_cedente,
-              (select x.email_para from bordero_envio_cedente x where x.bordero_id = b.id and x.ok order by x.dt_envio desc limit 1) as enviado_para
+              (select max(x.dt_envio) from bordero_envio_cedente x left join whatsapp_mensagem w on w.id=x.whatsapp_msg_id where x.bordero_id = b.id and x.ok and coalesce(w.situacao,'') <> 'falhou') as enviado_cedente,
+              (select x.email_para from bordero_envio_cedente x left join whatsapp_mensagem w on w.id=x.whatsapp_msg_id where x.bordero_id = b.id and x.ok and coalesce(w.situacao,'') <> 'falhou' order by x.dt_envio desc limit 1) as enviado_para
          from bordero b
          join empresa e on e.id = b.empresa_id
          left join pessoa p on p.id = b.cedente_id
@@ -291,8 +291,9 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
         where t.bordero_id=$1 and t.situacao<>'C'
         order by s.nome, t.dt_vencimento`, [id])).rows;
     const avisados = (await query(
-      `select sacado_id, max(dt_envio) as ultimo, string_agg(distinct canal, ',') as canais
-         from aviso_cessao where bordero_id=$1 group by sacado_id`, [id])).rows;
+      `select a.sacado_id, max(a.dt_envio) as ultimo, string_agg(distinct a.canal, ',') as canais
+         from aviso_cessao a left join whatsapp_mensagem w on w.id=a.whatsapp_msg_id
+        where a.bordero_id=$1 and coalesce(w.situacao,'') not in ('falhou','incerto') group by a.sacado_id`, [id])).rows;
     const avMap = {};
     avisados.forEach(a => { avMap[a.sacado_id] = { ultimo: a.ultimo, canais: a.canais }; });
     const grupos = {};
@@ -311,8 +312,9 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
          from bordero_arquivo where bordero_id=$1 order by id`, [id])).rows;
     const sacs = Object.values(grupos);
     const envios = (await query(
-      `select sacado_id, canal, dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados
-         from aviso_cessao where bordero_id=$1 order by dt_envio desc`, [id])).rows;
+      `select a.sacado_id, a.canal, a.dt_envio, a.criado_por, a.email_de, a.email_para, a.email_cco, a.anexos, a.enviados,
+              w.situacao as wa_situacao, w.erro as wa_erro
+         from aviso_cessao a left join whatsapp_mensagem w on w.id=a.whatsapp_msg_id where a.bordero_id=$1 order by a.dt_envio desc`, [id])).rows;
     sacs.forEach(g => { g.envios = envios.filter(e => String(e.sacado_id) === String(g.sacado_id)).slice(0, 6); });
     sacs.forEach(g => {
       g.arquivos = arquivosDoSacado(arqs, g, sacs.length).map(a => ({
@@ -423,8 +425,9 @@ router.get('/borderos/:id/envio-cedente', exigeLogin, async (req, res) => {
       x = x.trim(); if (x && x.includes('@') && !para.some(y => y.toLowerCase() === x.toLowerCase())) para.push(x);
     }));
     const envios = (await query(
-      `select dt_envio, criado_por, email_de, email_para, email_cco, anexos, enviados, ok, erro, aceitos, recusados
-         from bordero_envio_cedente where bordero_id=$1 order by dt_envio desc limit 8`, [id])).rows;
+      `select x.dt_envio, x.criado_por, x.email_de, x.email_para, x.email_cco, x.anexos, x.enviados, x.aceitos, x.recusados,
+              (x.ok and coalesce(w.situacao,'') <> 'falhou') as ok, coalesce(w.erro, x.erro) as erro, w.situacao as wa_situacao
+         from bordero_envio_cedente x left join whatsapp_mensagem w on w.id=x.whatsapp_msg_id where x.bordero_id=$1 order by x.dt_envio desc limit 8`, [id])).rows;
     const temSig = !!(await mail.assinaturaDe(req.user));
     res.json({ cedente: b.cedente || '', para: para.join(', '), celular: b.celular || '', envios, tem_assinatura: temSig,
       contas_email: mail.accounts().map(a => ({ id: a.id, nome: a.nome })) });
@@ -2541,7 +2544,7 @@ router.get('/titulos/consulta', async (req, res) => {
               coalesce(t.saldo_devedor, t.valor_titulo) as saldo_devedor,
               (t.situacao in ('N','P') and coalesce(t.valor_baixa,0) > 0 and coalesce(t.saldo_devedor,t.valor_titulo) < t.valor_titulo - 0.005) as parcial,
               t.situacao_cobranca_id, sc.nome as situacao_cobranca, t.nosso_numero,
-              (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac)) as avisado, -- 1 leitura só (antes: 1 por linha)
+              (t.id in (select unnest(ac.titulo_ids) from aviso_cessao ac left join whatsapp_mensagem w on w.id=ac.whatsapp_msg_id where coalesce(w.situacao,'') not in ('falhou','incerto'))) as avisado, -- 1 leitura só (antes: 1 por linha)
               (select json_build_object('quando', ac.dt_envio, 'para', ac.email_para, 'canal', ac.canal)
                  from aviso_cessao ac where ac.canal = 'email' and t.id = any(ac.titulo_ids)
                 order by ac.dt_envio desc limit 1) as aviso_email,
@@ -3286,3 +3289,5 @@ router.patch('/pendencias/:id/reabrir', exigeLogin, async (req, res) => {
 module.exports = router;
 module.exports.recalcBordero = recalcBordero;
 module.exports.garanteSacado = garanteSacado;
+module.exports.bytesDoArquivo = bytesDoArquivo;
+module.exports.nomeArquivo = nomeArquivo;

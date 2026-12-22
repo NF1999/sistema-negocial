@@ -17,6 +17,7 @@ const mail = require('./routes/mail');
 const config = require('./routes/config');
 const credito = require('./routes/credito');
 const conciliacao = require('./routes/conciliacao');
+const whatsapp = require('./routes/whatsapp');
 const { portaoApi, semeiaUsuarios } = require('./auth');
 const { runMigrations } = require('./migrate');
 const { docsNaResposta } = require('./formato');
@@ -48,6 +49,9 @@ app.use('/api/conciliacao', express.json({ limit: '25mb' }));
 app.use('/api/config/colaboradores', express.json({ limit: '2mb' }));
 // cheques pela foto (Geraldo): a foto vai no corpo, em base64
 app.use('/api/credito/cheques', express.json({ limit: '15mb' }));
+// aviso da Meta (WhatsApp): o corpo fica cru, porque a assinatura é conferida sobre os bytes originais
+app.use('/api/whatsapp/webhook', express.raw({ type: () => true, limit: '4mb' }));
+app.use('/api/whatsapp/borderos', express.json({ limit: '15mb' }));
 app.use(express.json());
 // CPF/CNPJ sempre formatado nas respostas (no banco ficam só os dígitos)
 app.use('/api', docsNaResposta);
@@ -67,6 +71,7 @@ app.use('/api/mail', mail);
 app.use('/api/config', config);
 app.use('/api/credito', credito);
 app.use('/api/conciliacao', conciliacao);
+app.use('/api/whatsapp', whatsapp);
 
 app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
 
@@ -88,7 +93,7 @@ const SW_SRC = (() => {
   try {
     const pub = path.join(__dirname, '..', 'public');
     const h = require('crypto').createHash('sha1');
-    ['index.html', 'app.html', 'portal.html', 'moeda.js', 'boleto.js', 'voz.js'].forEach((f) => {
+    ['index.html', 'app.html', 'portal.html', 'conversas.html', 'moeda.js', 'boleto.js', 'voz.js'].forEach((f) => {
       try { h.update(fs.readFileSync(path.join(pub, f))); } catch (e) { /* arquivo opcional */ }
     });
     const ver = h.digest('hex').slice(0, 10);
@@ -109,6 +114,9 @@ runMigrations()
   .catch((e) => console.error('Seed usuários erro:', e.message))
   .finally(() => app.listen(port, () => {
     console.log(`Sistema Negocial rodando na porta ${port}`);
+    // WhatsApp: PDFs enviados há mais de 60 dias saem do banco (o sistema gera de novo)
+    const limpaWa = () => require('./whatsapp').limpaEnviados().catch((e) => console.error('[whatsapp] limpeza:', e.message));
+    setTimeout(limpaWa, 60000); setInterval(limpaWa, 24 * 3600 * 1000);
     // uma vez só: subpasta "Consultas" nas pastas de cedente/sacado que já existem no Drive
     setTimeout(() => {
       require('./routes/google').criaConsultasExistentes()
