@@ -284,7 +284,7 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
     const titulos = (await query(
       `select t.id, t.numero_doc, t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
-              td.descricao as tipo_doc, t.sacado_id, t.nosso_numero,
+              td.descricao as tipo_doc, t.tipo_doc_id, t.sacado_id, t.nosso_numero,
               s.nome as sacado, s.email, s.celular, s.telefone, s.cpf_cnpj as sacado_doc, s.endereco as sacado_endereco
          from titulo t left join pessoa s on s.id=t.sacado_id
          left join tipo_documento td on td.id=t.tipo_doc_id
@@ -303,7 +303,7 @@ router.get('/borderos/:id/aviso-dados', exigeLogin, async (req, res) => {
         celular: t.celular || '', telefone: t.telefone || '', sacado_doc: t.sacado_doc || '',
         endereco: t.sacado_endereco || '', avisado: avMap[k] || null, titulos: []
       };
-      grupos[k].titulos.push({ id: t.id, numero_doc: t.numero_doc, valor_titulo: t.valor_titulo, dt_vencimento: t.dt_vencimento, tipo_doc: t.tipo_doc, nosso_numero: t.nosso_numero || null });
+      grupos[k].titulos.push({ id: t.id, numero_doc: t.numero_doc, valor_titulo: t.valor_titulo, dt_vencimento: t.dt_vencimento, tipo_doc: t.tipo_doc, tipo_doc_id: t.tipo_doc_id, nosso_numero: t.nosso_numero || null });
     }
     // arquivos lidos no lançamento (NF/pedido) de cada sacado -> anexos automáticos do e-mail
     const arqs = (await query(
@@ -858,6 +858,20 @@ router.get('/borderos/:id/arquivos', exigeLogin, async (req, res) => {
     res.json({ simulacao: !!b.simulacao, pasta_link: b.drive_pasta_id ? 'https://drive.google.com/drive/folders/' + b.drive_pasta_id : null, arquivos });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
+// GET /borderos/:id/arquivos/:arq/baixar -> o arquivo (do banco ou do Drive), para mandar pelo WhatsApp
+router.get('/borderos/:id/arquivos/:arq/baixar', exigeLogin, async (req, res) => {
+  try {
+    const a = (await query(`select id, nome, mime, conteudo, drive_id from bordero_arquivo where bordero_id=$1 and id=$2`,
+      [Number(req.params.id), Number(req.params.arq)])).rows[0];
+    if (!a) return res.status(404).json({ error: 'Arquivo não encontrado' });
+    let bytes;
+    try { bytes = await bytesDoArquivo(a); } catch (e) { return res.status(502).json({ error: e.message }); }
+    res.setHeader('Content-Type', a.mime || 'application/octet-stream');
+    res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(nomeArquivo(a.nome)));
+    res.send(bytes);
+  } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
+});
+
 // POST /borderos/:id/arquivos/enviar -> tenta de novo enviar ao Drive o que ficou pendente
 router.post('/borderos/:id/arquivos/enviar', exigeLogin, async (req, res) => {
   try { res.json(await arqBord.sincroniza(Number(req.params.id))); }
