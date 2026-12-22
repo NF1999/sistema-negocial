@@ -40,6 +40,8 @@ app.use((req, res, next) => {
 // o aviso de cessão por e-mail leva a carta e os boletos (HTML) no corpo: limite maior só nessa rota
 app.use('/api/operacoes/borderos/:id/aviso-email', express.json({ limit: '15mb' }));
 app.use('/api/operacoes/borderos/:id/envio-cedente', express.json({ limit: '15mb' }));
+// PDF para o WhatsApp: cada boleto tem ~12 KB de HTML, passa fácil do limite padrão de 100 KB
+app.use('/api/cobranca/pdf', express.json({ limit: '15mb' }));
 app.use('/api/auth/assinatura', express.json({ limit: '4mb' }));
 app.use('/api/auth/foto', express.json({ limit: '2mb' }));
 app.use('/api/conciliacao', express.json({ limit: '25mb' }));
