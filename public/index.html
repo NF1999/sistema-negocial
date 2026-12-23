@@ -6714,11 +6714,19 @@ function blRetAcaoTag(a){
   var x=m[a]||['—','var(--muted)'];
   return '<span style="color:'+x[1]+';font-weight:600">'+x[0]+'</span>';
 }
+// boleto pago a menor: mostra quanto faltou e pede a escolha (como na baixa manual)
+function blRetFalta(i){
+  if(!(i.falta>0))return '';
+  var h='<br><b style="color:#e8c07a">pago a menor: faltou R$ '+blMoeda(i.falta)+'</b><br>';
+  if(i.escolha)return h+'<span class="muted">'+(i.escolha==='P'?'pendência gerada':'baixa parcial, saldo em aberto')+'</span>';
+  return h+'<select class="blRetEsc" style="margin-top:4px;background:#101015;color:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit" data-t="'+esc(i.titulo_id)+'" title="O que fazer com a diferença"><option value="">Escolha…</option><option value="P">Gerar pendência da diferença</option><option value="S">Deixar baixa parcial</option></select>';
+}
 function blRetRender(d){
   var r=d.resumo||{};BL.retConteudo=d._conteudo;BL.retNome=d._nome;
   var partes=[];
   if(r.liquidar)partes.push('<b style="color:#5ec98b">'+r.liquidar+'</b> a liquidar (R$ '+blMoeda(r.valor_liquidar)+')');
   if(r.baixar)partes.push('<b>'+r.baixar+'</b> a baixar');
+  if(r.a_menor)partes.push('<b style="color:#e8c07a">'+r.a_menor+' pago(s) a menor</b>');
   if(r.ja_baixado)partes.push('<span class="muted">'+r.ja_baixado+' já baixado(s)</span>');
   if(r.rejeitado)partes.push('<span style="color:#e8a047">'+r.rejeitado+' rejeitado(s)</span>');
   if(r.nao_encontrado)partes.push('<span style="color:#e8a0a0">'+r.nao_encontrado+' não encontrado(s)</span>');
@@ -6730,7 +6738,7 @@ function blRetRender(d){
     return '<tr'+((i.acao==='nao_encontrado'||i.acao==='rejeitado')?' style="opacity:.75"':'')+'><td>'+blRetAcaoTag(i.acao)+'</td>'+
       '<td>'+esc(i.ocorrencia)+' '+esc(i.ocorrencia_nome)+'</td><td>'+esc(i.nosso_numero)+'</td>'+
       '<td>'+esc(i.sacado||'—')+'</td><td>'+esc(i.numero_doc||'—')+'</td><td>'+blData(i.dt_ocorrencia)+'</td>'+
-      '<td style="text-align:right">R$ '+blMoeda(i.valor_pago||i.valor_titulo)+'</td></tr>';
+      '<td style="text-align:right">R$ '+blMoeda(i.valor_pago||i.valor_titulo)+blRetFalta(i)+'</td></tr>';
   }).join('');}
   var podeAplicar=(r.liquidar||r.baixar||r.rejeitado);
   document.getElementById('blRetBtn').style.display=podeAplicar?'':'none';
@@ -6751,8 +6759,11 @@ function blRetLer(){
 }
 function blRetAplicar(){
   if(!BL.retConteudo){toast('Carregue o arquivo primeiro');return;}
+  var menor=[],falta=null;
+  document.querySelectorAll('#blRetRows .blRetEsc').forEach(function(s){if(s.value)menor.push(s.dataset.t+':'+s.value);else falta=falta||s;});
+  if(falta){toast('Escolha entre pendência e baixa parcial no boleto pago a menor');falta.focus();return;}
   var btn=document.getElementById('blRetBtn');btn.disabled=true;btn.textContent='Dando baixa…';
-  fetch('/api/cobranca/boletos/retorno/aplicar?nome='+encodeURIComponent(BL.retNome||''),{method:'POST',headers:{'Content-Type':'text/plain'},body:BL.retConteudo})
+  fetch('/api/cobranca/boletos/retorno/aplicar?nome='+encodeURIComponent(BL.retNome||'')+(menor.length?'&menor='+menor.join(','):''),{method:'POST',headers:{'Content-Type':'text/plain'},body:BL.retConteudo})
     .then(function(r){return r.json();}).then(function(d){
       btn.disabled=false;btn.textContent='Confirmar e dar baixa';
       if(d.error){toast('Erro: '+d.error);return;}

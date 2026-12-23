@@ -440,7 +440,7 @@ router.get('/boletos/remessa/historico', exigeLogin, async (req, res) => {
 
 // ---- Retorno CNAB 400 (Bradesco): lê o arquivo do banco e dá baixa automática ----
 const cnabRet = require('../cnab_retorno');
-const { recalcBordero } = require('./operacoes');
+const { recalcBordero, recalcTituloBaixas } = require('./operacoes');
 
 // casa cada registro do retorno com o título pelo nosso número (banco 237)
 async function casaTitulos(registros, exec) {
@@ -448,8 +448,11 @@ async function casaTitulos(registros, exec) {
   const nums = [...new Set(registros.map(r => r.nosso_numero).filter(x => x && x !== '0'))];
   if (!nums.length) return {};
   const rows = (await run(
-    `select t.id, t.nosso_numero, t.situacao, t.valor_titulo, t.bordero_id, t.sacado_id,
-            s.nome as sacado, b.numero as bordero_numero
+    `select t.id, t.nosso_numero, t.situacao, t.valor_titulo, t.bordero_id, t.sacado_id, t.numero_doc,
+            coalesce(t.saldo_devedor, t.valor_titulo) as saldo, b.empresa_id, b.cedente_id,
+            s.nome as sacado, b.numero as bordero_numero,
+            (select json_agg(json_build_object('dt', x.dt_baixa::text, 'valor', x.valor)) from baixa_titulo x
+              where x.titulo_id=t.id and x.origem='retorno' and x.estornado=false) as pagos_retorno
        from titulo t left join pessoa s on s.id=t.sacado_id left join bordero b on b.id=t.bordero_id
       where t.banco_id='237' and t.nosso_numero is not null and t.nosso_numero<>''
         and t.nosso_numero::bigint = any($1::bigint[])`, [nums])).rows;
@@ -457,12 +460,25 @@ async function casaTitulos(registros, exec) {
   rows.forEach(t => { map[String(Number(t.nosso_numero))] = t; });
   return map;
 }
+const cent = (v) => Math.round((Number(v) || 0) * 100) / 100;
+// pago a menor: quanto faltou do principal. O valor pago do Bradesco é o total recebido (juros dentro);
+// desconto/abatimento concedido não é falta.
+function faltaDoBoleto(r, t) {
+  const pago = r.valor_pago || r.valor_titulo || 0;
+  const falta = cent(Number(t.saldo) - Math.max(r.desconto || 0, r.abatimento || 0) - (pago - (r.juros_mora || 0)));
+  return falta > 0.005 ? Math.min(falta, cent(t.saldo)) : 0;
+}
+// este mesmo pagamento já entrou como baixa parcial (o título segue em aberto): não lança de novo
+function jaLancado(r, t) {
+  const dt = r.dt_credito || r.dt_ocorrencia; const pago = r.valor_pago || r.valor_titulo || 0;
+  return (t.pagos_retorno || []).some(p => p.dt === dt && Math.abs(Number(p.valor) - pago) < 0.005);
+}
 function classifica(registros, map) {
   const itens = registros.map(r => {
     const t = map[String(Number(r.nosso_numero))] || null;
     let acao = 'informar', obs = r.ocorrencia_nome;
     if (!t) { acao = 'nao_encontrado'; }
-    else if (r.is_liquidacao) { acao = (t.situacao === 'B') ? 'ja_baixado' : 'liquidar'; }
+    else if (r.is_liquidacao) { acao = (t.situacao === 'B' || jaLancado(r, t)) ? 'ja_baixado' : 'liquidar'; }
     else if (r.is_baixa) { acao = (t.situacao === 'B') ? 'ja_baixado' : 'baixar'; }
     else if (r.is_rejeicao) { acao = 'rejeitado'; }
     return {
@@ -471,7 +487,8 @@ function classifica(registros, map) {
       valor_titulo: r.valor_titulo, valor_pago: r.valor_pago, juros_mora: r.juros_mora,
       desconto: r.desconto, abatimento: r.abatimento, tarifa: r.tarifa,
       titulo_id: t ? t.id : null, sacado: t ? t.sacado : null, bordero_numero: t ? t.bordero_numero : null,
-      situacao_atual: t ? t.situacao : null, acao, obs
+      situacao_atual: t ? t.situacao : null, acao, obs,
+      falta: acao === 'liquidar' ? faltaDoBoleto(r, t) : 0
     };
   });
   const resumo = {
@@ -482,6 +499,7 @@ function classifica(registros, map) {
     rejeitado: itens.filter(i => i.acao === 'rejeitado').length,
     nao_encontrado: itens.filter(i => i.acao === 'nao_encontrado').length,
     informar: itens.filter(i => i.acao === 'informar').length,
+    a_menor: itens.filter(i => i.falta > 0).length,
     valor_liquidar: itens.filter(i => i.acao === 'liquidar').reduce((s, i) => s + (i.valor_pago || i.valor_titulo || 0), 0)
   };
   return { itens, resumo };
@@ -499,6 +517,7 @@ router.post('/boletos/retorno/previa', exigeLogin, express.text({ type: () => tr
   } catch (e) { res.status(400).json({ error: String(e.message || e) }); }
 });
 
+// ?menor=<titulo>:P,<titulo>:S -> boleto pago a menor: P = pendência da diferença, S = baixa parcial (saldo em aberto)
 // POST /boletos/retorno/aplicar  (corpo: texto do arquivo) -> dá baixa nos liquidados/baixados
 router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => true, limit: '12mb' }), async (req, res) => {
   const client = await pool.connect();
@@ -509,9 +528,38 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
     await client.query('begin');
     const map = await casaTitulos(parsed.registros, client.query.bind(client));
     const { itens, resumo } = classifica(parsed.registros, map);
+    const escolha = {};
+    String(req.query.menor || '').split(',').forEach(x => { const m = /^(\d+):([PS])$/.exec(x); if (m) escolha[m[1]] = m[2]; });
+    if (itens.some(i => i.falta > 0 && !escolha[i.titulo_id])) {
+      throw new Error('Há boleto pago a menor: escolha entre pendência e baixa parcial antes de confirmar.');
+    }
+    const quem = (req.user && req.user.nome) || null;
     const borderos = new Set();
     let liquidados = 0, baixados = 0;
     for (const i of itens) {
+      if (i.falta > 0) {
+        const t = map[String(Number(i.nosso_numero))];
+        const pend = escolha[i.titulo_id] === 'P';
+        if (pend && (!t.cedente_id || !t.empresa_id)) throw new Error('Título ' + (t.numero_doc || t.id) + ' sem borderô/cedente: não dá para gerar pendência.');
+        const bx = (await client.query(
+          `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, principal, pagante, tipo, origem, criado_por)
+           values ($1, coalesce($2::date,current_date), $3, $4, $5, 'sacado', $6, 'retorno', $7) returning id, dt_baixa::text as dt`,
+          [t.id, i.dt_credito || i.dt_ocorrencia || null, i.valor_pago || i.valor_titulo || 0, i.juros_mora || 0,
+           pend ? cent(t.saldo) : cent(t.saldo - i.falta), pend ? 'total' : 'parcial', quem])).rows[0];
+        if (pend) {
+          await client.query(
+            `insert into pendencia (empresa_id, cedente_id, sacado_id, bordero_id, titulo_id, sentido, tipo, motivo, valor, criado_por, dt_vencimento, baixa_titulo_id)
+             values ($1,$2,$3,$4,$5,'C','D',$6,$7,$8,$9::date,$10)`,
+            [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, t.id, 'DIFERENÇA NA LIQUIDAÇÃO DO TÍTULO ' + (t.numero_doc || t.id),
+             i.falta, (req.user && req.user.id) || null, bx.dt, bx.id]);
+        }
+        await recalcTituloBaixas(client, t.id);
+        if (pend) await client.query(`update titulo set cobranca_retorno=true where id=$1`, [t.id]);
+        i.escolha = escolha[i.titulo_id];
+        if (t.bordero_id) borderos.add(t.bordero_id);
+        liquidados++;
+        continue;
+      }
       if (i.acao === 'liquidar' || i.acao === 'baixar') {
         const dt = i.dt_credito || i.dt_ocorrencia || null;
         const valor = i.acao === 'liquidar' ? (i.valor_pago || i.valor_titulo || 0) : (i.valor_titulo || 0);
