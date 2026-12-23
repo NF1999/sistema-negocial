@@ -187,10 +187,71 @@ function parseDanfe(t) {
   return out;
 }
 
+// NFS-e (nota de serviço) impressa pelo WebISS (ex.: Prefeitura de Catu): prestador = cedente, tomador = sacado.
+// O número grande do canto é uma imagem; ele sai da chave nacional de 50 dígitos: município (7), ambiente (1),
+// tipo de inscrição (1), CNPJ/CPF (14), nº da NFS-e (13), ano/mês (4), código (9) e dígito verificador (1).
+// A nota não traz vencimento: o título vem com o valor líquido e o vencimento a preencher.
+function parseNfse(t) {
+  if (!/NFS-?e/i.test(t)) return null;
+  const ip = t.search(/PRESTADOR DE SERVI[ÇC]OS?/i), it = t.search(/TOMADOR DE SERVI[ÇC]OS?/i);
+  if (ip < 0 || it < ip) return null;
+  const fim = t.slice(it).search(/SERVI[ÇC]O PRESTADO|DESCRI[ÇC][ÃA]O DOS SERVI[ÇC]OS/i);
+  const prestador = t.slice(ip, it), tomador = t.slice(it, fim > 0 ? it + fim : it + 1500);
+  const docDe = (bloco) => {
+    for (const re of [DOC_RE, DOC_OCR_RE]) { const m = bloco.match(re); const d = m && consertaDoc(m[1]); if (d) return d; }
+    return null;
+  };
+  const out = { formato: 'nfse', cedente_doc: docDe(prestador), sacado_doc: docDe(tomador), sacado_nome: '', titulos: [] };
+  if (!out.sacado_doc) return null;
+
+  const linhas = tomador.split('\n').map(l => l.trim()).filter(Boolean);
+  const abaixoDe = (re) => { const i = linhas.findIndex(l => re.test(l)); return i >= 0 ? (linhas[i + 1] || '') : ''; };
+  const nome = abaixoDe(/^Nome\s*\/\s*Raz[ãa]o Social$/i);
+  if (!/^CPF|^CNPJ/i.test(nome)) out.sacado_nome = nome.replace(/\s+/g, ' ');
+
+  // contato do tomador: "RUA EXEMPLO, 10 - CENTRO - CEP: 40000-000 - Salvador - BA"
+  const dd = {};
+  const em = tomador.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (em) dd.email = em[0].toLowerCase();
+  const tel = tomador.match(/\(\d{2}\)\s?\d{4,5}-?\d{4}/); if (tel) dd.telefone = onlyDigits(tel[0]);
+  const end = abaixoDe(/^Endere[çc]o$/i).match(new RegExp('^(.+?)\\s*-\\s*CEP:?\\s*(\\d{2})\\.?(\\d{3})-?(\\d{3})\\s*-\\s*(.+?)\\s*-\\s*(' + UFS + ')$', 'i'));
+  if (end) {
+    const k = end[1].lastIndexOf(' - ');
+    dd.logradouro = (k > 0 ? end[1].slice(0, k) : end[1]).trim();
+    if (k > 0) dd.bairro = end[1].slice(k + 3).trim();
+    dd.cep = end[2] + end[3] + end[4]; dd.cidade = end[5]; dd.uf = end[6].toUpperCase();
+    ['logradouro', 'bairro', 'cidade'].forEach(c => { if (dd[c]) dd[c] = dd[c].replace(/\s+/g, ' ').toLocaleUpperCase('pt-BR'); });
+  }
+  if (Object.keys(dd).length) out.sacado_dados = dd;
+
+  // nº: o WebISS põe o ano na frente (2026000001226 = nota 1226)
+  const ch = t.match(/Chave de Acesso[^\d\n]*\n?\s*(\d{50})(?!\d)/i);
+  if (ch) {
+    const n = ch[1].slice(23, 36), ano = '20' + ch[1].slice(36, 38);
+    out.nNF = String(parseInt(n.startsWith(ano) ? n.slice(4) : n, 10) || '');
+  }
+
+  // quadro VALORES: os dois últimos são "Valor Líquido" e "Valor Total" (o pdf-parse cola os números)
+  const iv = t.search(/Valor L[íi]quido/i);
+  let valor = 0;
+  if (iv >= 0) {
+    const resto = t.slice(iv), f = resto.search(/OUTRAS INFORMA[ÇC][ÕO]ES|Trib\. aprox/i);
+    const vals = (f > 0 ? resto.slice(0, f) : resto.slice(0, 300)).match(/\d{1,3}(?:\.\d{3})*,\d{2}/g) || [];
+    if (vals.length >= 2) valor = parseNum(vals[vals.length - 2]);
+  }
+  if (!(valor > 0) && !out.nNF) return null;
+  out.titulos.push({ numero: out.nNF || '', valor, venc: '' });
+  out.sem_vencimento = true;
+  return out;
+}
+
 function parseDuplicataText(raw) {
   const t = String(raw || '').replace(/\r/g, '');
   const cnpjs = allCnpjs(t);
   const out = { formato: 'generico', cedente_doc: null, sacado_doc: null, sacado_nome: '', titulos: [] };
+
+  // ---- NFS-e (nota de serviço, WebISS): prestador = cedente, tomador = sacado ----
+  const nfse = parseNfse(t);
+  if (nfse) return nfse;
 
   // ---- DANFE (PDF de NF-e): emitente = cedente, destinatário = sacado, FATURA/DUPLICATA = títulos ----
   const danfe = parseDanfe(t);
