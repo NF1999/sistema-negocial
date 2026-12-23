@@ -1068,7 +1068,7 @@ async function recalcTituloBaixas(cli, id) {
     await cli.query(
       `update titulo set situacao=coalesce(sit_ant_baixa, case when situacao='B' then 'N' else situacao end),
          dt_baixa=null, valor_baixa=null, juros_boleto=0, multa_boleto=0, baixa_pagante=null,
-         saldo_devedor=valor_titulo, sit_ant_baixa=null where id=$1`, [id]);
+         saldo_devedor=valor_titulo, sit_ant_baixa=null, cobranca_retorno=false where id=$1`, [id]);
     return { saldo: Number(t.valor_titulo), situacao: t.sit_ant_baixa || 'N', quitado: false };
   }
   const saldo = Math.max(0, r2(Number(t.valor_titulo) - Number(ag.principal)));

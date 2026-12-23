@@ -516,8 +516,18 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
         const dt = i.dt_credito || i.dt_ocorrencia || null;
         const valor = i.acao === 'liquidar' ? (i.valor_pago || i.valor_titulo || 0) : (i.valor_titulo || 0);
         const juros = i.acao === 'liquidar' ? (i.juros_mora || 0) : 0;
+        // pagamento pelo boleto entra no histórico de baixas (comprovante, estorno e aba Liquidações da Integração
+        // contábil). Baixa do banco sem pagamento (09/10) não é recebimento: não entra.
+        if (i.acao === 'liquidar') {
+          await client.query(
+            `insert into baixa_titulo (titulo_id, dt_baixa, valor, juros, principal, pagante, tipo, origem, criado_por)
+             select id, coalesce($2::date,current_date), $3, $4, coalesce(saldo_devedor, valor_titulo), 'sacado', 'total', 'retorno', $5
+               from titulo where id=$1`,
+            [i.titulo_id, dt, valor, juros, (req.user && req.user.nome) || null]);
+        }
         await client.query(
-          `update titulo set situacao='B', dt_baixa=coalesce($1::date,current_date), valor_baixa=$2,
+          `update titulo set sit_ant_baixa=case when situacao in ('N','P') then situacao else sit_ant_baixa end,
+             situacao='B', dt_baixa=coalesce($1::date,current_date), valor_baixa=$2,
              juros_boleto=$3, saldo_devedor=0, baixa_pagante='sacado', cobranca_retorno=true where id=$4`,
           [dt, valor, juros, i.titulo_id]);
         const bid = (map[String(Number(i.nosso_numero))] || {}).bordero_id;
