@@ -628,7 +628,7 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
           <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="mini" onclick="backToList()">← Voltar</button><button class="mini" id="btnAlterar" onclick="if(curBordero)nbAbrirAlteracao(curBordero.id)">✎ Alterar borderô</button><button class="mini on" id="btnEfetivar" onclick="efetivarSimulacao()" style="display:none">✓ Transformar em borderô</button><button class="mini" id="btnPdfBord" onclick="borderoPDF()">🖨 PDF do borderô</button><button class="mini" id="btnAviso" onclick="abrirAviso()">📣 Aviso de cessão</button><button class="mini" id="btnArqBord" onclick="bdArqAbrir()" style="display:none">📁 Arquivos</button><button class="mini danger" id="btnExcluirBord" onclick="excluirBordero()" style="display:none">🗑 Excluir</button></div>
           <div id="opDetBar"></div>
           <div id="opDetHead"></div>
-          <div class="wrapsc"><table><thead><tr><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
+          <div class="wrapsc"><table><thead><tr><th id="opDetSelH" style="display:none;width:28px"><input type="checkbox" id="opSelTodos" title="marcar todos os títulos" onchange="simMarcaTodos(this.checked)"></th><th>Nº doc</th><th>Sacado</th><th>Tipo</th><th class="num">Valor</th><th class="num">Líquido</th><th>Vencimento</th><th>Baixa</th><th>Situação</th><th id="opDetAcH" style="display:none">Ações</th></tr></thead><tbody id="opDetRows"></tbody></table></div>
         </div>
       </div>
     </div>
@@ -2252,6 +2252,18 @@ th[data-sort].asc .arr,th[data-sort].desc .arr{opacity:1;color:var(--accent)}
   </div>
 </div></div>
 
+<!-- MODAL: títulos da simulação que viram borderô -->
+<div class="modal" id="efModal"><div class="sheet" style="max-width:460px">
+  <div class="mh"><div><div class="nm2">Transformar em borderô</div><div class="rl" id="efSub"></div></div><button class="x" data-close>×</button></div>
+  <div class="mbody">
+    <div class="field"><label>Data do borderô</label><input id="efData" type="date" onchange="efCalc()"></div>
+    <label id="efVincLinha" style="display:none;gap:8px;align-items:center;font-size:13px;margin-bottom:10px;cursor:pointer"><input type="checkbox" id="efVinc" onchange="efCalc()"> Descontar a recompra e as pendências neste borderô</label>
+    <div id="efResumo" style="font-size:14px;border-top:1px solid var(--line);padding:8px 0"></div>
+    <div id="efErro" style="display:none;color:#f0b4b4;border:1px solid #a44;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="mini" data-close>Cancelar</button><button class="mini on" id="efOk" onclick="efConfirma()">Transformar em borderô</button></div>
+  </div>
+</div></div>
+
 <!-- MODAL: prorrogar título -->
 <div class="modal" id="prorModal"><div class="sheet" style="max-width:460px">
   <div class="mh"><div><div class="nm2">Prorrogar título</div><div class="rl" id="prorMsg">novo vencimento</div></div><button class="x" data-close>×</button></div>
@@ -2963,6 +2975,7 @@ function openBorderoDetail(id){
     document.getElementById('opDetAcH').style.display=bordEdit?'':'none';
     var _isSim=!!b.simulacao;
     document.getElementById('btnEfetivar').style.display=_isSim?'':'none';
+    document.getElementById('opDetSelH').style.display=_isSim?'':'none';
     bdArqCarrega(b.id);
     var _bex=document.getElementById('btnExcluirBord');_bex.style.display='';_bex.textContent=_isSim?'🗑 Descartar simulação':'🗑 Excluir borderô';
     var _al=[];
@@ -2995,9 +3008,10 @@ function openBorderoDetail(id){
            '<button class="mini" onclick="titEditar('+t.id+')">Editar</button> '+
            '<button class="mini danger" onclick="titCancelar('+t.id+',\''+esc(t.numero_doc||t.id)+'\')">Cancelar</button>')+'</td>';
       }
-      tr.innerHTML='<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num liqC">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
+      tr.innerHTML=(_isSim?'<td>'+(canc?'':'<input type="checkbox" class="simSel" value="'+t.id+'" onchange="simSelMudou()">')+'</td>':'')+'<td>'+esc(t.numero_doc||'—')+'</td><td>'+(t.sacado?esc(t.sacado):'<span class="muted">—</span>')+(t.era_coringa?'<span class="coringa" title="sacado era o coringa; trocado pelo cedente">ex-coringa</span>':'')+stBadge(t.sacado_status)+(t.sacado_restricao?rsBadge(t.sacado_restricao):'')+'</td><td>'+esc(t.tipo_doc||'—')+'</td><td class="num">'+fmtM(t.valor_titulo)+'</td><td class="num liqC">'+fmtM(t.valor_liquido)+'</td><td>'+fmtD(t.dt_vencimento)+'</td><td>'+fmtD(t.dt_baixa)+'</td><td><span class="tag '+esc(t.situacao)+'">'+esc(t.situacao_label)+'</span></td>'+ac;
       tr.dataset.tid=t.id;
       tb.appendChild(tr);});
+    simSelMudou();
     window.scrollTo({top:0,behavior:'smooth'});
   }).catch(function(e){toast('Falha: '+e.message);});
 }
@@ -3203,14 +3217,60 @@ function pwdConfirm(){var pw=document.getElementById('pwdInput').value;
   if(!pw){toast('Digite a senha para confirmar');return;}
   closeModal();if(pwdAction)pwdAction(pw);pwdAction=null;}
 function backToList(){bordEdit=false;document.getElementById('operDetailView').style.display='none';document.getElementById('operListView').style.display='';}
+// ---- simulação salva: escolher quais títulos viram borderô (o resto continua na simulação) ----
+function simMarcados(){return Array.prototype.map.call(document.querySelectorAll('#opDetRows .simSel:checked'),function(c){return String(c.value);});}
+function simMarcaTodos(on){document.querySelectorAll('#opDetRows .simSel').forEach(function(c){c.checked=on;});simSelMudou();}
+function simSelMudou(){
+  var n=simMarcados().length,tot=document.querySelectorAll('#opDetRows .simSel').length,al=document.getElementById('opSelTodos');
+  al.checked=tot>0&&n===tot;al.indeterminate=n>0&&n<tot;
+  document.getElementById('btnEfetivar').textContent='✓ Transformar em borderô'+(n?' ('+n+' de '+tot+')':'');
+}
 function efetivarSimulacao(){
   if(!curBordero||!curBordero.simulacao)return;
-  if(!confirm('Transformar esta simulação em borderô de verdade? Ela receberá um número e passará a valer.'))return;
-  toast('Efetivando…');
-  apiComDup('/api/operacoes/borderos/'+curBordero.id+'/efetivar',{},'POST',function(r){
+  if(!simMarcados().length){toast('Marque na lista os títulos que vão virar borderô');return;}
+  var hoje=hojeISO(),dSim=String(curBordero.dt_movimentacao||'').slice(0,10);
+  document.getElementById('efData').value=dSim>hoje?dSim:hoje;
+  document.getElementById('efVinc').checked=true;
+  efCalc();openModal('efModal');
+  if(!FERIADOS_OK)carregaFeriadosCalc(efCalc);
+}
+// prévia com a data escolhida: mesmo cálculo que o servidor grava
+function efCalc(){
+  if(!curBordero)return;
+  var b=curBordero,ids=simMarcados(),dt=document.getElementById('efData').value;
+  var ativos=curTitulos.filter(function(t){return t.situacao!=='C';}),sel=ativos.filter(function(t){return ids.indexOf(String(t.id))>=0;});
+  var resto=ativos.length-sel.length,vt=0,liq=0,venc=null;
+  sel.forEach(function(t){
+    var v=String(t.dt_vencimento||'').slice(0,10);if(!dt||v<dt){venc=venc||t;return;}
+    var dias=Math.round((vencEfetivoCalc(v,t.float_dias||0)-new Date(dt+'T00:00:00'))/86400000);
+    vt+=+t.valor_titulo||0;
+    liq+=calcTitulo(+t.valor_titulo,dias,b.perc_desagio,b.perc_comissao,b.perc_iof!=null?b.perc_iof:1.88,+t.valor_despesa||0,b.perc_iof_adicional!=null?b.perc_iof_adicional:0.38).liquido;
+  });
+  var rec=+b.valor_recompra||0,pen=+b.valor_pendencias||0,temV=!!(rec||pen);
+  document.getElementById('efVincLinha').style.display=(temV&&resto)?'flex':'none';
+  var leva=temV&&(!resto||document.getElementById('efVinc').checked);
+  var net=Math.round((liq-(leva?rec+pen:0))*100)/100;
+  var lin=function(k,v,cor){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0"><span class="muted">'+k+'</span><b'+(cor?' style="color:'+cor+'"':'')+'>'+v+'</b></div>';};
+  document.getElementById('efSub').textContent='Simulação #'+b.id+' · '+(b.cedente||'');
+  document.getElementById('efResumo').innerHTML=lin('Títulos que viram borderô',sel.length)+lin('Continuam na simulação',resto)+
+    (venc?'':lin('Valor dos títulos','R$ '+fmtM(vt))+lin('Líquido dos títulos','R$ '+fmtM(liq))+
+      (leva&&rec?lin('(−) Recompra c/ encargos','R$ '+fmtM(rec),'#e8a0a0'):'')+
+      (leva&&pen?lin('('+(pen>0?'−':'+')+') Pendências','R$ '+fmtM(Math.abs(pen)),'#e8a0a0'):'')+
+      lin('Líquido a pagar ao cedente','R$ '+fmtM(net),'var(--accent)'));
+  var erro=!dt?'Escolha a data do borderô.':venc?'O título '+(venc.numero_doc||venc.id)+' vence antes da data do borderô.':
+    (resto&&net<-0.005)?'A recompra e as pendências passam do líquido dos títulos marcados. Marque mais títulos ou deixe a recompra na simulação.':'';
+  var er=document.getElementById('efErro');er.textContent=erro;er.style.display=erro?'':'none';
+  document.getElementById('efOk').disabled=!!erro;document.getElementById('efOk').style.opacity=erro?.45:1;
+}
+function efConfirma(){
+  if(!curBordero||!curBordero.simulacao)return;
+  var body={titulo_ids:simMarcados().map(Number),dt_movimentacao:document.getElementById('efData').value,levar_vinculos:document.getElementById('efVinc').checked};
+  var simId=curBordero.id,bt=document.getElementById('efOk');bt.disabled=true;closeModal();toast('Efetivando…');
+  apiComDup('/api/operacoes/borderos/'+simId+'/efetivar',body,'POST',function(r){
     if(r.error){toast('Erro: '+r.error);return;}
-    toast('Virou o borderô '+r.numero+'. Arquivos lidos indo para o Google Drive');openBorderoDetail(curBordero.id);
-    var _bid=curBordero.id;setTimeout(function(){if(curBordero&&curBordero.id===_bid)bdArqCarrega(_bid);},8000);
+    toast((r.titulos===1?'1 título virou':r.titulos+' títulos viraram')+' o borderô '+r.numero+(r.restantes?' · '+r.restantes+(r.restantes===1?' continua':' continuam')+' na simulação #'+r.simulacao_id:''));
+    openBorderoDetail(r.bordero_id);
+    setTimeout(function(){if(curBordero&&String(curBordero.id)===String(r.bordero_id))bdArqCarrega(r.bordero_id);},8000);
   }).catch(function(e){toast('Falha: '+e.message);});
 }
 function excluirBordero(){
@@ -4353,7 +4413,7 @@ var MAN_DATA=[
    ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
    ['Consulta de títulos','Busca títulos por cedente, sacado, borderô, período e situação.'],
    ['Simulador de borderô','Simula uma operação; a simulação pode virar borderô.'],
-   ['Simulações salvas','Lista as simulações guardadas para retomar ou converter em borderô.']
+   ['Simulações salvas','Lista as simulações guardadas para retomar ou converter em borderô. Abra a simulação, marque os títulos que vão virar borderô e clique em Transformar em borderô: os marcados ganham um número com a data escolhida e os outros continuam na simulação para depois.']
  ]},
  {k:'COBRANÇA',itens:[
    ['Emissão de boletos','Gera boletos (Bradesco) dos títulos em carteira; o CEP do sacado precisa estar correto.'],

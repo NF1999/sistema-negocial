@@ -788,16 +788,129 @@ async function estornarVinculos(bId, exec) {
       where bordero_abatimento_id=$1`, [bId]);
 }
 
-// POST /borderos/:id/efetivar -> transforma uma simulação salva em borderô real
+// Separa os títulos escolhidos de uma simulação salva num borderô próprio (ainda como simulação) e devolve
+// o id dele. O restante continua na simulação original, com o mesmo #id. Pedido do Leo, 23/12/2026.
+// Os títulos mudam de borderô mantendo o próprio id: boleto emitido e histórico vão junto.
+async function separarTitulosDaSimulacao(client, b, escolhidos, restantes, levaVinculos) {
+  const ids = escolhidos.map(t => Number(t.id));
+  const novoId = Number((await client.query(`select coalesce(max(id),0)+1 as n from bordero`)).rows[0].n);
+  await client.query(
+    `insert into bordero (id, empresa_id, cedente_id, conta_cedente_id, agente_id, tipo, situacao, origem,
+       perc_desagio, perc_comissao, perc_iof, perc_iof_adicional, dt_digitacao, dt_movimentacao, pago, simulacao)
+     select $2, empresa_id, cedente_id, conta_cedente_id, agente_id, tipo, situacao, origem,
+       perc_desagio, perc_comissao, perc_iof, perc_iof_adicional, current_date, dt_movimentacao, false, true
+       from bordero where id=$1`, [b.id, novoId]);
+  await client.query(`update titulo set bordero_id=$2 where bordero_id=$1 and id = any($3::bigint[])`, [b.id, novoId, ids]);
+
+  if (levaVinculos) {
+    await client.query(
+      `update baixa_titulo set bordero_id=$2 where origem='recompra' and estornado=false
+          and (bordero_id=$1 or (bordero_id is null and titulo_id in (select id from titulo where recompra_bordero_id=$1)))`, [b.id, novoId]);
+    await client.query(`update titulo set recompra_bordero_id=$2 where recompra_bordero_id=$1`, [b.id, novoId]);
+    await client.query(`update pendencia set bordero_abatimento_id=$2 where bordero_abatimento_id=$1`, [b.id, novoId]);
+    await client.query(
+      `update bordero n set valor_recompra=o.valor_recompra, valor_recompra_juros=o.valor_recompra_juros, valor_pendencias=o.valor_pendencias
+         from bordero o where o.id=$1 and n.id=$2`, [b.id, novoId]);
+    await client.query(`update bordero set valor_recompra=0, valor_recompra_juros=0, valor_pendencias=0 where id=$1`, [b.id]);
+  }
+
+  // arquivos lidos: vão com os seus títulos; o que serve aos dois lados (mesma NF em parcelas, PDF com
+  // vários títulos, arquivo sem identificação) fica na simulação e ganha uma cópia no borderô
+  const arqs = (await client.query(`select id, docs, sacado_ids from bordero_arquivo where bordero_id=$1 order by id`, [b.id])).rows;
+  for (const a of arqs) {
+    let vai = arquivoEhDosTitulos(a, escolhidos), fica = arquivoEhDosTitulos(a, restantes);
+    if (!vai && !fica) vai = fica = true;
+    if (vai && fica) {
+      await client.query(
+        `insert into bordero_arquivo (bordero_id, nome, mime, tamanho, conteudo, docs, sacado_ids, drive_id, drive_link, enviado_em, criado_em)
+         select $2, nome, mime, tamanho, conteudo, docs, sacado_ids, drive_id, drive_link, enviado_em, criado_em
+           from bordero_arquivo where id=$1`, [a.id, novoId]);
+    } else if (vai) await client.query(`update bordero_arquivo set bordero_id=$2 where id=$1`, [a.id, novoId]);
+  }
+
+  // avisos de cessão já enviados: continuam valendo para os que viram borderô e para os que ficam
+  const noNovo = new Set(ids.map(String)), noResto = new Set(restantes.map(t => String(t.id)));
+  const sacNovo = new Set(escolhidos.map(t => String(t.sacado_id))), sacResto = new Set(restantes.map(t => String(t.sacado_id)));
+  const avisos = (await client.query(`select id, sacado_id, titulo_ids from aviso_cessao where bordero_id=$1 order by id`, [b.id])).rows;
+  for (const v of avisos) {
+    const todos = (v.titulo_ids || []).map(String);
+    const idsVao = todos.filter(x => noNovo.has(x)), idsFicam = todos.filter(x => !noNovo.has(x));
+    const vai = todos.length ? idsVao.length > 0 : sacNovo.has(String(v.sacado_id));
+    const fica = todos.length ? idsFicam.some(x => noResto.has(x)) : sacResto.has(String(v.sacado_id));
+    if (!vai) continue;
+    if (!fica) { await client.query(`update aviso_cessao set bordero_id=$2 where id=$1`, [v.id, novoId]); continue; }
+    await client.query(
+      `insert into aviso_cessao (bordero_id, sacado_id, titulo_ids, canal, texto, criado_por, dt_envio, email_de, email_para, email_cco, anexos, enviados, message_id)
+       select $2, sacado_id, $3::bigint[], canal, texto, criado_por, dt_envio, email_de, email_para, email_cco, anexos, enviados, message_id
+         from aviso_cessao where id=$1`, [v.id, novoId, idsVao]);
+    await client.query(`update aviso_cessao set titulo_ids=$2::bigint[] where id=$1`, [v.id, idsFicam]);
+  }
+  await recalcBordero(b.id, client.query.bind(client));
+  return novoId;
+}
+
+// Este arquivo é de algum destes títulos? Pelo nº do documento (parcelas da mesma NF contam juntas) e,
+// se o arquivo não diz o nº, pelo sacado.
+function arquivoEhDosTitulos(a, titulos) {
+  const norm = v => String(v || '').trim().toUpperCase();
+  if (a.docs && a.docs.length) {
+    const docs = new Set(a.docs.map(norm)), bases = new Set(a.docs.map(baseDoc).filter(x => x.length >= 3));
+    return titulos.some(t => docs.has(norm(t.numero_doc)) || bases.has(baseDoc(t.numero_doc)));
+  }
+  const sacs = new Set((a.sacado_ids || []).map(String));
+  return titulos.some(t => sacs.has(String(t.sacado_id)));
+}
+
+// Muda a data de uma simulação que está virando borderô: refaz prazo, deságio e IOF de cada título e
+// passa a recompra para a mesma data (os encargos da recompra ficam como foram combinados na simulação).
+async function aplicarDataNaSimulacao(client, b, id, dtMov) {
+  const pIof = b.perc_iof != null ? Number(b.perc_iof) : 1.88;
+  const pIofAd = b.perc_iof_adicional != null ? Number(b.perc_iof_adicional) : 0.38;
+  const ts = (await client.query(
+    `select id, valor_titulo, coalesce(valor_despesa,0) as desp, coalesce(float_dias,0) as fl, dt_vencimento::text as venc
+       from titulo where bordero_id=$1 and coalesce(situacao,'')<>'C'`, [id])).rows;
+  for (const t of ts) {
+    const dias = diasEntre(dtMov, vencEfetivo(t.venc, Number(t.fl)));
+    const c = calcTitulo(Number(t.valor_titulo), dias, Number(b.perc_desagio) || 0, Number(b.perc_comissao) || 0, pIof, pIofAd, Number(t.desp));
+    await client.query(
+      `update titulo set valor_f_compra=$2, valor_comissao=$3, valor_iof=$4, valor_despesa=$5, valor_liquido=$6, qtd_dias=$7 where id=$1`,
+      [t.id, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias]);
+  }
+  await client.query(`update bordero set dt_movimentacao=$2::date where id=$1`, [id, dtMov]);
+  const rec = (await client.query(
+    `update baixa_titulo set dt_baixa=$2::date where origem='recompra' and estornado=false and bordero_id=$1 returning titulo_id`, [id, dtMov])).rows;
+  for (const tid of new Set(rec.map(r => String(r.titulo_id)))) await recalcTituloBaixas(client, tid);
+  await recalcBordero(id, client.query.bind(client));
+}
+
+// POST /borderos/:id/efetivar {titulo_ids?, dt_movimentacao?, levar_vinculos?} -> transforma uma simulação salva em borderô real
+//   titulo_ids: só estes viram borderô (o resto continua na simulação); vazio = todos.
+//   dt_movimentacao: data do borderô (vazio = a data da simulação). levar_vinculos=false: recompra e pendências ficam na simulação.
 router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, res) => {
   const client = await pool.connect();
   try {
     const id = Number(req.params.id);
     await client.query('begin');
-    const b = (await client.query(`select * from bordero where id=$1 for update`, [id])).rows[0];
-    if (!b) { await client.query('rollback'); return res.status(404).json({ error: 'Borderô não encontrado' }); }
-    if (!b.simulacao) { await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já está efetivado.' }); }
-    const tsSim = permiteDup(req) ? [] : (await client.query(`select id, sacado_id, numero_doc from titulo where bordero_id=$1 and coalesce(situacao,'')<>'C'`, [id])).rows;
+    const falha = async (st, error) => { await client.query('rollback'); return res.status(st).json({ error }); };
+    const b = (await client.query(`select *, dt_movimentacao::text as dt_mov from bordero where id=$1 for update`, [id])).rows[0];
+    if (!b) return await falha(404, 'Borderô não encontrado');
+    if (!b.simulacao) return await falha(409, 'Este borderô já está efetivado.');
+    const ativos = (await client.query(
+      `select id, sacado_id, numero_doc, dt_vencimento::text as venc from titulo where bordero_id=$1 and coalesce(situacao,'')<>'C' order by id`, [id])).rows;
+    let tsSim = ativos;
+    if (req.body.titulo_ids !== undefined) {
+      const pedidos = new Set((Array.isArray(req.body.titulo_ids) ? req.body.titulo_ids : []).map(String));
+      tsSim = ativos.filter(t => pedidos.has(String(t.id)));
+      if (!pedidos.size) return await falha(400, 'Marque ao menos um título para virar borderô.');
+      if (tsSim.length !== pedidos.size) return await falha(409, 'A simulação mudou desde que foi aberta. Abra de novo e marque os títulos.');
+    }
+    const restantes = ativos.filter(t => !tsSim.includes(t));
+    const dtMov = req.body.dt_movimentacao ? String(req.body.dt_movimentacao).slice(0, 10) : null;
+    if (dtMov) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dtMov)) return await falha(400, 'Data do borderô inválida');
+      const vencido = tsSim.find(t => !t.venc || t.venc < dtMov);
+      if (vencido) return await falha(400, 'O título ' + (vencido.numero_doc || vencido.id) + ' vence antes da data do borderô.');
+    }
     if (!permiteDup(req)) {
       const msgs = [];
       for (const t of tsSim) {
@@ -806,16 +919,24 @@ router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, re
       }
       if (msgs.length) { await client.query('rollback'); return respDup(res, msgs); }
     }
+    const bId = restantes.length ? await separarTitulosDaSimulacao(client, b, tsSim, restantes, req.body.levar_vinculos !== false) : id;
+    if (dtMov) await aplicarDataNaSimulacao(client, b, bId, dtMov);
+    else await recalcBordero(bId, client.query.bind(client));
+
+    const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0].net);
+    // com títulos ainda na simulação, não deixa o borderô nascer devendo (a diferença se perderia)
+    if (restantes.length && net < -0.005) return await falha(400, 'A recompra e as pendências passam do líquido dos títulos marcados. Marque mais títulos ou deixe a recompra na simulação.');
     const numero = Number((await client.query(`select coalesce(max(numero),0)+1 as n from bordero where empresa_id=$1`, [b.empresa_id])).rows[0].n);
-    await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [id, numero]);
+    await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [bId, numero]);
+    await client.query(`update pendencia set obs_resolucao=$2 where bordero_abatimento_id=$1 and obs_resolucao like 'Abatida na simulação%'`,
+      [bId, 'Abatida no borderô ' + numero]);
     // baixa automática se o líquido a pagar for zero (igual ao borderô novo)
-    const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
     if (net <= 0.005) {
-      await client.query(`update bordero set pago=true, dt_pagamento=dt_movimentacao, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$1`, [id]);
+      await client.query(`update bordero set pago=true, dt_pagamento=dt_movimentacao, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$1`, [bId]);
     }
     await client.query('commit');
-    res.json({ ok: true, bordero_id: id, numero });
-    arqBord.sincronizaDepois(id); // arquivos que esperavam na simulação vão agora para a pasta do borderô
+    res.json({ ok: true, bordero_id: bId, numero, titulos: tsSim.length, restantes: restantes.length, simulacao_id: restantes.length ? id : null });
+    arqBord.sincronizaDepois(bId); // arquivos que esperavam na simulação vão agora para a pasta do borderô
   } catch (err) {
     try { await client.query('rollback'); } catch (e) {}
     res.status(500).json({ error: String(err.message || err) });
