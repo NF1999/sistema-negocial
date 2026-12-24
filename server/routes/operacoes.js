@@ -853,10 +853,13 @@ function arquivoEhDosTitulos(a, titulos) {
   return titulos.some(t => sacs.has(String(t.sacado_id)));
 }
 
+// IOF % a.a. gravado no borderô: 0 é escolha do usuário (não cobrar) e vale; só o vazio usa o padrão.
+function pIofGravado(v) { return v != null ? Number(v) : 1.88; }
+
 // Muda a data de uma simulação que está virando borderô: refaz prazo, deságio e IOF de cada título e
 // passa a recompra para a mesma data (os encargos da recompra ficam como foram combinados na simulação).
 async function aplicarDataNaSimulacao(client, b, id, dtMov) {
-  const pIof = b.perc_iof != null ? Number(b.perc_iof) : 1.88;
+  const pIof = pIofGravado(b.perc_iof);
   const pIofAd = b.perc_iof_adicional != null ? Number(b.perc_iof_adicional) : 0.38;
   const ts = (await client.query(
     `select id, valor_titulo, coalesce(valor_despesa,0) as desp, coalesce(float_dias,0) as fl, dt_vencimento::text as venc
@@ -1541,7 +1544,7 @@ router.patch('/titulos/:id', async (req, res) => {
     let dias = Number(t.qtd_dias) || 0;
     // título prorrogado: o prazo da operação é o do vencimento original
     if (base && venc) dias = diasEntre(base, vencEfetivo(t.venc_orig || venc, floatD));
-    const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, pIofGravado(t.perc_iof), t.perc_iof_adicional, Number(t.valor_despesa) || 0);
 
     const r = (await query(
       `update titulo set numero_doc=$1, valor_titulo=$2, dt_vencimento=$3::date, qtd_dias=$4,
@@ -1784,7 +1787,7 @@ router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res
     }
     const pIofAd = b.perc_iof_adicional != null ? Number(b.perc_iof_adicional) : 0.38;
     const dias = diasEntre(b.base_mov, vencEfetivo(venc, floatD));
-    const c = calcTitulo(valor, dias, Number(b.perc_desagio) || 0, Number(b.perc_comissao) || 0, Number(b.perc_iof) || 1.88, pIofAd, desp);
+    const c = calcTitulo(valor, dias, Number(b.perc_desagio) || 0, Number(b.perc_comissao) || 0, pIofGravado(b.perc_iof), pIofAd, desp);
     const tId = Number((await client.query(`select coalesce(max(id),0)+1 as n from titulo`)).rows[0].n);
     await client.query(
       `insert into titulo (id, bordero_id, sacado_id, tipo_doc_id, numero_doc, valor_titulo,
@@ -1813,7 +1816,7 @@ router.patch('/borderos/:id', async (req, res) => {
     const cedente = req.body.cedente_id != null ? Number(req.body.cedente_id) : b.cedente_id;
     const pDes = req.body.perc_desagio  != null ? Number(req.body.perc_desagio)  : Number(b.perc_desagio);
     const pAdv = req.body.perc_comissao != null ? Number(req.body.perc_comissao) : Number(b.perc_comissao);
-    const pIof = req.body.perc_iof      != null ? Number(req.body.perc_iof)      : Number(b.perc_iof);
+    const pIof = req.body.perc_iof      != null ? Number(req.body.perc_iof)      : pIofGravado(b.perc_iof);
     const pIofAd = req.body.perc_iof_adicional != null ? Number(req.body.perc_iof_adicional) : Number(b.perc_iof_adicional != null ? b.perc_iof_adicional : 0.38);
 
     // data do borderô também pode mudar (recalcula os dias de todos os títulos)
@@ -1836,7 +1839,7 @@ router.patch('/borderos/:id', async (req, res) => {
     for (const t of tits) {
       let dias = Number(t.qtd_dias) || 0;
       if (b.base_mov && t.venc) dias = diasEntre(b.base_mov, vencEfetivo(t.venc, t.float_dias));
-      const c = calcTitulo(Number(t.valor_titulo), dias, pDes, pAdv, pIof || 1.88, pIofAd, Number(t.valor_despesa) || 0);
+      const c = calcTitulo(Number(t.valor_titulo), dias, pDes, pAdv, pIof, pIofAd, Number(t.valor_despesa) || 0);
       await query(`update titulo set qtd_dias=$1, valor_f_compra=$2, valor_comissao=$3, valor_iof=$4, valor_liquido=$5 where id=$6`,
         [dias, c.fator, c.adval, c.iofTotal, c.liquido, t.id]);
     }
@@ -2849,7 +2852,10 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     let dias = Number(t.qtd_dias) || 0;
     if (baseData) dias = diasEntre(baseData, new Date(String(novo).slice(0, 10) + 'T00:00:00'));
     const liqAntigo = Number(t.valor_liquido) || 0;
-    const calc = j => calcTitulo(baseValor, dias, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
+    // Operação sem IOF (os dois zerados no borderô): a prorrogação também não cobra. Só o IOF anual em 0
+    // pode ser borderô migrado da Cuper sem a taxa preenchida: continua usando o padrão.
+    const pIofPror = Number(t.perc_iof) || (t.perc_iof != null && Number(t.perc_iof_adicional) === 0 ? 0 : 1.88);
+    const calc = j => calcTitulo(baseValor, dias, j, t.perc_comissao, pIofPror, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
     const r2 = v => Math.round(v * 100) / 100;
     // Depois de uma baixa de juros (após o vencimento), os juros até aquela data já foram tratados:
     // a prorrogação cobra só da data da baixa de juros até o novo vencimento.
@@ -2863,7 +2869,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     else if (baseData && venc0) diasRef = Math.max(0, diasEntre(baseData, vencEfetivo(venc0, 0))); // venc em fim de semana/feriado conta do próximo dia útil (sem float)
     if (diasRef != null && diasRef > dias) diasRef = dias;
     const liqRef = j => diasRef != null
-      ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
+      ? calcTitulo(baseValor, diasRef, j, t.perc_comissao, pIofPror, t.perc_iof_adicional, Number(t.valor_despesa) || 0).liquido
       : liqAntigo;
     // Juros da prorrogação = só os dias entre o vencimento atual e a nova data, calculados sobre o valor
     // a partir de ZERO (não capitalizados desde a data do borderô). Antes a conta era "líquido até o
@@ -2871,8 +2877,8 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
     // os ~700 dias de juros compostos multiplicavam os juros do mês novo (deu mais de R$ 2.000).
     const diasJuros = diasRef != null ? Math.max(0, dias - diasRef) : null;
     const custo = j => !(j > 0) ? 0 : diasJuros != null
-      ? r2(calcTitulo(baseValor, 0, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido
-           - calcTitulo(baseValor, diasJuros, j, 0, t.perc_iof || 1.88, t.perc_iof_adicional, 0).liquido)
+      ? r2(calcTitulo(baseValor, 0, j, 0, pIofPror, t.perc_iof_adicional, 0).liquido
+           - calcTitulo(baseValor, diasJuros, j, 0, pIofPror, t.perc_iof_adicional, 0).liquido)
       : r2(liqRef(j) - calc(j).liquido); // juros que vão para a pendência
     // Valor dos juros digitado em R$: acha a taxa que dá esse valor (a taxa se ajusta ao valor)
     let jurosValor = null;
