@@ -754,11 +754,8 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
       recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe, user: req.user });
     const recompraTotal = vinc.recompraTotal;
     await recalcBordero(bId, client.query.bind(client));
-    // líquido a pagar = líquido dos títulos - recompra(+juros) - pendências; se zero (ou negativo), baixa automática
-    const liqRow = (await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [bId])).rows[0];
-    if (!simulacao && Number(liqRow.net) <= 0.005) {
-      await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, bId]);
-    }
+    // confirmou o borderô = pago ao cedente (líquido dos títulos - recompra(+juros) - pendências)
+    if (!simulacao) await pagarAutomatico(bId, client.query.bind(client));
     await client.query('commit');
     res.json({ ok: true, bordero_id: bId, numero, simulacao, recompra: vinc.recompraComJuros, pendencias: pendenciaIds.length });
   } catch (err) {
@@ -930,10 +927,7 @@ router.post('/borderos/:id/efetivar', exigeLogin, exigeDiretoria, async (req, re
     await client.query(`update bordero set simulacao=false, numero=$2 where id=$1`, [bId, numero]);
     await client.query(`update pendencia set obs_resolucao=$2 where bordero_abatimento_id=$1 and obs_resolucao like 'Abatida na simulação%'`,
       [bId, 'Abatida no borderô ' + numero]);
-    // baixa automática se o líquido a pagar for zero (igual ao borderô novo)
-    if (net <= 0.005) {
-      await client.query(`update bordero set pago=true, dt_pagamento=dt_movimentacao, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$1`, [bId]);
-    }
+    await pagarAutomatico(bId, client.query.bind(client)); // igual ao borderô novo
     await client.query('commit');
     res.json({ ok: true, bordero_id: bId, numero, titulos: tsSim.length, restantes: restantes.length, simulacao_id: restantes.length ? id : null });
     arqBord.sincronizaDepois(bId); // arquivos que esperavam na simulação vão agora para a pasta do borderô
@@ -1017,6 +1011,10 @@ router.post('/borderos/:id/excluir', exigeLogin, exigeDiretoria, async (req, res
     } else {
       // borderô real: cancela o borderô e seus títulos (preserva histórico)
       await client.query(`update titulo set situacao='C' where bordero_id=$1 and situacao<>'C'`, [id]);
+      // o pagamento automático sai junto (senão o cancelado apareceria como pago na integração contábil)
+      await client.query(
+        `update bordero set situacao='C', pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null
+          where id=$1 and forma_pagamento like 'Baixa automática%'`, [id]);
       await client.query(`update bordero set situacao='C' where id=$1`, [id]);
     }
     await client.query('commit');
@@ -1055,6 +1053,26 @@ async function recalcBordero(borderoId, exec) {
     `update bordero set valor_titulos=0,valor_f_compra=0,valor_comissao=0,valor_iof=0,valor_despesa=0,valor_liquido=0
       where id=$1 and not exists (select 1 from titulo where bordero_id=$1 and situacao<>'C')`, [borderoId]
   );
+}
+
+// Pagamento ao cedente AUTOMÁTICO (pedido do Leo, 24/12/2026): o borderô confirmado já fica como pago,
+// na data do borderô, pelo líquido menos recompra e pendências (a integração contábil lê estes campos).
+// A forma começa com "Baixa automática" de propósito: é o que deixa o borderô continuar alterável
+// (só pagamento registrado à mão trava a alteração).
+async function pagarAutomatico(borderoId, exec) {
+  await exec(
+    `update bordero b set pago=true, dt_pagamento=b.dt_movimentacao, valor_pago=greatest(n.net,0),
+        forma_pagamento=case when n.net <= 0.005 then 'Baixa automática (líquido zero)' else 'Baixa automática (confirmação do borderô)' end
+       from (select id, round(coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0),2) as net
+               from bordero where id=$1) n
+      where b.id=n.id and b.simulacao is not true`, [borderoId]);
+}
+// Correção no borderô (taxa, data, título): o pagamento automático acompanha o novo líquido.
+// Pagamento registrado à mão ou estornado fica como está. NÃO usar em prorrogação/baixa: ali o cedente já recebeu.
+async function atualizaPagAutomatico(borderoId, exec) {
+  const run = exec || query;
+  const r = (await run(`select 1 from bordero where id=$1 and pago and forma_pagamento like 'Baixa automática%'`, [borderoId])).rows[0];
+  if (r) await pagarAutomatico(borderoId, run);
 }
 
 // PATCH /borderos/:id/empresa  -> transfere o borderô Negocial<->NF
@@ -1156,6 +1174,7 @@ router.post('/titulos/:id/cancelar', async (req, res) => {
     const t = (await query(`update titulo set situacao='C' where id=$1 returning bordero_id`, [id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     await recalcBordero(t.bordero_id);
+    await atualizaPagAutomatico(t.bordero_id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1170,6 +1189,7 @@ router.post('/titulos/:id/situacao', exigeLogin, async (req, res) => {
     const t = (await query(`update titulo set situacao=$1 where id=$2 returning bordero_id`, [s, id])).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
     await recalcBordero(t.bordero_id);
+    await atualizaPagAutomatico(t.bordero_id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1535,6 +1555,7 @@ router.patch('/titulos/:id', async (req, res) => {
       [numero, valor, venc, dias, sacado, tipoId, floatD, c.fator, c.adval, c.iofTotal, c.liquido, id]
     )).rows[0];
     await recalcBordero(t.bordero_id);
+    await atualizaPagAutomatico(t.bordero_id);
     res.json({ ok: true, titulo: r });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1595,12 +1616,9 @@ router.post('/borderos/:id/vinculos', exigeLogin, exigeDiretoria, async (req, re
       recompraIds: req.body.recompra_ids, recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe,
       pendenciaIds: req.body.pendencia_ids, user: req.user });
     await recalcBordero(id, client.query.bind(client));
-    // baixa automática (líquido zero) acompanha a nova situação
+    // o pagamento automático acompanha a nova situação
     const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
-    if (!b.simulacao) {
-      if (net <= 0.005) await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [b.dt_mov, id]);
-      else if (b.dt_pagamento) await client.query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1`, [id]);
-    }
+    if (!b.simulacao && (net <= 0.005 || b.dt_pagamento)) await pagarAutomatico(id, client.query.bind(client));
     await client.query('commit');
     res.json({ ok: true, recompra: vinc.recompraComJuros, pendencias: vinc.pendNet, liquido_a_pagar: Math.round(net * 100) / 100 });
   } catch (err) {
@@ -1720,10 +1738,7 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
       pendenciaIds: req.body.pendencia_ids, user: req.user });
     await recalcBordero(id, client.query.bind(client));
     const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
-    if (!b.simulacao) {
-      if (net <= 0.005) await client.query(`update bordero set pago=true, dt_pagamento=$1::date, valor_pago=0, forma_pagamento='Baixa automática (líquido zero)' where id=$2`, [dtMov, id]);
-      else if (b.dt_pagamento) await client.query(`update bordero set pago=false, dt_pagamento=null, valor_pago=null, forma_pagamento=null where id=$1`, [id]);
-    }
+    if (!b.simulacao && (net <= 0.005 || b.dt_pagamento)) await pagarAutomatico(id, client.query.bind(client));
     await client.query('commit');
     res.json({ ok: true, bordero_id: id, numero: b.numero, simulacao: !!b.simulacao, recompra: vinc.recompraComJuros, liquido_a_pagar: Math.round(net * 100) / 100 });
   } catch (err) {
@@ -1742,7 +1757,7 @@ router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res
       `select *, dt_movimentacao::text as base_mov from bordero where id=$1`, [id])).rows[0];
     if (!b) return res.status(404).json({ error: 'Borderô não encontrado' });
     if (b.situacao === 'C') return res.status(409).json({ error: 'Borderô excluído/cancelado não recebe títulos' });
-    if (b.dt_pagamento) return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de incluir títulos.' });
+    if (b.dt_pagamento && !String(b.forma_pagamento || '').startsWith('Baixa automática')) return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de incluir títulos.' });
     const valor = Number(req.body.valor_titulo);
     if (!(valor > 0)) return res.status(400).json({ error: 'Informe o valor do título' });
     const venc = String(req.body.dt_vencimento || '').slice(0, 10);
@@ -1779,6 +1794,7 @@ router.post('/borderos/:id/titulos', exigeLogin, exigeDiretoria, async (req, res
          (select id from situacao_cobranca where nome='Em carteira'),$14::date,current_date)`,
       [tId, id, sacadoId, tipoDocId, numeroDoc, valor, c.fator, c.adval, c.iofTotal, c.desp, c.liquido, dias, floatD, venc]);
     await recalcBordero(id, client.query.bind(client));
+    await atualizaPagAutomatico(id, client.query.bind(client));
     await client.query('commit');
     res.json({ ok: true, titulo_id: tId });
   } catch (err) {
@@ -1825,6 +1841,7 @@ router.patch('/borderos/:id', async (req, res) => {
         [dias, c.fator, c.adval, c.iofTotal, c.liquido, t.id]);
     }
     await recalcBordero(id);
+    await atualizaPagAutomatico(id);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -2985,13 +3002,14 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
     const where = []; const p = [];
     if (req.query.empresa) { p.push(Number(req.query.empresa)); where.push(`b.empresa_id=$${p.length}`); }
     if (req.query.pago === '1') where.push('b.pago');
-    // "a pagar" = não pago E com líquido a pagar > 0 (líquido - recompra); zero-líquido já baixa sozinho
-    else if (req.query.pago === '0') where.push(`(b.pago is not true and (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)) > 0.005)`);
+    // "a pagar" = não pago E com líquido a pagar > 0 (líquido - recompra - pendências); zero-líquido já baixa sozinho
+    else if (req.query.pago === '0') where.push(`(b.pago is not true and (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)-coalesce(b.valor_pendencias,0)) > 0.005)`);
     if (req.query.q) {
       const c = condBusca(req.query.q, p, { nomes: ['c.nome'], docs: ['c.cpf_cnpj'] });
       if (c) where.push(c);
     }
     where.push(`b.situacao <> 'C'`);
+    where.push('b.simulacao is not true'); // simulação não é borderô confirmado
     // Pagamento ao cedente é recurso novo: só borderôs a partir de 01/12/2026 (os antigos não têm
     // como ser preenchidos). Decisão do Leo (01/12).
     where.push(`b.dt_movimentacao >= '2026-12-01'`);
@@ -2999,7 +3017,8 @@ router.get('/pagamentos', exigeLogin, async (req, res) => {
     const rows = (await query(
       `select b.id, b.numero, b.empresa_id, e.nome_fantasia as empresa, c.nome as cedente, c.cpf_cnpj,
               b.valor_liquido, coalesce(b.valor_recompra,0) as valor_recompra,
-              (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)) as liquido_pagar,
+              coalesce(b.valor_pendencias,0) as valor_pendencias,
+              (coalesce(b.valor_liquido,0)-coalesce(b.valor_recompra,0)-coalesce(b.valor_pendencias,0)) as liquido_pagar,
               b.dt_movimentacao::text as dt_movimentacao, b.pago,
               b.dt_pagamento::text as dt_pagamento, b.valor_pago, b.forma_pagamento
          from bordero b
