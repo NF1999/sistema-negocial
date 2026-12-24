@@ -4936,15 +4936,16 @@ function openBaixa(){
   if(vazio&&SIT_COB)baixaBuscar();
 }
 // O filtro da Baixa fica guardado até fechar o navegador (sobrevive a sair da tela e a recarregar a página)
+// 'bxFiltro2': o nome antigo podia ter "Em carteira" guardado do padrão anterior
 var BX_FILTRO_CAMPOS=['bxNum','bxCob','bxDe','bxAte','bxVmin','bxVmax','bxCed','bxSac','bxSit'];
 function bxFiltroGuarda(){try{var o={};BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e)o[id]=e.value;});
-  o.bxCedPid=pessoaSugId('bxCed');o.bxSacPid=pessoaSugId('bxSac');sessionStorage.setItem('bxFiltro',JSON.stringify(o));}catch(e){}}
-function bxFiltroLido(){try{return JSON.parse(sessionStorage.getItem('bxFiltro')||'null');}catch(e){return null;}}
+  o.bxCedPid=pessoaSugId('bxCed');o.bxSacPid=pessoaSugId('bxSac');sessionStorage.setItem('bxFiltro2',JSON.stringify(o));}catch(e){}}
+function bxFiltroLido(){try{return JSON.parse(sessionStorage.getItem('bxFiltro2')||'null');}catch(e){return null;}}
 function bxFiltroRestaura(){var o=bxFiltroLido();if(!o)return;BX_FILTRO_CAMPOS.forEach(function(id){var e=document.getElementById(id);if(e&&id!=='bxCob'&&o[id]!=null)e.value=o[id];});
   [['bxCed','bxCedPid'],['bxSac','bxSacPid']].forEach(function(a){var e=document.getElementById(a[0]);if(e&&o[a[1]]){e.dataset.pid=o[a[1]];e.dataset.pnome=e.value;}});pessoaSugX();}
 function bxFillCob(){var sel=document.getElementById('bxCob');if(!sel||!SIT_COB)return;var atual=sel.value;var h='<option value="">Cobrança: todas</option>';SIT_COB.forEach(function(s){if(s.ativo)h+='<option value="'+s.id+'">Cobrança: '+esc(s.nome)+'</option>';});sel.innerHTML=h;sel.value=atual;
-  var o=bxFiltroLido();if(sel.dataset.pre!=='1'&&o&&o.bxCob!=null){sel.value=o.bxCob;sel.dataset.pre='1';}
-  cobPreCarteira(sel);}
+  var o=bxFiltroLido();if(sel.dataset.pre!=='1'&&o&&o.bxCob!=null){sel.value=o.bxCob;}
+  sel.dataset.pre='1';} // Baixa abre em "Cobrança: todas" (pedido do Leo, 24/12/2026)
 // Sugestões ao digitar o cedente/sacado (Consulta de títulos, Baixa/liquidação, Prorrogação),
 // igual ao Novo borderô: a partir de 2 letras mostra a lista; ao escolher, filtra os títulos
 // exatamente por aquela pessoa (pid), sem depender de o nome bater por texto.
