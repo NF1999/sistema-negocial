@@ -8369,7 +8369,7 @@ function nbGravar(){
   var pendIds=[];document.querySelectorAll('.nbPendChk:checked').forEach(function(c){pendIds.push(+c.dataset.id);});
   var body={empresa_id:currentEmp,cedente_id:nbCedId,dt_movimentacao:document.getElementById('nbData').value,tipo_doc_id:+tipo,
     perc_desagio:+document.getElementById('nbDes').value||0,perc_comissao:+document.getElementById('nbAdv').value||0,
-    perc_iof:+document.getElementById('nbIof').value||1.88,perc_iof_adicional:+document.getElementById('nbIofAd').value||0.38,
+    perc_iof:+document.getElementById('nbIof').value||0,perc_iof_adicional:+document.getElementById('nbIofAd').value||0, // IOF zerado na tela = não cobrar (igual ao resumo)
     valor_despesa:+document.getElementById('nbDesp').value||0,titulos:titulos,recompra_ids:recompra,recompra_valores:recValores,recompra_detalhe:recDet,
     recompra_juros:nbRecJuros||0,recompra_taxas:nbRecTaxas||0,pendencia_ids:pendIds,simulacao:nbModo==='simulacao'};
   var sim=nbModo==='simulacao';
