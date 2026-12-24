@@ -4412,7 +4412,7 @@ var MAN_DATA=[
    ['Baixa / liquidação','Liquida títulos em carteira, com juros e multa quando houver, um a um ou em lote (marque os títulos e use Baixar marcados). No Liquidar (um título), o comprovante abre sozinho para imprimir; na baixa em lote não abre. Todos ficam em Comprovante de liquidação.'],
    ['Prorrogação de título','Adia o vencimento dentro da mesma empresa; recalcula e pode gerar pendência ao cedente.'],
    ['Pendências do cliente','Registra e consulta pendências do cedente, nos dois sentidos e por qualquer motivo.'],
-   ['Pagamento ao cedente','Controla o que é pago ao cedente (a partir de 01/12/2026).'],
+   ['Pagamento ao cedente','Mostra o que foi pago ao cedente (a partir de 01/12/2026). O borderô confirmado já entra como pago, na data do borderô; se precisar, use Estornar.'],
    ['Consulta de títulos','Busca títulos por cedente, sacado, borderô, período e situação.'],
    ['Simulador de borderô','Simula uma operação; a simulação pode virar borderô.'],
    ['Simulações salvas','Lista as simulações guardadas para retomar ou converter em borderô. Abra a simulação, marque os títulos que vão virar borderô e clique em Transformar em borderô: os marcados ganham um número com a data escolhida e os outros continuam na simulação para depois.']
@@ -7097,7 +7097,7 @@ function pagBuscar(){
       var liqPagar=b.liquido_pagar!=null?+b.liquido_pagar:+b.valor_liquido||0;
       var acao=b.pago?'<button class="mini" onclick="pagEstornar('+b.id+')">Estornar</button>'
         :'<button class="mini on" onclick="pagAbrir('+b.id+','+liqPagar+',\''+esc(String(b.cedente||'')).replace(/'/g,'')+'\')">Registrar pagamento</button>';
-      var liqCol=fmtM(liqPagar)+(+b.valor_recompra>0?'<div class="muted" style="font-size:11px">líq. '+fmtM(b.valor_liquido)+' − recompra '+fmtM(b.valor_recompra)+'</div>':'');
+      var liqCol=fmtM(liqPagar)+((+b.valor_recompra>0||+b.valor_pendencias)?'<div class="muted" style="font-size:11px">líq. '+fmtM(b.valor_liquido)+(+b.valor_recompra>0?' − recompra '+fmtM(b.valor_recompra):'')+(+b.valor_pendencias?(+b.valor_pendencias>0?' − ':' + ')+'pendências '+fmtM(Math.abs(+b.valor_pendencias)):'')+'</div>':'');
       tr.innerHTML='<td><span class="emp e'+b.empresa_id+'">'+esc(b.empresa)+'</span></td><td>'+esc(b.numero)+'</td>'+
         '<td>'+esc(b.cedente||'—')+'</td><td>'+fmtD(b.dt_movimentacao)+'</td><td class="num">'+liqCol+'</td><td>'+st+'</td><td>'+acao+'</td>';
       tb.appendChild(tr);});
