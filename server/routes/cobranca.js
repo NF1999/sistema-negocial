@@ -440,7 +440,7 @@ router.get('/boletos/remessa/historico', exigeLogin, async (req, res) => {
 
 // ---- Retorno CNAB 400 (Bradesco): lê o arquivo do banco e dá baixa automática ----
 const cnabRet = require('../cnab_retorno');
-const { recalcBordero, recalcTituloBaixas } = require('./operacoes');
+const { recalcTituloBaixas } = require('./operacoes');
 
 // casa cada registro do retorno com o título pelo nosso número (banco 237)
 async function casaTitulos(registros, exec) {
@@ -534,7 +534,6 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
       throw new Error('Há boleto pago a menor: escolha entre pendência e baixa parcial antes de confirmar.');
     }
     const quem = (req.user && req.user.nome) || null;
-    const borderos = new Set();
     let liquidados = 0, baixados = 0;
     for (const i of itens) {
       if (i.falta > 0) {
@@ -556,7 +555,6 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
         await recalcTituloBaixas(client, t.id);
         if (pend) await client.query(`update titulo set cobranca_retorno=true where id=$1`, [t.id]);
         i.escolha = escolha[i.titulo_id];
-        if (t.bordero_id) borderos.add(t.bordero_id);
         liquidados++;
         continue;
       }
@@ -578,15 +576,12 @@ router.post('/boletos/retorno/aplicar', exigeLogin, express.text({ type: () => t
              situacao='B', dt_baixa=coalesce($1::date,current_date), valor_baixa=$2,
              juros_boleto=$3, saldo_devedor=0, baixa_pagante='sacado', cobranca_retorno=true where id=$4`,
           [dt, valor, juros, i.titulo_id]);
-        const bid = (map[String(Number(i.nosso_numero))] || {}).bordero_id;
-        if (bid) borderos.add(bid);
         if (i.acao === 'liquidar') liquidados++; else baixados++;
       } else if (i.acao === 'rejeitado' && i.titulo_id) {
         // registro recusado pelo banco -> libera para reenviar na próxima remessa
         await client.query(`update titulo set cobranca_remessa=false where id=$1`, [i.titulo_id]);
       }
     }
-    for (const b of borderos) await recalcBordero(Number(b), client.query.bind(client));
     await client.query(
       `insert into cnab_retorno(arquivo_nome, qtd_registros, qtd_liquidados, qtd_baixados, qtd_nao_encontrados, valor_liquidado, detalhe, criado_por)
        values ($1,$2,$3,$4,$5,$6,$7,$8)`,

@@ -190,7 +190,7 @@ router.get('/borderos/:id', async (req, res) => {
       `select t.id, t.numero_doc, t.sacado_id, s.nome as sacado, t.tipo_doc_id, td.descricao as tipo_doc,
               s.status as sacado_status, rs.descricao as sacado_restricao,
               t.valor_titulo, t.valor_liquido, t.valor_baixa, t.saldo_devedor, coalesce(t.float_dias,0) as float_dias,
-              coalesce(t.valor_despesa,0) as valor_despesa, t.dt_vencimento, t.dt_baixa, t.situacao, t.era_coringa
+              coalesce(t.valor_despesa,0) as valor_despesa, t.dt_vencimento, t.dt_venc_original::text as dt_venc_original, t.dt_baixa, t.situacao, t.era_coringa
          from titulo t
          left join pessoa s on s.id = t.sacado_id
          left join restricao rs on rs.id = s.restricao_id
@@ -220,11 +220,11 @@ router.get('/borderos/:id/dados-pdf', exigeLogin, async (req, res) => {
     const titulos = (await query(
       `select t.numero_doc, s.nome as sacado, td.descricao as tipo_doc,
               t.valor_titulo, t.valor_liquido, coalesce(t.float_dias,0) as float_dias,
-              t.qtd_dias, t.dt_vencimento::text as dt_vencimento, t.situacao
+              t.qtd_dias, coalesce(t.dt_venc_original, t.dt_vencimento)::text as dt_vencimento, t.situacao
          from titulo t left join pessoa s on s.id=t.sacado_id
          left join tipo_documento td on td.id=t.tipo_doc_id
         where t.bordero_id=$1 and t.situacao<>'C'
-        order by t.dt_vencimento nulls last, t.id`, [id])).rows;
+        order by coalesce(t.dt_venc_original, t.dt_vencimento) nulls last, t.id`, [id])).rows;
     const recompra = (await query(
       `select t.numero_doc, s.nome as sacado, e.nome_fantasia as empresa,
               t.valor_titulo, t.dt_vencimento::text as dt_vencimento,
@@ -617,11 +617,10 @@ async function aplicarVinculos(client, o) {
   let recompraTotal = 0, detJuros = 0, detTaxas = 0, temDet = false, detJurosPend = 0;
   if (recompraIds.length) {
     const rows = (await client.query(
-      `select id, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo, bordero_id from titulo
+      `select id, valor_titulo, coalesce(saldo_devedor,valor_titulo) as saldo from titulo
         where id = any($1::bigint[]) and situacao in ('N','P')
           and bordero_id in (select id from bordero where cedente_id=$2)`,
       [recompraIds, cedenteId])).rows;
-    const afetados = new Set();
     for (const r of rows) {
       const saldo = Number(r.saldo);
       let val = recVals[r.id] != null && recVals[r.id] !== '' ? Math.max(0, Number(recVals[r.id])) : saldo;
@@ -644,13 +643,11 @@ async function aplicarVinculos(client, o) {
       await client.query(`update titulo set recompra_bordero_id=$2, recompra_situacao_ant=coalesce(recompra_situacao_ant,situacao) where id=$1`, [r.id, bId]);
       await recalcTituloBaixas(client, r.id);
       recompraTotal += val;
-      afetados.add(String(r.bordero_id));
       // título recomprado com boleto registrado -> pedido de baixa (02) na próxima remessa
       await criarInstrucao((sql, prm) => client.query(sql, prm), { titulo_id: r.id, ocorrencia: '02',
         origem: 'recompra', obs: 'Recompra pelo cedente', criado_por: quem });
     }
     recompraTotal = Math.round(recompraTotal * 100) / 100;
-    for (const bidAfet of afetados) await recalcBordero(Number(bidAfet), client.query.bind(client));
   }
   // juros de atualização + tarifas: por título quando veio o detalhe; senão os totais enviados
   const recompraJuros = temDet ? detJuros + detJurosPend : Math.max(0, Number(o.recompraJuros) || 0) + detJurosPend;
@@ -768,7 +765,7 @@ router.post('/borderos', exigeLogin, exigeDiretoria, async (req, res) => {
 async function estornarVinculos(bId, exec) {
   const cli = { query: exec };
   // títulos recomprados por este borderô
-  const tids = (await exec(`select id, bordero_id from titulo where recompra_bordero_id=$1`, [bId])).rows;
+  const tids = (await exec(`select id from titulo where recompra_bordero_id=$1`, [bId])).rows;
   for (const t of tids) {
     // estorna as baixas de recompra e recomputa o saldo/situação do título
     await exec(`update baixa_titulo set estornado=true, estornado_em=now()
@@ -776,8 +773,6 @@ async function estornarVinculos(bId, exec) {
     await recalcTituloBaixas(cli, t.id);
     await exec(`update titulo set recompra_bordero_id=null, recompra_situacao_ant=null where id=$1`, [t.id]);
   }
-  const afet = new Set(tids.map(r => String(r.bordero_id)));
-  for (const b of afet) await recalcBordero(Number(b), exec);
   // reabre as pendências abatidas
   await exec(
     `update pendencia set status='A', dt_resolucao=null, obs_resolucao=null, bordero_abatimento_id=null,
@@ -1027,7 +1022,8 @@ router.post('/borderos/:id/excluir', exigeLogin, exigeDiretoria, async (req, res
 
 // ===== MODO ALTERAR (como na Cuper: borderô pronto permanece editável) =====
 
-// Recalcula os totais do borderô a partir dos títulos não cancelados
+// Recalcula os totais do borderô a partir dos títulos não cancelados. Só ao gravar, alterar ou cancelar:
+// prorrogação, baixa, recompra e estorno NÃO mudam o borderô (regra do Leo, 24/12/2026).
 async function recalcBordero(borderoId, exec) {
   const run = exec || query;
   await run(
@@ -1186,10 +1182,14 @@ router.post('/titulos/:id/situacao', exigeLogin, async (req, res) => {
     const id = Number(req.params.id);
     const s = String(req.body.situacao || '');
     if (!['N', 'P', 'C', 'I'].includes(s)) return res.status(400).json({ error: 'Situação inválida (use a Baixa para liquidar)' });
+    const antes = (await query(`select situacao from titulo where id=$1`, [id])).rows[0];
+    if (!antes) return res.status(404).json({ error: 'Título não encontrado' });
     const t = (await query(`update titulo set situacao=$1 where id=$2 returning bordero_id`, [s, id])).rows[0];
-    if (!t) return res.status(404).json({ error: 'Título não encontrado' });
-    await recalcBordero(t.bordero_id);
-    await atualizaPagAutomatico(t.bordero_id);
+    // só cancelar (ou descancelar) um título muda os totais do borderô
+    if (s !== antes.situacao && (s === 'C' || antes.situacao === 'C')) {
+      await recalcBordero(t.bordero_id);
+      await atualizaPagAutomatico(t.bordero_id);
+    }
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
@@ -1283,7 +1283,6 @@ router.post('/titulos/:id/baixar', exigeLogin, async (req, res) => {
       }
       const st = await recalcTituloBaixas(cli, id);
       await cli.query('commit');
-      await recalcBordero(t.bordero_id);
       // instrução de baixa (02) ao banco só quando o título é totalmente quitado
       if (total) await criarInstrucao(query, { titulo_id: id, ocorrencia: '02', origem: 'baixa', obs: 'Baixa manual', criado_por: req.user && req.user.nome });
       res.json({ ok: true, baixa_id: bx.id, parcial: !total, saldo: st.saldo, quitado: total, pendencia_id: pendenciaId, pendencia_valor: gerarPend ? difPend : 0 });
@@ -1327,7 +1326,6 @@ router.post('/titulos/:id/baixa-juros', exigeLogin, async (req, res) => {
         [id, dt, recebido, pagoJuros, multa, pagante, (req.user && req.user.nome) || null, tarifa, jpend, resta])).rows[0];
       const st = await recalcTituloBaixas(cli, id);
       await cli.query('commit');
-      await recalcBordero(t.bordero_id);
       res.json({ ok: true, baixa_id: bx.id, juros_pagos: pagoJuros, juros_pendentes: resta, saldo: st.saldo });
     } catch (e) { await cli.query('rollback'); throw e; } finally { cli.release(); }
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
@@ -1423,7 +1421,6 @@ router.post('/titulos/:id/estornar-baixa', exigeLogin, async (req, res) => {
         devolucao = { alinea: al.codigo, status: al.status, situacao_cobranca: al.sc_nome };
       }
       await cli.query('commit');
-      await recalcBordero(t.bordero_id);
       // se voltou a ficar em aberto, cancela instrução de baixa (02) ainda pendente
       if (!st.quitado) await query(`update instrucao_bancaria set status='C' where titulo_id=$1 and ocorrencia='02' and status='P'`, [id]);
       res.json({ ok: true, saldo: st.saldo, quitado: st.quitado, devolucao });
@@ -1520,7 +1517,7 @@ router.patch('/titulos/:id', async (req, res) => {
     const id = Number(req.params.id);
     const t = (await query(
       `select t.*, b.cedente_id as b_cedente_id, b.simulacao as b_simulacao, b.dt_movimentacao::text as base_mov, b.perc_desagio, b.perc_comissao, b.perc_iof,
-              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional, t.dt_vencimento::text as venc_atual
+              coalesce(b.perc_iof_adicional,0.38) as perc_iof_adicional, t.dt_vencimento::text as venc_atual, t.dt_venc_original::text as venc_orig
          from titulo t join bordero b on b.id=t.bordero_id where t.id=$1`, [id]
     )).rows[0];
     if (!t) return res.status(404).json({ error: 'Título não encontrado' });
@@ -1542,7 +1539,8 @@ router.patch('/titulos/:id', async (req, res) => {
     if (base && venc && String(venc).slice(0, 10) < String(base).slice(0, 10))
       return res.status(400).json({ error: 'O vencimento não pode ser anterior à data do borderô (' + String(base).slice(0, 10).split('-').reverse().join('/') + ').' });
     let dias = Number(t.qtd_dias) || 0;
-    if (base && venc) dias = diasEntre(base, vencEfetivo(venc, floatD));
+    // título prorrogado: o prazo da operação é o do vencimento original
+    if (base && venc) dias = diasEntre(base, vencEfetivo(t.venc_orig || venc, floatD));
     const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, t.perc_iof || 1.88, t.perc_iof_adicional, Number(t.valor_despesa) || 0);
 
     const r = (await query(
@@ -1662,7 +1660,7 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
       await client.query('rollback'); return res.status(409).json({ error: 'Este borderô já foi pago ao cedente. Estorne o pagamento antes de alterar.' });
     }
     const atuais = (await client.query(
-      `select t.id, t.numero_doc, coalesce(t.valor_baixa,0) as valor_baixa, t.situacao,
+      `select t.id, t.numero_doc, coalesce(t.valor_baixa,0) as valor_baixa, t.situacao, t.dt_venc_original::text as venc_orig,
               (select count(*)::int from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as n_baixas
          from titulo t where t.bordero_id=$1 and t.situacao<>'C'`, [id])).rows;
     const porId = new Map(atuais.map(t => [String(t.id), t]));
@@ -1702,7 +1700,9 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
       const venc = String(t.dt_vencimento).slice(0, 10);
       const numero = t.numero_doc ? String(t.numero_doc).trim() : null;
       const existe = t.id && porId.has(String(t.id));
-      const dias = diasEntre(dtMov, vencEfetivo(venc, floatD));
+      // título prorrogado: o prazo da operação é o do vencimento original
+      const vencOper = (existe && porId.get(String(t.id)).venc_orig) || venc;
+      const dias = diasEntre(dtMov, vencEfetivo(vencOper, floatD));
       const c = calcTitulo(valor, dias, pDes, pAdv, pIof, pIofAd, despPad);
       if (existe) {
         await client.query(
@@ -1831,7 +1831,7 @@ router.patch('/borderos/:id', async (req, res) => {
 
     // recalcula cada título não cancelado com as novas taxas
     const tits = (await query(
-      `select id, valor_titulo, dt_vencimento::text as venc, qtd_dias, coalesce(float_dias,0) as float_dias, valor_despesa
+      `select id, valor_titulo, coalesce(dt_venc_original, dt_vencimento)::text as venc, qtd_dias, coalesce(float_dias,0) as float_dias, valor_despesa
          from titulo where bordero_id=$1 and situacao<>'C'`, [id])).rows;
     for (const t of tits) {
       let dias = Number(t.qtd_dias) || 0;
@@ -2814,7 +2814,9 @@ async function anexarHistorico(rows) {
   }
 }
 
-// POST /titulos/:id/prorrogar {dt_vencimento} -> novo vencimento, recalcula (dentro da empresa do título)
+// POST /titulos/:id/prorrogar {dt_vencimento} -> novo vencimento + pendência do cedente (dentro da empresa do título).
+// Regra do Leo (24/12/2026): NÃO mexe no prazo, nas taxas nem no líquido do título e do borderô. O borderô
+// é gravado uma vez; a prorrogação só gera o crédito a receber (pendência).
 router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -2905,7 +2907,6 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
       tarifa = r2(Number(req.body.tarifa));
       if (!isFinite(tarifa) || tarifa < 0) return res.status(400).json({ error: 'Tarifa inválida' });
     }
-    const c = calc(juros);
     const diffCalc = Math.max(0, custo(juros));
     const jurosPend = jurosValor != null ? jurosValor : diffCalc;
     // juros pendentes de baixa de juros anterior: vão junto para a pendência da prorrogação
@@ -2916,11 +2917,9 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
         tarifa_sugerida: tarifaSug, tarifa, sem_juros: semJuros, juros_pendentes: r2(t.juros_pendentes), desde_juros: desdeJuros, total: r2(jurosPend + tarifa + jpendTit) });
     }
     await query(
-      `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P', qtd_dias=$3,
-         dt_venc_original=coalesce(dt_venc_original, $2::date),
-         valor_f_compra=$4, valor_comissao=$5, valor_iof=$6, valor_liquido=$7 where id=$8`,
-      [novo, t.venc_atual, dias, c.fator, c.adval, c.iofTotal, c.liquido, id]);
-    await recalcBordero(t.bordero_id);
+      `update titulo set dt_vencimento=$1::date, dt_prorrogacao=$2::date, situacao='P',
+         dt_venc_original=coalesce(dt_venc_original, $2::date) where id=$3`,
+      [novo, t.venc_atual, id]);
     // Instrução bancária: se o título já tem boleto registrado no banco, a prorrogação vira
     // uma instrução de alteração de vencimento (06) a enviar na próxima remessa.
     await criarInstrucao(query, { titulo_id: id, ocorrencia: '06', nova_data: String(novo).slice(0, 10),
@@ -2939,7 +2938,7 @@ router.post('/titulos/:id/prorrogar', exigeLogin, async (req, res) => {
         [t.empresa_id, t.cedente_id, t.sacado_id || null, t.bordero_id, id, motivo, total, req.user.id, jpendTit])).rows[0];
       pendencia = { id: pr.id, valor: total, juros: jurosPend, tarifa, juros_pendentes: jpendTit };
     }
-    res.json({ ok: true, taxa: juros, dias, liquido: c.liquido, juros_valor: jurosPend, tarifa, pendencia });
+    res.json({ ok: true, taxa: juros, dias, liquido: liqAntigo, juros_valor: jurosPend, tarifa, pendencia });
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 

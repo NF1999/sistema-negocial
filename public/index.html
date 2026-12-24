@@ -3054,7 +3054,7 @@ function bordLiveRecalc(){
     if(t.situacao==='C')return;
     var venc=t.dt_vencimento?String(t.dt_vencimento).slice(0,10):null;
     var dias=t.qtd_dias||0;
-    if(base&&venc){var ef=bordVencEfetivo(venc,t.float_dias||0);dias=Math.round((ef-new Date(base+'T00:00:00'))/86400000);}
+    if(base&&venc){var ef=bordVencEfetivo(t.dt_venc_original||venc,t.float_dias||0);dias=Math.round((ef-new Date(base+'T00:00:00'))/86400000);}
     var c=calcTitulo(+t.valor_titulo,dias,des,adv,iof,+t.valor_despesa||0,iofAd);
     var row=document.querySelector('#opDetRows tr[data-tid="'+t.id+'"] .liqC');if(row)row.textContent=fmtM(c.liquido);
     tVt+=+t.valor_titulo||0;tVf+=c.fator;tVc+=c.adval;tVi+=c.iof+c.iofAd;tVd+=c.desp;tVl+=c.liquido;
@@ -4910,7 +4910,7 @@ function prorSalvar(){var nv=document.getElementById('prorVenc').value;if(!nv){t
   if(prorSemJuros()){body.sem_juros=1;body.juros_valor=0;body.perc_desagio=0;}
   apiPatch('/api/operacoes/titulos/'+prorTitId+'/prorrogar',body,'POST').then(function(r){
     if(r.error){toast('Erro: '+r.error);return;}closeModal();
-    toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado e recalculado');
+    toast(r.pendencia?('Título prorrogado — pendência de '+fmtM(r.pendencia.valor)+' gerada para o cedente'):'Título prorrogado');
     (prorOnSalvo||consultaBuscar)();});}
 
 // Busca que só aceita a resposta da ÚLTIMA requisição de cada tela (evita lista "voltar" quando uma resposta antiga chega depois)
@@ -8089,7 +8089,7 @@ function nbRecalc(){
     var v=tr.querySelector('.nbVal').value,venc=vi.value,fl=tr.querySelector('.nbFl').value;
     var inval=venc&&base&&venc<base;vi.style.borderColor=inval?'#e86d6d':'';
     if(inval){tr.querySelector('.nbDiasC').textContent='antes do borderô';tr.querySelector('.nbLiqC').textContent='—';return;}
-    var dias=nbDiasRow(venc,fl);
+    var dias=nbDiasRow(venc?(tr.dataset.vencOrig||venc):venc,fl);
     var c=calcTitulo(v,dias||0,pDes,pAdv,iof,desp,iofAd);
     tr.querySelector('.nbDiasC').textContent=(v&&venc)?dias:'—';
     tr.querySelector('.nbLiqC').textContent=v?fmtM(c.liquido):'—';
@@ -8316,7 +8316,7 @@ async function nbAbrirAlteracao(id){
     document.getElementById('nbDesp').value=tits.length?(+tits[0].valor_despesa||0):0;
     document.getElementById('nbRows').innerHTML='';
     tits.forEach(function(t){var tr=nbAddRowData({sacado_id:t.sacado_id,sacado_nome:t.sacado||'',numero:t.numero_doc||'',valor:+t.valor_titulo,venc:String(t.dt_vencimento||'').slice(0,10),float:+t.float_dias||0});
-      tr.dataset.tituloId=t.id;
+      tr.dataset.tituloId=t.id;if(t.dt_venc_original)tr.dataset.vencOrig=String(t.dt_venc_original).slice(0,10); // prorrogado: o prazo da operação não muda
       if(t.situacao==='B'||(+t.valor_baixa||0)>0){var c=tr.querySelector('.nbNum');c.title='título com baixa';tr.querySelector('.nbSac').insertAdjacentHTML('afterend','<div class="muted" style="font-size:10px;margin-top:2px">'+(t.situacao==='B'?'baixado':'baixa parcial')+' · não pode sair do borderô</div>');}
     });
     if(!tits.length)nbAddRow();
