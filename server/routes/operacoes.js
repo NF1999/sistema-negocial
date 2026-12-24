@@ -1513,6 +1513,13 @@ router.get('/titulos/duplicado', exigeLogin, async (req, res) => {
   } catch (err) { res.status(500).json({ error: String(err.message || err) }); }
 });
 
+// O que entra no cálculo do título (valor, vencimento, float) continua igual ao que está gravado?
+function mesmoCalculo(t, vencAtual, valor, venc, floatD) {
+  return r2(valor) === r2(t.valor_titulo)
+    && String(venc || '').slice(0, 10) === String(vencAtual || '').slice(0, 10)
+    && (Number(floatD) || 0) === (Number(t.float_dias) || 0);
+}
+
 // PATCH /titulos/:id -> altera QUALQUER campo digitado (sacado, tipo, valor, vencimento,
 // float, nº doc) e recalcula com as taxas do borderô (como a Cuper ao editar)
 router.patch('/titulos/:id', async (req, res) => {
@@ -1544,6 +1551,14 @@ router.patch('/titulos/:id', async (req, res) => {
     let dias = Number(t.qtd_dias) || 0;
     // título prorrogado: o prazo da operação é o do vencimento original
     if (base && venc) dias = diasEntre(base, vencEfetivo(t.venc_orig || venc, floatD));
+    // corrigir só nº, sacado ou tipo não mexe no cálculo: o líquido gravado fica como está (pedido do Leo, 24/12/2026)
+    if (mesmoCalculo(t, t.venc_atual, valor, venc, floatD)) {
+      const r = (await query(
+        `update titulo set numero_doc=$1, sacado_id=$2, tipo_doc_id=$3 where id=$4
+          returning id, numero_doc, valor_titulo, dt_vencimento, qtd_dias, sacado_id, tipo_doc_id, float_dias,
+                    valor_f_compra, valor_comissao, valor_iof, valor_liquido`, [numero, sacado, tipoId, id])).rows[0];
+      return res.json({ ok: true, titulo: r });
+    }
     const c = calcTitulo(valor, dias, t.perc_desagio, t.perc_comissao, pIofGravado(t.perc_iof), t.perc_iof_adicional, Number(t.valor_despesa) || 0);
 
     const r = (await query(
@@ -1664,10 +1679,16 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
     }
     const atuais = (await client.query(
       `select t.id, t.numero_doc, coalesce(t.valor_baixa,0) as valor_baixa, t.situacao, t.dt_venc_original::text as venc_orig,
+              t.valor_titulo, t.valor_despesa, t.float_dias, t.dt_vencimento::text as venc_atual,
               (select count(*)::int from baixa_titulo bt where bt.titulo_id=t.id and bt.estornado=false) as n_baixas
          from titulo t where t.bordero_id=$1 and t.situacao<>'C'`, [id])).rows;
     const porId = new Map(atuais.map(t => [String(t.id), t]));
     const ficam = new Set(titulos.filter(t => t.id && porId.has(String(t.id))).map(t => String(t.id)));
+    // data e taxas iguais: título sem mudança de valor, vencimento, float ou tarifa mantém os valores gravados
+    const dtAntes = (await client.query(`select dt_movimentacao::text as d from bordero where id=$1`, [id])).rows[0].d;
+    const taxasIguais = dtAntes === dtMov && Number(b.perc_desagio) === pDes && Number(b.perc_comissao) === pAdv
+      && Number(b.perc_iof != null ? b.perc_iof : 1.88) === pIof && Number(b.perc_iof_adicional != null ? b.perc_iof_adicional : 0.38) === pIofAd;
+    let recalcula = ficam.size !== atuais.length;
     // desfaz recompra e pendências antes de mexer nos títulos
     await estornarVinculos(id, client.query.bind(client));
 
@@ -1703,6 +1724,12 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
       const venc = String(t.dt_vencimento).slice(0, 10);
       const numero = t.numero_doc ? String(t.numero_doc).trim() : null;
       const existe = t.id && porId.has(String(t.id));
+      const antes = existe ? porId.get(String(t.id)) : null;
+      if (antes && taxasIguais && r2(antes.valor_despesa) === r2(despPad) && mesmoCalculo(antes, antes.venc_atual, valor, venc, floatD)) {
+        await client.query(`update titulo set sacado_id=$2, tipo_doc_id=$3, numero_doc=$4 where id=$1`, [Number(t.id), sacadoId, tipoDocId, numero]);
+        continue;
+      }
+      recalcula = true;
       // título prorrogado: o prazo da operação é o do vencimento original
       const vencOper = (existe && porId.get(String(t.id)).venc_orig) || venc;
       const dias = diasEntre(dtMov, vencEfetivo(vencOper, floatD));
@@ -1739,7 +1766,7 @@ router.put('/borderos/:id/completo', exigeLogin, exigeDiretoria, async (req, res
       recompraIds: req.body.recompra_ids, recVals: req.body.recompra_valores, recDet: req.body.recompra_detalhe,
       recompraJuros: req.body.recompra_juros, recompraTaxas: req.body.recompra_taxas,
       pendenciaIds: req.body.pendencia_ids, user: req.user });
-    await recalcBordero(id, client.query.bind(client));
+    if (recalcula) await recalcBordero(id, client.query.bind(client));
     const net = Number((await client.query(`select coalesce(valor_liquido,0)-coalesce(valor_recompra,0)-coalesce(valor_pendencias,0) as net from bordero where id=$1`, [id])).rows[0].net);
     if (!b.simulacao && (net <= 0.005 || b.dt_pagamento)) await pagarAutomatico(id, client.query.bind(client));
     await client.query('commit');
@@ -1830,6 +1857,10 @@ router.patch('/borderos/:id', async (req, res) => {
     }
     await query(`update bordero set cedente_id=$1, perc_desagio=$2, perc_comissao=$3, perc_iof=$4, perc_iof_adicional=$5, dt_movimentacao=$7::date where id=$6`,
       [cedente, pDes, pAdv, pIof, pIofAd, id, novaData]);
+    // só o cedente mudou: nada a recalcular
+    const mudou = novaData !== b.base_mov || pDes !== Number(b.perc_desagio) || pAdv !== Number(b.perc_comissao)
+      || pIof !== pIofGravado(b.perc_iof) || pIofAd !== Number(b.perc_iof_adicional != null ? b.perc_iof_adicional : 0.38);
+    if (!mudou) return res.json({ ok: true });
     b.base_mov = novaData;
 
     // recalcula cada título não cancelado com as novas taxas
