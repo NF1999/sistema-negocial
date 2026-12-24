@@ -2987,9 +2987,10 @@ function openBorderoDetail(id){
     var _alHTML=_al.length?'<div class="opalert">⚠ '+_al.join(' · ')+'</div>':'';
     document.getElementById('opDetHead').innerHTML=_alHTML+'<div class="big">'+(_isSim?'Simulação #'+esc(b.id):'Borderô '+esc(b.numero))+' · '+esc(b.empresa)+(_isSim?' <span class="tag" style="background:rgba(245,197,24,.16);color:var(--accent)">simulação salva</span>':'')+'</div>'+
       '<div class="muted" style="margin:4px 0 12px">Cedente: '+esc(b.cedente||'—')+(b.cedente_cpfcnpj?' · '+esc(b.cedente_cpfcnpj):'')+stBadge(b.cedente_status)+(b.cedente_restricao?rsBadge(b.cedente_restricao):'')+' · Movimentação: '+fmtD(b.dt_movimentacao)+'</div>'+
+      // só o resultado final fica em amarelo: com recompra/pendência, o destaque é do "Líquido a pagar"
       '<div class="kpis">'+
       '<div><div class="muted">Valor dos títulos</div><div style="font-size:18px">R$ <span class="kVt">'+fmtM(b.valor_titulos)+'</span></div></div>'+
-      '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ <span class="kVl">'+fmtM(b.valor_liquido)+'</span></div></div>'+
+      '<div><div class="muted">Líquido ao cedente</div><div style="font-size:18px'+(((+b.valor_recompra||0)||(+b.valor_pendencias||0))?'':';color:var(--accent)')+'">R$ <span class="kVl">'+fmtM(b.valor_liquido)+'</span></div></div>'+
       '<div><div class="muted">Fator de compra</div><div style="font-size:18px">R$ <span class="kVf">'+fmtM(b.valor_f_compra)+'</span></div></div>'+
       '<div><div class="muted">Ad valorem</div><div style="font-size:18px">R$ <span class="kVc">'+fmtM(b.valor_comissao)+'</span> <span class="muted" style="font-size:12px">('+fmtM(b.perc_comissao)+'%)</span></div></div>'+
       '<div><div class="muted">Deságio</div><div style="font-size:18px">'+fmtM(b.perc_desagio)+'%</div></div>'+
@@ -2998,7 +2999,7 @@ function openBorderoDetail(id){
       '<div><div class="muted">Situação</div><div style="font-size:18px">'+esc(b.situacao_label||'—')+'</div></div>'+
       ((+b.valor_recompra||0)?'<div><div class="muted">(−) Recompra c/ encargos</div><div style="font-size:18px;color:#e8a0a0">R$ '+fmtM(b.valor_recompra)+'</div></div>':'')+
       ((+b.valor_pendencias||0)?'<div><div class="muted">('+((+b.valor_pendencias>0)?'−':'+')+') Pendências</div><div style="font-size:18px;color:#e8a0a0">R$ '+fmtM(Math.abs(+b.valor_pendencias))+'</div></div>':'')+
-      (((+b.valor_recompra||0)||(+b.valor_pendencias||0))?'<div><div class="muted">Líquido a pagar ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ '+fmtM((+b.valor_liquido||0)-(+b.valor_recompra||0)-(+b.valor_pendencias||0))+'</div></div>':'')+
+      (((+b.valor_recompra||0)||(+b.valor_pendencias||0))?'<div><div class="muted">Líquido a pagar ao cedente</div><div style="font-size:18px;color:var(--accent)">R$ <span class="kNet">'+fmtM((+b.valor_liquido||0)-(+b.valor_recompra||0)-(+b.valor_pendencias||0))+'</span></div></div>':'')+
       '</div>';
     var tb=document.getElementById('opDetRows');tb.innerHTML='';
     d.titulos.forEach(function(t){var tr=document.createElement('tr');var canc=t.situacao==='C';
@@ -3060,6 +3061,7 @@ function bordLiveRecalc(){
   });
   var set=function(cls,v){var el=document.querySelector('#opDetHead .'+cls);if(el)el.textContent=fmtM(v);};
   set('kVt',tVt);set('kVf',tVf);set('kVc',tVc);set('kVi',tVi);set('kVd',tVd);set('kVl',tVl);
+  set('kNet',tVl-(+curBordero.valor_recompra||0)-(+curBordero.valor_pendencias||0));
 }
 // ---- refazer recompra e pendências (Alterar borderô) ----
 var BV=null;
