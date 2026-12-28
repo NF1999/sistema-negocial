@@ -7434,7 +7434,7 @@ function cadNovo(){
   var cm=document.getElementById('caCnpjMsg');if(cm)cm.textContent='';
   CA_DUP=null;var dm=document.getElementById('caDupMsg');if(dm)dm.innerHTML='';
   document.getElementById('caPF').value='false';document.getElementById('caStatus').value='N';
-  document.getElementById('caCed').checked=true;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;document.getElementById('caCessaoBcc').checked=false;
+  document.getElementById('caCed').checked=false;document.getElementById('caSac').checked=true;document.getElementById('caInativo').checked=false;document.getElementById('caTaxasPdf').checked=false;document.getElementById('caCessaoBcc').checked=false;
   caTtRender({});['caLimite','caLimiteSac','caCapital'].forEach(bindMoney);
   renderCaPortal(null);caSetDocs(null);
   if(!CAD_RESTR){fetch('/api/cadastro/pessoas/'+(cadState._any||2)).then(function(r){return r.json();}).then(function(d){CAD_RESTR=d.restricoes||[];cadFillRestr('');});}else cadFillRestr('');
